@@ -152,12 +152,16 @@ document.addEventListener("click", (event) => {
   }
 });
 
+const side = document.querySelector("#side");
 const person = document.querySelector("#user");
 person?.addEventListener("change", (event) => event.target.form.submit());
 // Geri dönünce tarayıcı son seçilen kişiyi geri koyar; sayfa ise öncekinindir.
 addEventListener("pageshow", () => {
   if (person) person.value = user;
+  side.hidePopover();
 });
+// Telefon yan çevrilince panel yeniden sol sütun olur; açık kalırsa sayfanın üstünü örter.
+matchMedia("(max-width: 720px)").addEventListener("change", () => side.hidePopover());
 
 document.querySelector(".picker select")?.addEventListener("change", (event) => {
   const shape = document.querySelector(`.bots [data-bot="${event.target.value}"] .shape`);
