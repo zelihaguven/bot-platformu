@@ -107,7 +107,8 @@ uv run python -m bot.web    # http://localhost:8000
 ```
 
 Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
-cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
+cevap sunucuda kaydedilmez. Botun eski sohbeti yalnız o tarayıcıda, kişi ve bot başına son 30 soruyla
+durur; üstteki çöp kutusu siler (`static/chats.js`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
 Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Talimat
 değişince eski hali saklanır, düzenleme sayfasından geri getirilir. Belgeler bot kurulunca

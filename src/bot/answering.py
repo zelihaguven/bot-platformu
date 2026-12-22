@@ -98,7 +98,7 @@ class Answer:
 
 @dataclass(frozen=True)
 class Earlier:
-    """Açık sohbetteki bir önceki soru ve cevap. Sayfada durur, hiçbir yere kaydedilmez."""
+    """Açık sohbetteki bir önceki soru ve cevap. Tarayıcıdan gelir, sunucuda kaydedilmez."""
 
     question: str
     reply: str

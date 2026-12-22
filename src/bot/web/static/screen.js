@@ -1,3 +1,4 @@
+import { forgetChat, forgetOtherBots, savedTurns, saveTurn } from "./chats.js";
 import { Conversation } from "./conversation.js";
 import { NotAPhoto, readPhoto } from "./photo.js";
 import { NoMicrophone, startDictation, transcribe } from "./voice.js";
@@ -19,7 +20,31 @@ async function send(action, fields) {
   return response.text();
 }
 
-// Bot konuşmayı kaydetmez: önceki soru ve cevap yalnız bu sayfada durur, yeni soruyla gider.
+function addTurn(question) {
+  const turn = turnTemplate.content.cloneNode(true).firstElementChild;
+  turn.querySelector(".question").textContent = question;
+  turns.append(turn);
+  return turn;
+}
+
+function showSavedTurns() {
+  for (const { question, nodes } of savedTurns(user, bot)) {
+    turns.querySelector(".ask")?.remove(); // Botun sorusuna cevap verilmiş, ardından konuşma sürmüş.
+    addTurn(question).querySelector(".reply").replaceChildren(...nodes);
+  }
+  turns.lastElementChild?.scrollIntoView({ block: "end" });
+  turns.setAttribute("aria-live", "polite"); // Eski cevaplar ekran okuyucuya baştan okunmasın.
+}
+
+function forget(form) {
+  forgetChat(user, bot);
+  turns.replaceChildren();
+  paper.hidden = true;
+  form.closest("dialog").close();
+  mainForm.elements.question.focus();
+}
+
+// Sunucu konuşmayı kaydetmez: önceki soru ve cevap bu sayfadan alınır, yeni soruyla gider.
 function earlierTurn() {
   const last = [...turns.querySelectorAll(".answer[data-question]")].at(-1);
   return last ? [["earlier_question", last.dataset.question], ["earlier_reply", last.dataset.reply]] : [];
@@ -35,9 +60,7 @@ async function ask(form) {
   box.value = question;
   const fields = [...new FormData(form), ...(form.id ? earlierTurn() : [])];
 
-  const turn = turnTemplate.content.cloneNode(true).firstElementChild;
-  turn.querySelector(".question").textContent = question;
-  turns.append(turn);
+  const turn = addTurn(question);
   if (form.id) box.value = "";
   else form.remove();
   turn.scrollIntoView({ block: "end" });
@@ -52,6 +75,8 @@ async function ask(form) {
   } finally {
     delete document.body.dataset.waiting;
   }
+  const answered = reply.querySelector(".answer:not(.is-error)");
+  if (answered && turn.isConnected) saveTurn(user, bot, question, reply.innerHTML);
   if (wide.matches) reply.querySelector(".is-unconfirmed .source button")?.click();
   turn.scrollIntoView({ block: "end" });
   if (!conversation?.running) (reply.querySelector("textarea") ?? mainForm.elements.question).focus();
@@ -93,15 +118,19 @@ function scrollToMark() {
   mark?.scrollIntoView({ block: "center", inline: "start" });
 }
 
+const NOT_OPENED =
+  '<header class="bar"><h2>Belge açılamadı</h2><div class="tools"><button class="button close">Kapat</button></div></header>';
+
 async function openSource(form, button) {
   const fields = [...new FormData(form, button)];
   const moving = paper.contains(form);
   try {
     paper.innerHTML = await send("/source", fields);
   } catch {
-    paper.innerHTML =
-      '<header class="bar"><h2>Belge açılamadı</h2><div class="tools"><button class="button close">Kapat</button></div></header>';
+    paper.innerHTML = "";
   }
+  // Eski cevabın belgesi kaldırılmış ya da kişiye kapanmış olabilir; sunucu nedenini yazar.
+  if (!paper.querySelector(".bar")) paper.insertAdjacentHTML("afterbegin", NOT_OPENED);
   paper.hidden = false;
   markSource(moving ? null : button);
   showText(moving && showingText);
@@ -131,7 +160,7 @@ async function pin(form, button) {
   document.querySelector(`.pin [aria-label="${CSS.escape(label)}"]`)?.focus();
 }
 
-const HANDLERS = { ask: (form) => (form.id === "start" ? start(form) : ask(form)), source: openSource, pin };
+const HANDLERS = { ask: (form) => (form.id === "start" ? start(form) : ask(form)), source: openSource, pin, forget };
 
 document.addEventListener("submit", (event) => {
   const handler = HANDLERS[event.target.className];
@@ -324,6 +353,11 @@ const takeWaiting = (key) => {
   sessionStorage.removeItem(key);
   return value;
 };
+if (user) {
+  const links = [...document.querySelectorAll('nav a[href*="bot="]')];
+  forgetOtherBots(user, links.map((link) => new URL(link.href).searchParams.get("bot")));
+}
+if (turns) showSavedTurns();
 if (mainForm) {
   const question = takeWaiting(WAITING_QUESTION);
   if (question) {

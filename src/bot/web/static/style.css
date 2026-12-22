@@ -227,7 +227,9 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 #turns { flex: 1; width: min(100%, 808px); margin: 0 auto; padding: 24px 24px 0; overflow-y: auto; font-size: var(--read); overflow-wrap: anywhere; }
 .question { width: fit-content; max-width: 85%; margin-left: auto; padding: 7px 12px; border-radius: var(--radius-large); background: var(--fill); font-size: var(--text); white-space: pre-wrap; }
 .reply { margin: 14px 0 26px; }
+.panel:not(:has(.turn)) .clear { display: none; }
 .answer { display: grid; gap: 8px; }
+.bar + .answer { padding: 28px 32px; }
 .answer .text { white-space: pre-wrap; }
 .answer .ask { max-width: 480px; }
 .is-error .text { color: var(--alert); }
@@ -287,7 +289,7 @@ input[type="radio"] { accent-color: var(--accent); }
 .button, .page button { display: inline-flex; align-items: center; min-height: var(--control); padding: 3px 11px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); color: inherit; font-size: var(--small); font-weight: 500; text-decoration: none; }
 .page .quiet { border-color: transparent; background: none; color: var(--soft); }
 .page .quiet:hover { background: var(--fill); color: var(--ink); }
-.page button.danger { border-color: var(--alert); background: var(--alert); color: #fff; }
+.button.danger, .page button.danger { border-color: var(--alert); background: var(--alert); color: #fff; }
 .page button.main { border-color: var(--accent); background: var(--accent); color: #fff; }
 .page button:disabled { opacity: .7; cursor: default; }
 .row { display: flex; gap: 8px; }
@@ -301,7 +303,7 @@ input[type="radio"] { accent-color: var(--accent); }
 .done { margin-bottom: 16px; padding: 8px 12px; border-radius: var(--radius); background: var(--tint); }
 dialog { width: min(420px, 100% - 32px); margin: auto; padding: 20px; border: 0; border-radius: var(--radius-large); color: inherit; box-shadow: 0 12px 40px rgb(0 0 0 / .25); }
 dialog::backdrop { background: rgb(0 0 0 / .35); }
-.page dialog h2 { margin: 0 0 8px; }
+dialog h2, .page dialog h2 { margin: 0 0 8px; }
 dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
 dialog form:has(h2) { flex-wrap: wrap; margin: 0; }
 dialog form h2, dialog form input { flex: 0 0 100%; }
