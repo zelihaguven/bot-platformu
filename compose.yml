@@ -1,0 +1,15 @@
+# Geliştirme bilgisayarında da sunucuda da aynı dosya kullanılır.
+# Şifre bu dosyaya yazılmaz: POSTGRES_PASSWORD ortam değişkeninden gelir.
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg18-trixie
+    environment:
+      POSTGRES_DB: bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+volumes:
+  db:
