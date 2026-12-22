@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from bot.model import ModelUnavailable
 from bot.voice import Voice
+from bot.web.body import read_body
 
 _RECORDING_LIMIT = 5 * 1024 * 1024
 _SPOKEN_LIMIT = 2000
@@ -23,7 +24,7 @@ def voice_routes(voice: Voice) -> APIRouter:
         kind = request.headers.get("content-type", "").split(";")[0]
         if kind not in _FORMATS:
             raise HTTPException(415)
-        audio = await _recording(request)
+        audio = await read_body(request, _RECORDING_LIMIT)
         try:
             text = await run_in_threadpool(voice.transcribe, audio, _FORMATS[kind])
         except ModelUnavailable as error:
@@ -40,13 +41,3 @@ def voice_routes(voice: Voice) -> APIRouter:
             raise HTTPException(503) from error
 
     return routes
-
-
-async def _recording(request: Request) -> bytes:
-    """Kayıt form olarak gelmez: form ayrıştırıcısı büyük dosyayı diske yazardı."""
-    audio = bytearray()
-    async for part in request.stream():
-        audio += part
-        if len(audio) > _RECORDING_LIMIT:
-            raise HTTPException(413)
-    return bytes(audio)

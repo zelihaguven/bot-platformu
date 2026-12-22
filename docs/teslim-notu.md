@@ -20,7 +20,7 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Marketplace | Testlerle denendi |
 | Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta henüz çalıştırılmadı |
-| Cevap akışı, resim sayfası okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
+| Cevap akışı, resim sayfası okuma, fotoğraftan yazı okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 
 Gerçek model bağlanınca sıra: modelin veri saklamadığını doğrula, birkaç resim sayfasını oku ve

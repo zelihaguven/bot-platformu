@@ -16,6 +16,7 @@ from test_vision import ScriptedEyes
 from bot.demo import load
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable
+from bot.photo import PhotoModel
 from bot.reading import TextLayerReader, open_page
 from bot.stand_in import StandInModel
 from bot.vision import VisionReader
@@ -52,6 +53,7 @@ def _client(
     model: Model | None = None,
     *,
     voice: Voice | None = None,
+    photos: PhotoModel | None = None,
     test_model: bool = True,
 ) -> TestClient:
     app = create_app(
@@ -60,6 +62,7 @@ def _client(
         model or StandInModel(),
         TextLayerReader(),
         voice,
+        photos,
         test_model=test_model,
     )
     return TestClient(app, base_url="http://localhost")
@@ -360,7 +363,50 @@ def test_sentence_is_spoken_and_a_failure_hides_its_detail(db: psycopg.Connectio
 
 def test_voice_buttons_are_off_without_a_service(filled: psycopg.Connection) -> None:
     assert "Ses için model anahtarı gerekiyor" in _client(filled).get("/").text
-    assert "anahtarı gerekiyor" not in _client(filled, voice=FakeVoice()).get("/").text
+    assert "Ses için model anahtarı" not in _client(filled, voice=FakeVoice()).get("/").text
+
+
+class FakePhotos:
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.seen: list[bytes] = []
+
+    def read_photo(self, system: str, jpeg: bytes, schema: Mapping[str, Any]) -> str:
+        self.seen.append(jpeg)
+        return self.reply
+
+
+JPEG = b"\xff\xd8\xff\xe0 foto"
+
+
+def test_the_writing_on_a_photo_comes_back_as_text(db: psycopg.Connection) -> None:
+    photos = FakePhotos('{"text": " HATA E-07 "}')
+
+    reply = _client(db, photos=photos).post("/read-photo", content=JPEG)
+
+    assert reply.json() == {"text": "HATA E-07"} and photos.seen == [JPEG]
+
+
+@pytest.mark.parametrize(
+    ("photo", "status"), [(b"\x89PNG", 415), (b"", 415), (JPEG + b"x" * 5_000_000, 413)]
+)
+def test_unusable_photo_never_reaches_the_model(
+    db: psycopg.Connection, photo: bytes, status: int
+) -> None:
+    photos = FakePhotos("{}")
+    assert _client(db, photos=photos).post("/read-photo", content=photo).status_code == status
+    assert photos.seen == []
+
+
+def test_photo_failure_is_told_and_the_button_is_off_without_a_model(
+    filled: psycopg.Connection,
+) -> None:
+    broken = _client(filled, photos=FakePhotos("bozuk"))
+    assert broken.post("/read-photo", content=JPEG).status_code == 503
+
+    assert "Fotoğraf için model anahtarı gerekiyor" in _client(filled).get("/").text
+    assert "Fotoğraf için model anahtarı" not in broken.get("/").text
+    assert _client(filled).post("/read-photo", content=JPEG).status_code == 404
 
 
 def test_page_lists_only_what_the_chosen_user_can_use(filled: psycopg.Connection) -> None:

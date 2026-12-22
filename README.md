@@ -139,3 +139,7 @@ dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Yalnız sayfa
 sesli okunmaz, "Değer ekranda gösteriliyor" denir. Söz bitince ya da bota dokununca soru gider;
 "kapat" demek, Esc ya da çarpı konuşmayı bitirir. Bot konuşurken mikrofon dinlenmez. İkisi de
 `OPENROUTER_API_KEY` ister; ses kaydı veri saklamayan sağlayıcıya gider.
+
+Fotoğraf düğmesi etiket, föy ya da makine ekranındaki yazıyı soru kutusuna getirir; soran kişi düzeltip
+gönderir, cevap yine belgelerden gelir. Fotoğraf tarayıcıda küçültülür, konum bilgisi düşer, sunucuda
+saklanmaz. Fotoğrafta görünen kusuru yorumlamaz. Kod: `src/bot/photo.py`, `static/photo.js`.

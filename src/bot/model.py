@@ -120,8 +120,7 @@ class OpenRouter:
         return self._reply(system, user, schema, *_ANSWER_LIMITS)
 
     def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
-        url = "data:image/png;base64," + base64.b64encode(png).decode()
-        content = [{"type": "image_url", "image_url": {"url": url}}]
+        content = _picture("png", png)
         # Yalnız sayfa okuma yeniden dener: soran kişi beklemesin, yükleme tek hatayla düşmesin.
         for wait in _WAITS:
             try:
@@ -132,6 +131,9 @@ class OpenRouter:
                 # Birlikte geri çevrilen sayfalar yeniden aynı anda gitmesin.
                 time.sleep(max(wait, busy.retry_after) * random.uniform(1, 1.5))
         return self._reply(system, content, schema, *_PAGE_LIMITS)
+
+    def read_photo(self, system: str, jpeg: bytes, schema: Mapping[str, Any]) -> str:
+        return self._reply(system, _picture("jpeg", jpeg), schema, *_ANSWER_LIMITS)
 
     def _reply(
         self, system: str, user: Any, schema: Mapping[str, Any], max_tokens: int, seconds: float
@@ -156,6 +158,11 @@ class OpenRouter:
         if choice.get("finish_reason") != "stop" or not content:
             raise ReplyIncomplete(f"Cevap yarım kaldı: {choice.get('finish_reason')}")
         return str(content)
+
+
+def _picture(kind: str, image: bytes) -> list[dict[str, Any]]:
+    url = f"data:image/{kind};base64," + base64.b64encode(image).decode()
+    return [{"type": "image_url", "image_url": {"url": url}}]
 
 
 def _seconds(retry_after: str | None) -> float:
