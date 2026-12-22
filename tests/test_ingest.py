@@ -7,7 +7,7 @@ import psycopg
 import pytest
 
 from bot.document import Element, ElementKind, SourceLocation
-from bot.ingest import Added, add_document
+from bot.ingest import Added, add_document, read_again
 from bot.reading import Page, PageReader, ReadPage, TextLayerReader, read_pdf
 
 LONG = "The needle must be changed after every shift and for each new style."
@@ -143,3 +143,36 @@ def test_a_document_cannot_be_added_to_someone_elses_bot(
         _add(filled, make_pdf(tmp_path / "a.pdf", [[LONG] * 4]), bot="Bot B")
 
     assert filled.execute("SELECT count(*) FROM documents").fetchone() == (0,)
+
+
+def test_a_better_reader_reads_the_stored_file_again(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = make_pdf(tmp_path / "resim.pdf", [[LONG] * 4, []])
+    added = _add(filled, path, bot="Bot A")
+    path.unlink()
+
+    again = read_again(filled, added.document_id, FakeVisionReader(), fake_embed)
+
+    assert again == Added(added.document_id, 2, [])
+    assert filled.execute("SELECT content FROM chunks ORDER BY page").fetchall() == [
+        ("Seen page 1",),
+        ("Seen page 2",),
+    ]
+    assert filled.execute("SELECT unread FROM documents").fetchone() == ([],)
+    assert filled.execute("SELECT count(*) FROM bot_documents").fetchone() == (1,)
+
+
+def test_an_empty_second_reading_keeps_the_first(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    class BlindReader:
+        def read(self, page: Page) -> ReadPage:
+            return ReadPage(page.number, [], complete=False)
+
+    added = _add(filled, make_pdf(tmp_path / "a.pdf", [[LONG] * 4]))
+
+    with pytest.raises(ValueError, match="eskisi korundu"):
+        read_again(filled, added.document_id, BlindReader(), fake_embed)
+
+    assert filled.execute("SELECT count(*) FROM chunks").fetchone() == (added.chunks,)

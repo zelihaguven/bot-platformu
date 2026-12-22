@@ -4,13 +4,14 @@ import argparse
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 import psycopg
 from docx.opc.exceptions import PackageNotFoundError
 
 from bot.chunking import build_chunks
-from bot.document import DocumentMeta, Element
+from bot.document import Chunk, DocumentMeta, Element
 from bot.embedding import BgeM3, Embed
 from bot.excel import parse_workbook
 from bot.reading import PageReader, TextLayerReader, read_pdf
@@ -26,6 +27,14 @@ class Added:
     """Okunamayan yerler; yükleyene gösterilir."""
 
 
+@dataclass(frozen=True)
+class _Content:
+    chunks: list[Chunk]
+    vectors: list[list[float]]
+    language: str
+    warnings: list[str]
+
+
 def add_document(
     db: psycopg.Connection,
     path: Path,
@@ -39,18 +48,13 @@ def add_document(
 ) -> Added:
     """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
-    elements, warnings = _read(path, reader)
-    chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
-    if not chunks and not warnings:
-        raise ValueError(f"Belge boş: {path.name}")
-    language = guess_language(chunk.text for chunk in chunks)
-    vectors = embed([chunk.embed_text for chunk in chunks]) if chunks else []
+    content = _prepare(path, reader, embed)
 
     with db.transaction(), db.cursor() as cursor:
         row = cursor.execute(
             "INSERT INTO documents (owner_id, title, visibility, department, language, unread) "
             "VALUES (%s, %s, %s, %s, %s::regconfig, %s) RETURNING id",
-            (owner_id, path.stem, visibility, department, language, warnings),
+            (owner_id, path.stem, visibility, department, content.language, content.warnings),
         ).fetchone()
         assert row is not None
         document_id: int = row[0]
@@ -58,23 +62,7 @@ def add_document(
             "INSERT INTO document_files VALUES (%s, %s, %s)",
             (document_id, path.name, path.read_bytes()),
         )
-        cursor.executemany(
-            "INSERT INTO chunks (document_id, page, section, sheet_row, content, embedding, terms) "
-            "VALUES (%s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
-            [
-                (
-                    document_id,
-                    chunk.location.page,
-                    chunk.section,
-                    chunk.location.row,
-                    chunk.text,
-                    str(vector),
-                    language,
-                    chunk.embed_text,
-                )
-                for chunk, vector in zip(chunks, vectors, strict=True)
-            ],
-        )
+        _write_chunks(cursor, document_id, content)
         if bot_id is not None:
             linked = cursor.execute(
                 "INSERT INTO bot_documents SELECT id, %s FROM bots WHERE id = %s AND owner_id = %s",
@@ -82,7 +70,61 @@ def add_document(
             )
             if linked.rowcount == 0:
                 raise PermissionError("Belge yalnız kendi botuna eklenebilir")
-    return Added(document_id, len(chunks), warnings)
+    return Added(document_id, len(content.chunks), content.warnings)
+
+
+def read_again(db: psycopg.Connection, document_id: int, reader: PageReader, embed: Embed) -> Added:
+    """Belgeyi saklanan dosyasından yeniden okur; parçaları ya bütünüyle değişir ya hiç."""
+    row = db.execute(
+        "SELECT name, content FROM document_files WHERE document_id = %s", (document_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"Belgenin saklanan dosyası yok: {document_id}")
+    name, file = row
+    with TemporaryDirectory() as folder:
+        path = Path(folder, name)
+        path.write_bytes(file)
+        content = _prepare(path, reader, embed)
+
+    with db.transaction(), db.cursor() as cursor:
+        deleted = cursor.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
+        if deleted.rowcount and not content.chunks:
+            raise ValueError(f"Yeni okuma boş çıktı, eskisi korundu: {name}")
+        cursor.execute(
+            "UPDATE documents SET language = %s::regconfig, unread = %s WHERE id = %s",
+            (content.language, content.warnings, document_id),
+        )
+        _write_chunks(cursor, document_id, content)
+    return Added(document_id, len(content.chunks), content.warnings)
+
+
+def _prepare(path: Path, reader: PageReader, embed: Embed) -> _Content:
+    elements, warnings = _read(path, reader)
+    chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
+    if not chunks and not warnings:
+        raise ValueError(f"Belge boş: {path.name}")
+    vectors = embed([chunk.embed_text for chunk in chunks]) if chunks else []
+    return _Content(chunks, vectors, guess_language(chunk.text for chunk in chunks), warnings)
+
+
+def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -> None:
+    cursor.executemany(
+        "INSERT INTO chunks (document_id, page, section, sheet_row, content, embedding, terms) "
+        "VALUES (%s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+        [
+            (
+                document_id,
+                chunk.location.page,
+                chunk.section,
+                chunk.location.row,
+                chunk.text,
+                str(vector),
+                content.language,
+                chunk.embed_text,
+            )
+            for chunk, vector in zip(content.chunks, content.vectors, strict=True)
+        ],
+    )
 
 
 def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:

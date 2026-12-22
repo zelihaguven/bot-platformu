@@ -38,6 +38,9 @@ yükleme sırasında belge dışarı gitmez. Soru sorulunca bulunan parçalar di
 PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
 olmayan formül) yüklemede yazılır.
 
+Dosyanın aslı DB'de saklanır. Okuyucu değişince `uv run python -m bot.reread`, tam okunamamış
+belgeleri yeniden yüklemeden okur.
+
 Gerçek şirket belgesi, müşteri adı ve şifre bu repoya konmaz.
 
 Soru sorma (`OPENROUTER_API_KEY` ister):
