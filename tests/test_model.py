@@ -62,3 +62,15 @@ def test_nothing_is_sent_when_every_provider_keeps_data(endpoints: list[dict[str
 def test_unusable_replies_are_errors(reply: httpx.Response) -> None:
     with pytest.raises(ModelUnavailable):
         _client([KEEPS_NOTHING], reply, []).complete("kural", "soru", {})
+
+
+def test_a_page_image_goes_only_to_providers_that_keep_nothing() -> None:
+    sent: list[httpx.Request] = []
+
+    assert _client([KEEPS_NOTHING, KEEPS_FOR_SAFETY], _reply("{}"), sent).read_image("k", b"p", {})
+
+    body = json.loads(sent[-1].content)
+    assert body["provider"]["only"] == ["google-vertex"]
+    assert body["messages"][1]["content"] == [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,cA=="}}
+    ]

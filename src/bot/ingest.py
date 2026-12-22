@@ -15,8 +15,10 @@ from bot.chunking import build_chunks
 from bot.document import Chunk, DocumentMeta, Element
 from bot.embedding import BgeM3, Embed
 from bot.excel import parse_workbook
-from bot.reading import PageReader, TextLayerReader, read_pdf
+from bot.model import ModelUnavailable
+from bot.reading import PageReader, read_pdf
 from bot.text import guess_language
+from bot.vision import page_reader
 from bot.word import parse_word
 
 _BROKEN = "Dosya bozuk ya da şifreli, açılamadı: {}"
@@ -163,6 +165,7 @@ def main() -> None:
     options = parser.parse_args()
 
     embed = BgeM3()
+    reader = page_reader()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         for path in options.files:
             try:
@@ -170,13 +173,13 @@ def main() -> None:
                     db,
                     path,
                     options.owner,
-                    TextLayerReader(),
+                    reader,
                     embed,
                     bot_id=options.bot,
                     visibility=options.visibility,
                     department=options.department,
                 )
-            except ValueError as error:
+            except (ValueError, ModelUnavailable) as error:
                 print(f"{path.name}: yüklenmedi. {error}")
                 continue
             print(f"{path.name}: belge {added.document_id}, {added.chunks} parça")
