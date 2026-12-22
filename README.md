@@ -4,9 +4,10 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 
 ## Neler var
 
-- `db/schema.sql`: botlar, ortak belge kütüphanesi, belge parçaları ve izin filtreli arama
+- `db/schema.sql`: botlar, ortak belge kütüphanesi, paylaşım izinleri ve izin filtreli arama
+  (kelime + anlam)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
-- `tests/`: parçalama ve izin testleri
+- `tests/`: parçalama, izin ve arama testleri
 
 ## Çalıştırma
 
@@ -17,6 +18,6 @@ uv sync
 DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot uv run pytest
 ```
 
-`DATABASE_URL` yoksa izin testleri atlanır.
+`DATABASE_URL` yoksa izin ve arama testleri atlanır.
 
 Gerçek şirket belgesi, müşteri adı ve şifre bu repoya konmaz.

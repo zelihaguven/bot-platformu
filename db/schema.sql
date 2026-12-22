@@ -25,6 +25,7 @@ CREATE TABLE documents (
     visibility text NOT NULL DEFAULT 'private'
                CHECK (visibility IN ('private', 'department', 'company')),
     department text,
+    language   regconfig NOT NULL DEFAULT 'turkish',  -- kelime araması ekleri buna göre atar
     CHECK (visibility <> 'department' OR department IS NOT NULL)
 );
 
@@ -46,13 +47,15 @@ CREATE TABLE document_permissions (
 );
 CREATE INDEX ON document_permissions (bot_id, document_id);
 
--- Belgenin aranabilir küçük parçaları. Vektör, metnin anlamını sayılarla tutar.
+-- Belgenin aranabilir küçük parçaları. embedding metnin anlamını sayılarla, terms ise
+-- eklerinden arındırılmış kelimelerini tutar: to_tsvector(belgenin dili, metin).
 CREATE TABLE chunks (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
     page        int,
     content     text NOT NULL,
-    embedding   vector(1024) NOT NULL
+    embedding   vector(1024) NOT NULL,
+    terms       tsvector NOT NULL
 );
 CREATE INDEX ON chunks (document_id);
 
@@ -90,18 +93,95 @@ LANGUAGE sql VOLATILE AS $$
     ORDER BY d.title
 $$;
 
--- Arama: yalnız botun belgeleri içinde ve yalnız kişinin görebildikleri.
-CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint,
-                              p_query vector(1024), p_limit int DEFAULT 10)
-RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int,
-               content text, distance float8)
-LANGUAGE sql STABLE AS $$
-    SELECT c.id, d.id, d.title, c.page, c.content, c.embedding <=> p_query
+-- Bir kişinin bu botta arayabildiği belgeler. İki arama da yalnız buradan geçer.
+CREATE FUNCTION searchable_documents(p_user_id bigint, p_bot_id bigint) RETURNS SETOF bigint
+LANGUAGE sql STABLE ROWS 20 AS $$
+    SELECT bd.document_id
     FROM bot_documents bd
-    JOIN documents d ON d.id = bd.document_id
-    JOIN chunks c ON c.document_id = d.id
     WHERE bd.bot_id = p_bot_id
-      AND d.id IN (SELECT visible_documents(p_user_id))
-    ORDER BY c.embedding <=> p_query
+      AND bd.document_id IN (SELECT visible_documents(p_user_id))
+$$;
+
+-- Anlam araması: soruya anlamca en yakın parçalar.
+CREATE FUNCTION search_meaning(p_user_id bigint, p_bot_id bigint,
+                               p_query vector(1024), p_limit int)
+RETURNS TABLE (chunk_id bigint, rank bigint)
+LANGUAGE sql STABLE AS $$
+    SELECT c.id, row_number() OVER (ORDER BY c.embedding <=> p_query, c.id)
+    FROM chunks c
+    WHERE c.document_id IN (SELECT searchable_documents(p_user_id, p_bot_id))
+    ORDER BY 2
+    LIMIT p_limit
+$$;
+
+-- Kelime araması (BM25): az parçada geçen kelime daha çok puan alır. Sayımlar da yalnız
+-- kişinin görebildiği belgelerden yapılır.
+CREATE FUNCTION search_words(p_user_id bigint, p_bot_id bigint, p_words text, p_limit int)
+RETURNS TABLE (chunk_id bigint, rank bigint)
+LANGUAGE sql STABLE AS $$
+    WITH allowed AS MATERIALIZED (
+        SELECT d.id, d.language
+        FROM documents d
+        WHERE d.id IN (SELECT searchable_documents(p_user_id, p_bot_id))
+    ),
+    total AS (
+        SELECT count(*) AS chunks, avg(length(c.content))::float8 AS size
+        FROM chunks c JOIN allowed a ON a.id = c.document_id
+    ),
+    wanted AS (
+        SELECT l.language, w.words, string_agg(quote_literal(word), ' | ')::tsquery AS any_word
+        FROM (SELECT DISTINCT language FROM allowed) l
+        CROSS JOIN LATERAL tsvector_to_array(to_tsvector(l.language, p_words)) AS w(words)
+        CROSS JOIN LATERAL unnest(w.words) AS word
+        GROUP BY l.language, w.words
+    ),
+    found AS MATERIALIZED (
+        SELECT c.id, length(c.content) AS size, t.lexeme AS word, cardinality(t.positions) AS times
+        FROM allowed a
+        JOIN wanted w ON w.language = a.language
+        JOIN chunks c ON c.document_id = a.id AND c.terms @@ w.any_word
+        CROSS JOIN LATERAL unnest(c.terms) AS t
+        WHERE t.lexeme = ANY (w.words)
+    ),
+    rarity AS (
+        SELECT f.word, ln(1 + (t.chunks - count(*) + 0.5) / (count(*) + 0.5)) AS weight
+        FROM found f, total t
+        GROUP BY f.word, t.chunks
+    ),
+    scored AS (
+        SELECT f.id, sum(r.weight * f.times * 2.2
+                         / (f.times + 1.2 * (0.25 + 0.75 * f.size / t.size))) AS score
+        FROM found f JOIN rarity r USING (word), total t
+        GROUP BY f.id
+    )
+    SELECT id, row_number() OVER (ORDER BY score DESC, id)
+    FROM scored
+    ORDER BY 2
+    LIMIT p_limit
+$$;
+
+-- İki aramanın birleşimi (RRF): parça her listede ne kadar üstteyse o kadar puan alır.
+-- 30 aday ve 2 sabiti eski projeden geldi. p_words sorunun kelimeleridir; soru belgeden
+-- farklı dildeyse çevirisi verilir.
+CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint, p_query vector(1024),
+                              p_words text, p_limit int DEFAULT 10)
+RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int, content text)
+LANGUAGE sql STABLE AS $$
+    WITH fused AS (
+        SELECT chunk_id, sum(1.0 / (1 + rank)) AS score, min(meaning) AS meaning
+        FROM (
+            SELECT chunk_id, rank, rank AS meaning
+            FROM search_meaning(p_user_id, p_bot_id, p_query, 30)
+            UNION ALL
+            SELECT chunk_id, rank, NULL
+            FROM search_words(p_user_id, p_bot_id, p_words, 30)
+        ) lists
+        GROUP BY chunk_id
+    )
+    SELECT c.id, d.id, d.title, c.page, c.content
+    FROM fused f
+    JOIN chunks c ON c.id = f.chunk_id
+    JOIN documents d ON d.id = c.document_id
+    ORDER BY f.score DESC, f.meaning NULLS LAST, c.id
     LIMIT p_limit
 $$;

@@ -1,13 +1,8 @@
 """İzin filtresi gerçek PostgreSQL'de denenir; DATABASE_URL boş bir deneme DB'sini göstermeli."""
 
-import os
-from collections.abc import Iterator
-from pathlib import Path
-
 import psycopg
 import pytest
 
-SCHEMA = Path(__file__).parent.parent / "db" / "schema.sql"
 VECTOR = "[" + ",".join(["1"] * 1024) + "]"
 DOCUMENTS = [
     ("A özel", "A", "private", None),
@@ -17,21 +12,8 @@ DOCUMENTS = [
 ]
 
 
-@pytest.fixture
-def db() -> Iterator[psycopg.Connection]:
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        pytest.skip("DATABASE_URL yok")
-    with psycopg.connect(url) as connection:
-        connection.execute("CREATE SCHEMA deneme")
-        connection.execute("SET search_path TO deneme, public")
-        connection.execute(SCHEMA.read_text(encoding="utf-8"))
-        _fill(connection)
-        yield connection
-        connection.rollback()
-
-
-def _fill(db: psycopg.Connection) -> None:
+@pytest.fixture(autouse=True)
+def _filled(db: psycopg.Connection) -> None:
     for name, department in (("A", "Dikim"), ("B", "Satış"), ("C", None), ("D", "Dikim")):
         db.execute("INSERT INTO users (name, department) VALUES (%s, %s)", (name, department))
     for name in ("Dikim botu", "Belgesiz bot"):
@@ -51,7 +33,8 @@ def _fill(db: psycopg.Connection) -> None:
         "WHERE b.name = 'Dikim botu' AND d.title <> 'Bağsız'"
     )
     db.execute(
-        "INSERT INTO chunks (document_id, content, embedding) SELECT id, title, %s FROM documents",
+        "INSERT INTO chunks (document_id, content, embedding, terms) "
+        "SELECT id, title, %s, to_tsvector(language, title) FROM documents",
         (VECTOR,),
     )
 
@@ -59,7 +42,7 @@ def _fill(db: psycopg.Connection) -> None:
 def _found(db: psycopg.Connection, user: str, bot: str = "Dikim botu") -> set[str]:
     rows = db.execute(
         "SELECT title FROM search_chunks((SELECT id FROM users WHERE name = %s), "
-        "(SELECT id FROM bots WHERE name = %s), %s)",
+        "(SELECT id FROM bots WHERE name = %s), %s, 'belgesi özel')",
         (user, bot, VECTOR),
     )
     return {title for (title,) in rows}
