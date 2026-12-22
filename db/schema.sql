@@ -95,6 +95,7 @@ CREATE TABLE chunks (
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,
     numbers_unconfirmed boolean NOT NULL DEFAULT false,  -- sayısı sayfanın metin katmanında yok
+    area        float8[],                  -- yalnız resimde duran parçanın yeri: sol, üst, en, boy
     embedding   vector(1024) NOT NULL,
     terms       tsvector NOT NULL
 );

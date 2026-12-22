@@ -16,7 +16,7 @@ from test_vision import ScriptedEyes
 from bot.demo import load
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable
-from bot.reading import TextLayerReader, page_image
+from bot.reading import TextLayerReader, open_page
 from bot.stand_in import StandInModel
 from bot.vision import VisionReader
 from bot.voice import Voice
@@ -131,11 +131,15 @@ def test_clarifying_question_is_answered_in_the_same_turn(filled: psycopg.Connec
 
 
 def _open_source(
-    db: psycopg.Connection, asked: str, user: str = "Deneme 1", **changes: str
+    db: psycopg.Connection,
+    asked: str,
+    user: str = "Deneme 1",
+    bot: str = "Dikim botu",
+    **changes: str,
 ) -> Reply:
     """Cevaptaki kaynağa basılınca giden formu gönderir."""
     fields = dict(re.findall(r'name="(chunk|quote)" value="([^"]+)"', asked)) | changes
-    ids = {"user": str(_id(db, "users", user)), "bot": str(_id(db, "bots", "Dikim botu"))}
+    ids = {"user": str(_id(db, "users", user)), "bot": str(_id(db, "bots", bot))}
     response = _client(db).post("/source", data=ids | fields)
     return Reply(response.status_code, response.text)
 
@@ -178,6 +182,11 @@ def _page_image(
     return _client(db).get("/page-image", params=fields, headers=headers)
 
 
+def _drawn(number: int) -> bytes:
+    with open_page((EXAMPLES / "Dikim el kitabı.pdf").read_bytes(), number) as page:
+        return page.image()
+
+
 def _image_address(html: str) -> str:
     found = re.search(r'<img src="(/page-image\?[^"]+)"', html)
     assert found is not None
@@ -189,7 +198,6 @@ def test_pdf_source_shows_its_page_image_first_and_keeps_the_text(
 ) -> None:
     asked = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
     html = _open_source(filled, asked).text
-    pdf = (EXAMPLES / "Dikim el kitabı.pdf").read_bytes()
 
     address = _image_address(html)
     assert re.fullmatch(r"/page-image\?user=\d+&amp;bot=\d+&amp;chunk=\d+", address)
@@ -197,11 +205,24 @@ def test_pdf_source_shows_its_page_image_first_and_keeps_the_text(
     image = _page_image(filled, address)
     assert image.status_code == 200 and image.headers["content-type"] == "image/png"
     assert image.headers["cache-control"] == "no-store"
-    assert image.content == page_image(pdf, 2) != page_image(pdf, 3)
+    assert image.content == _drawn(2) != _drawn(3)
 
     following = re.findall(r'name="chunk" value="(\d+)"', html)[-1]
     next_html = _open_source(filled, "", chunk=following).text
-    assert _page_image(filled, _image_address(next_html)).content == page_image(pdf, 3)
+    assert _page_image(filled, _image_address(next_html)).content == _drawn(3)
+
+
+def test_mark_on_the_page_image_returns_with_the_cited_page(filled: psycopg.Connection) -> None:
+    html = _open_source(filled, _ask(filled, METAL).text).text
+    assert "<rect" in html
+
+    hidden = dict(re.findall(r'type="hidden" name="(cited|quote)" value="([^"]+)"', html))
+    following = re.findall(r'name="chunk" value="(\d+)"', html)[-1]
+    beside = _open_source(filled, "", chunk=following, **hidden).text
+    back = re.findall(r'name="chunk" value="(\d+)"', beside)[0]
+
+    assert "<rect" not in beside and "<mark>" not in beside
+    assert _open_source(filled, "", chunk=back, **hidden).text.count("<rect") == html.count("<rect")
 
 
 def test_page_image_of_a_document_closed_to_the_user_is_refused(
@@ -276,6 +297,24 @@ def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Conn
     assert json.loads(unescape(html.split('data-speech="')[1].split('"')[0])) == [
         "Değer ekranda gösteriliyor."
     ]
+
+
+def test_row_of_a_scan_is_marked_on_its_page_image(filled: psycopg.Connection) -> None:
+    rows = [["Gramaj", "180 g/m²"], ["Paça ağzı", "18 cm"]]
+    table = {"kind": "table", "text": "", "header": ["Özellik", "Değer"], "rows": rows}
+    eyes = ScriptedEyes(json.dumps({"blocks": [table], "fully_read": True}))
+    row = filled.execute("SELECT id FROM documents WHERE title = 'Taranmış föy'").fetchone()
+    assert row is not None
+    read_again(filled, row[0], VisionReader(eyes), fake_embed)
+
+    asked = _ask(filled, "Paça ağzı kaç cm?", "Taranmış föy botu").text
+    html = _open_source(filled, asked, bot="Taranmış föy botu").text
+
+    top, height = (
+        float(value) for value in re.findall(r'<rect [^>]*y="(.*?)".*height="(.*?)"', html)[0]
+    )
+    assert html.count("<rect") == 1
+    assert 0.22 < top < top + height < 0.27  # sayfada "Paça ağzı: 18 cm" satırı
 
 
 def test_recording_becomes_text_without_touching_the_disk(

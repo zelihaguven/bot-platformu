@@ -15,8 +15,9 @@ from bot.chunking import build_chunks
 from bot.document import Chunk, DocumentMeta, Element
 from bot.embedding import BgeM3, Embed
 from bot.excel import parse_workbook
+from bot.locating import FindWriting, find_writing, place_chunks
 from bot.model import ModelUnavailable
-from bot.reading import PageReader, read_pdf
+from bot.reading import Area, PageReader, read_pdf
 from bot.text import guess_language
 from bot.vision import page_reader
 from bot.word import parse_word
@@ -36,6 +37,7 @@ class Added:
 class _Content:
     chunks: list[Chunk]
     vectors: list[list[float]]
+    areas: list[Area | None]
     language: str
     warnings: list[str]
 
@@ -50,10 +52,11 @@ def add_document(
     bot_id: int | None = None,
     visibility: str = "private",
     department: str | None = None,
+    writing_in: FindWriting = find_writing,
 ) -> Added:
     """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
-    content = _prepare(path, reader, embed)
+    content = _prepare(path, reader, embed, writing_in)
 
     with db.transaction(), db.cursor() as cursor:
         row = cursor.execute(
@@ -78,7 +81,13 @@ def add_document(
     return Added(document_id, len(content.chunks), content.warnings)
 
 
-def read_again(db: psycopg.Connection, document_id: int, reader: PageReader, embed: Embed) -> Added:
+def read_again(
+    db: psycopg.Connection,
+    document_id: int,
+    reader: PageReader,
+    embed: Embed,
+    writing_in: FindWriting = find_writing,
+) -> Added:
     """Belgeyi saklanan dosyasından yeniden okur; parçaları ya bütünüyle değişir ya hiç."""
     row = db.execute(
         "SELECT name, content FROM document_files WHERE document_id = %s", (document_id,)
@@ -89,7 +98,7 @@ def read_again(db: psycopg.Connection, document_id: int, reader: PageReader, emb
     with TemporaryDirectory() as folder:
         path = Path(folder, name)
         path.write_bytes(file)
-        content = _prepare(path, reader, embed)
+        content = _prepare(path, reader, embed, writing_in)
 
     with db.transaction(), db.cursor() as cursor:
         deleted = cursor.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
@@ -103,19 +112,22 @@ def read_again(db: psycopg.Connection, document_id: int, reader: PageReader, emb
     return Added(document_id, len(content.chunks), content.warnings)
 
 
-def _prepare(path: Path, reader: PageReader, embed: Embed) -> _Content:
+def _prepare(path: Path, reader: PageReader, embed: Embed, writing_in: FindWriting) -> _Content:
     elements, warnings = _read(path, reader)
     chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
     if not chunks and not warnings:
         raise ValueError(f"Belge boş: {path.name}")
     vectors = embed([chunk.embed_text for chunk in chunks]) if chunks else []
-    return _Content(chunks, vectors, guess_language(chunk.text for chunk in chunks), warnings)
+    areas = place_chunks(path, chunks, writing_in)
+    language = guess_language(chunk.text for chunk in chunks)
+    return _Content(chunks, vectors, areas, language, warnings)
 
 
 def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -> None:
     cursor.executemany(
         "INSERT INTO chunks (document_id, page, section, sheet_row, content, numbers_unconfirmed, "
-        "embedding, terms) VALUES (%s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+        "area, embedding, terms) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
         [
             (
                 document_id,
@@ -124,11 +136,14 @@ def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -
                 chunk.location.row,
                 chunk.text,
                 chunk.numbers_unconfirmed,
+                area and list(area),
                 str(vector),
                 content.language,
                 chunk.embed_text,
             )
-            for chunk, vector in zip(content.chunks, content.vectors, strict=True)
+            for chunk, vector, area in zip(
+                content.chunks, content.vectors, content.areas, strict=True
+            )
         ],
     )
 

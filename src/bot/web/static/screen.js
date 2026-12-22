@@ -74,7 +74,12 @@ function showText(on) {
     paper.querySelector(".sheet").hidden = on;
     paper.querySelector(".reading").hidden = !on;
   }
-  paper.querySelector(".reading:not([hidden]) :is(mark, .marked)")?.scrollIntoView({ block: "center" });
+  scrollToMark();
+}
+
+function scrollToMark() {
+  const mark = paper.querySelector(":is(.sheet, .reading):not([hidden]) :is(rect, mark, .marked)");
+  mark?.scrollIntoView({ block: "center", inline: "start" });
 }
 
 async function openSource(form, button) {
@@ -141,7 +146,10 @@ document.addEventListener("click", (event) => {
   const view = event.target.closest(".view");
   if (view) showText(toggle(view));
   const sheet = event.target.closest(".sheet");
-  if (sheet) toggle(sheet);
+  if (sheet) {
+    toggle(sheet);
+    scrollToMark();
+  }
 });
 
 document.querySelector("#user")?.addEventListener("change", (event) => event.target.form.submit());

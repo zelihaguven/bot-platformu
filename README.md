@@ -10,6 +10,7 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
 - `src/bot/reading.py`: sayfa okuyucusu; görsel model okuyucusu `PageReader` olarak eklenir
+- `src/bot/locating.py`: yalnız resimde duran satırın sayfadaki yerini bulur; bilgisayarda çalışır
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
@@ -90,9 +91,10 @@ Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağl
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
-resme basınca büyür, üstteki düğme okunmuş metne geçer ve dayanılan cümle orada işaretlidir. Resim
-dosyanın saklanan aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da
-tablo olarak açılır.
+dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,
+bilgisayarda çalışan bir yazı tanıyıcıyla (RapidOCR) bulunur; yerinden emin olunamayan satır
+işaretlenmez. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
+aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da tablo olarak açılır.
 
 Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları
 `static/licenses.txt` içindedir.

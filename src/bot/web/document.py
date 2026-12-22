@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
-from bot.reading import page_image
+from bot.reading import Area, open_page
 
 _ROWS_AROUND = 20
 """Excel sayfası çok uzun olabilir; kaynak satırın yalnız çevresi açılır."""
@@ -35,6 +35,13 @@ class Row:
 
 
 @dataclass(frozen=True)
+class Picture:
+    width: float
+    height: float
+    marks: list[Area]
+
+
+@dataclass(frozen=True)
 class Part:
     """Belgenin tek sayfası, bölümü ya da Excel sayfası."""
 
@@ -45,14 +52,24 @@ class Part:
     previous: int | None
     next: int | None
     """Komşu yerlerden birer parça; ikisi de `read_part`a verilebilir."""
-    pictured: int | None
-    """PDF sayfasıysa resmi bu parçayla `read_page_image`dan istenir."""
+    picture: Picture | None
+    """PDF sayfasıysa dolu; resmin kendisi `chunk` ile `read_page_image`dan istenir."""
+    chunk: int
+    cited: int
+    quotes: Sequence[str]
+    """Cevabın dayandığı parça ve alıntılar; komşu yere geçip dönünce işaret kaybolmasın diye."""
 
 
 def read_part(
-    db: psycopg.Connection, user_id: int, bot_id: int, chunk_id: int, quotes: Sequence[str]
+    db: psycopg.Connection,
+    user_id: int,
+    bot_id: int,
+    chunk_id: int,
+    quotes: Sequence[str],
+    cited: int | None = None,
 ) -> Part:
-    """Parçanın durduğu yerin tamamı. Alıntılar işaretlenir."""
+    """Parçanın durduğu yerin tamamı. Alıntılar, dayanılan parça (`cited`) buradaysa işaretlenir."""
+    cited = cited or chunk_id
     with db.cursor(row_factory=class_row(Source)) as cursor:
         sources = cursor.execute(
             """SELECT d.title, c.page, c.section, c.sheet_row, c.content AS text,
@@ -73,14 +90,20 @@ def read_part(
     here = next(source for source in sources if source.chunk_id == chunk_id)
     previous, following = _neighbours(db, here)
     in_sheet = here.sheet_row is not None
+    shown = quotes if any(source.chunk_id == cited for source in sources) else []
     return Part(
         here.title,
         here.section if in_sheet else here.place,
-        [] if in_sheet else _passages(sources, quotes),
-        [_row(source, source is here and bool(quotes)) for source in sources] if in_sheet else [],
+        [] if in_sheet else _passages(sources, shown),
+        [_row(source, source.chunk_id == cited and bool(shown)) for source in sources]
+        if in_sheet
+        else [],
         previous,
         following,
-        chunk_id if here.page is not None and _has_pdf(db, here.document_id) else None,
+        _picture(db, here, cited, shown),
+        chunk_id,
+        cited,
+        quotes,
     )
 
 
@@ -95,15 +118,27 @@ def read_page_image(db: psycopg.Connection, user_id: int, bot_id: int, chunk_id:
     ).fetchone()
     if row is None:
         raise PermissionError("Bu sayfanın resmi yok ya da sana açık değil")
-    return page_image(row[0], row[1])
+    with open_page(row[0], row[1]) as page:
+        return page.image()
 
 
-def _has_pdf(db: psycopg.Connection, document_id: int) -> bool:
-    found = db.execute(
-        "SELECT FROM document_files WHERE document_id = %s AND lower(name) LIKE '%%.pdf'",
-        (document_id,),
+def _picture(
+    db: psycopg.Connection, here: Source, cited: int, quotes: Sequence[str]
+) -> Picture | None:
+    """Alıntı metin katmanındaysa cümlenin, yalnız resimdeyse parçanın yükleme sırasında bulunan
+    yeri işaretlenir."""
+    row = db.execute(
+        "SELECT f.content, c.area FROM document_files f JOIN chunks c USING (document_id) "
+        "WHERE document_id = %s AND c.id = %s AND lower(f.name) LIKE '%%.pdf'",
+        (here.document_id, cited),
     ).fetchone()
-    return found is not None
+    if row is None or here.page is None:
+        return None
+    with open_page(row[0], here.page) as page:
+        marks = [area for quote in quotes for area in page.find(quote)]
+        if quotes and not marks and row[1] is not None:
+            marks = [Area(*row[1])]
+        return Picture(*page.size(), marks)
 
 
 def _neighbours(db: psycopg.Connection, here: Source) -> tuple[int | None, int | None]:

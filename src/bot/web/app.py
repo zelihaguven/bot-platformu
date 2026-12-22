@@ -131,10 +131,11 @@ def create_app(
         bot: Annotated[int, Form()],
         chunk: Annotated[int, Form()],
         quote: Annotated[list[str], Form()] = [],  # noqa: B006
+        cited: Annotated[int | None, Form()] = None,
     ) -> HTMLResponse:
         # Alıntı adreste durup sunucu günlüğüne düşmesin diye POST.
         with connect() as db:
-            part = read_part(db, user, bot, chunk, quote)
+            part = read_part(db, user, bot, chunk, quote, cited)
         return templates.TemplateResponse(
             request, "document.html", {"part": part, "user": user, "bot": bot}
         )
