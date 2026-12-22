@@ -299,3 +299,33 @@ def test_a_bot_without_documents_also_remembers(filled: psycopg.Connection) -> N
 
     assert "Python?" in model.calls[0][1]
     assert reply.question == "Java nedir?"
+
+
+@pytest.mark.parametrize(
+    ("question", "absent"),
+    [
+        ("KX-450 makinesinde hassasiyet kaç?", ("KX-450",)),
+        ("7000001 modelinde hassasiyet kaç?", ("7000001",)),
+        ("QM-21 için hassasiyet kaç?", ()),
+        ("qm21 için hassasiyet kaç?", ()),
+        ("T-SHIRT için 24 saatte hassasiyet kaç?", ()),
+    ],
+)
+def test_a_code_missing_from_the_source_is_warned_about(
+    filled: psycopg.Connection, question: str, absent: tuple[str, ...]
+) -> None:
+    filled.execute("UPDATE chunks SET section = 'QM-21 ayarları'")
+    model = ScriptedModel(said((1, "set at 1.0 mm", "Hassasiyet 1.0 mm.")))
+
+    reply = _ask(filled, model, question)
+
+    assert (reply.kind, reply.absent_codes) == (AnswerKind.ANSWER, absent)
+
+
+def test_a_code_from_the_question_before_is_warned_about_too(filled: psycopg.Connection) -> None:
+    sentence = (1, "set at 1.0 mm", "Hassasiyet 1.0 mm.")
+    model = ScriptedModel(said(sentence, full_question="KX-450 hassasiyeti kaç?"))
+
+    reply = _ask(filled, model, "peki hassasiyet?", earlier=Earlier("KX-450 iğnesi?", "24 saat."))
+
+    assert reply.absent_codes == ("KX-450",)

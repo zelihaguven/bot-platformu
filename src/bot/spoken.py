@@ -7,6 +7,7 @@ from bot.text import UPPER, is_english, numbers_in, turkish_lower
 
 VALUE_ON_SCREEN = "Değer ekranda gösteriliyor."
 QUESTION_ON_SCREEN = "Sorum ekranda, cevabını söyleyebilirsin."
+_ABSENT_CODE = "Sorduğun kod bu kaynakta yazmıyor, ekrandan kontrol et."
 _GENERAL = "Bu genel bilgi, belgeye dayanmıyor."
 
 _NUMBER = r"\d++(?:[.,]\d++)*+"
@@ -235,7 +236,8 @@ def speech(reply: Answer) -> list[str]:
     """Cevabın sırayla okunacak cümleleri. Kaynağında bulunmayan cümle cevapta zaten yoktur."""
     if reply.kind is AnswerKind.ANSWER:
         assumption = [spoken_text(reply.assumption)] if reply.assumption else []
-        return assumption + [_spoken_sentence(sentence) for sentence in reply.sentences]
+        absent = [_ABSENT_CODE] if reply.absent_codes else []
+        return assumption + [_spoken_sentence(s) for s in reply.sentences] + absent
     if reply.kind is AnswerKind.CLARIFY and numbers_in(reply.text):
         # Sorudaki sayı kaynağıyla denetlenmedi.
         return [QUESTION_ON_SCREEN]
