@@ -21,6 +21,8 @@ class Bot:
     icon: str
     audience: str
     """Botu kimlerin kullanabildiği."""
+    department: str | None
+    """Doluysa şirket botunu yalnız bu departman kullanır."""
     company: bool
     """Şirket botu; değilse kişinin kendi botu."""
     editable: bool
@@ -63,7 +65,7 @@ def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) 
 def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
     with db.cursor(row_factory=class_row(Bot)) as cursor:
         return cursor.execute(
-            "SELECT id, name, icon, owner_id IS NULL AS company, "
+            "SELECT id, name, icon, department, owner_id IS NULL AS company, "
             "manages(%(user)s, owner_id) AS editable, "
             "CASE WHEN owner_id IS NULL THEN coalesce(department, 'Şirket') "
             "ELSE 'Yalnız sen' END AS audience, "

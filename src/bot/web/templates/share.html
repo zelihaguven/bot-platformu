@@ -1,0 +1,52 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape %}
+{% block title %}{{ bot.name }}, paylaş · {% endblock %}
+{% block main %}
+<main class="panel">
+  <header class="bar">
+    {{ shape(bot.icon) }}<h1>{{ bot.name }}</h1>
+    <div class="tools"><a class="button" href="/?user={{ side.user.id }}&amp;bot={{ bot.id }}">Bota dön</a></div>
+  </header>
+  <div class="page">
+    {% if shared %}<p class="done" role="status">{{ bot.name }}, {{ shared.name }} ile paylaşıldı.</p>{% endif %}
+    {% if people %}
+    <form class="fields" action="/bots/{{ bot.id }}/share" method="get">
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <label for="to">Kiminle paylaşılsın?</label>
+      <div class="row">
+        <select id="to" name="to" required>
+          <option value="">Kişi seç</option>
+          {% for person in people %}<option value="{{ person.id }}" {% if person == to %}selected{% endif %}>
+            {{- person.name }}{{ ", " ~ person.department if person.department }}</option>{% endfor %}
+        </select>
+        <button {% if not to %}class="main"{% endif %}>Seç</button>
+      </div>
+    </form>
+    {% else %}
+    <p>Paylaşabileceğin başka kişi yok.</p>
+    {% endif %}
+
+    {% if to %}
+    <form class="fields" action="/bots/{{ bot.id }}/share" method="post" data-busy="Paylaşılıyor…">
+      <h2>{{ bot.name }} botunu {{ to.name }} ile paylaşmaya emin misin?</h2>
+      <p>{{ to.name }} kendi kopyasını alır. Bu paylaşım geri alınamaz.</p>
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <input type="hidden" name="to" value="{{ to.id }}">
+      {% if preview.going %}
+      {% for id, title in preview.going %}<input type="hidden" name="document" value="{{ id }}">{% endfor %}
+      <fieldset>
+        <legend>Belgeler de gitsin mi?</legend>
+        <label><input type="radio" name="with_documents" value="true" required> Evet, şu belgeleri de görebilsin:</label>
+        <ul class="going">{% for id, title in preview.going %}<li>{{ title }}</li>{% endfor %}</ul>
+        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat ve sözlük gitsin</label>
+      </fieldset>
+      {% endif %}
+      {% if preview.staying %}
+      <p class="note">Senin olmadığı için gitmeyecek: {{ preview.staying | map(attribute=1) | join(", ") }}</p>
+      {% endif %}
+      <div><button class="main">Paylaş</button></div>
+    </form>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
