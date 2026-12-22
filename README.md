@@ -10,6 +10,8 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
 - `src/bot/reading.py`: sayfa okuyucusu; görsel model okuyucusu `PageReader` olarak eklenir
+- `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
+- `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `tests/`: parçalama, yükleme, izin, sözlük ve arama testleri
 
 ## Çalıştırma
@@ -33,3 +35,9 @@ uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 belge dışarı gitmez. Şimdilik yalnız PDF yüklenir; resim sayfaları okunmaz ve listelenir.
 
 Gerçek şirket belgesi, müşteri adı ve şifre bu repoya konmaz.
+
+Soru sorma (`OPENROUTER_API_KEY` ister):
+
+```sh
+uv run python -m bot.ask "Metal dedektörünün hassasiyeti kaç mm?" --user 1 --bot 1
+```

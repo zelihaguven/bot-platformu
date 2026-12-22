@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Kaynak gösteren soru-cevap botları"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.28",
     "huggingface-hub>=0.34",
     "numpy>=2",
     "onnxruntime>=1.20",

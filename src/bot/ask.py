@@ -1,0 +1,50 @@
+"""Bota komut satırından soru sorar."""
+
+import argparse
+import os
+
+import httpx
+import psycopg
+
+from bot.answering import Answer, AnswerKind, Clarification, answer
+from bot.embedding import BgeM3
+from bot.model import ModelUnavailable, OpenRouter
+
+_DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
+
+
+def as_text(reply: Answer) -> str:
+    """Cevabı etiketi ve kaynaklarıyla yazar; aynı sayfa bir kez geçer."""
+    if reply.kind is AnswerKind.GENERAL:
+        return f"[Genel bilgi] {reply.text}"
+    lines = [reply.assumption] if reply.assumption else []
+    lines.append(reply.text)
+    places = dict.fromkeys((s.source.title, s.source.page) for s in reply.sentences)
+    lines += [f"Kaynak: {title}" + (f", s. {page}" if page else "") for title, page in places]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Bota soru sorar")
+    parser.add_argument("question")
+    parser.add_argument("--user", type=int, required=True, help="soran kişi (users.id)")
+    parser.add_argument("--bot", type=int, required=True, help="bot (bots.id)")
+    parser.add_argument("--model", default=_DEFAULT_MODEL)
+    options = parser.parse_args()
+
+    embed = BgeM3()
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db, httpx.Client() as http:
+        model = OpenRouter(http, os.environ["OPENROUTER_API_KEY"], options.model)
+        try:
+            reply = answer(db, options.user, options.bot, options.question, embed, model)
+            print(as_text(reply))
+            if reply.kind is AnswerKind.CLARIFY:
+                asked = Clarification(options.question, reply.text)
+                reply = answer(db, options.user, options.bot, input("> "), embed, model, asked)
+                print(as_text(reply))
+        except ModelUnavailable as error:
+            raise SystemExit(f"Şu an cevap veremiyorum. {error}") from error
+
+
+if __name__ == "__main__":
+    main()
