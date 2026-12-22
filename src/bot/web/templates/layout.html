@@ -17,6 +17,16 @@
       <a class="icon" href="/bots/new?user={{ side.user.id }}" title="Yeni bot" aria-label="Yeni bot">{{ line("plus") }}</a>
       {% endif %}
     </header>
+    {% if side.user %}
+    <form class="who" action="/" method="get">{{ line("person") }}
+      <select id="user" name="user" aria-label="Deneme kullanıcısı">
+        {% for item in side.users %}
+        <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
+          {{- item.name }}{{ ", " ~ item.department if item.department }}</option>
+        {% endfor %}
+      </select>{{ line("down") }}
+    </form>
+    {% endif %}
     <nav aria-label="Botlar" data-fresh="side">
       <a href="/{{ "?user=" ~ side.user.id if side.user }}" {% if at_home %}aria-current="page"{% endif %}>{{ line("home") }}Ana ekran</a>
       {% if side.user %}
@@ -40,16 +50,6 @@
       </ul>
       {% endfor %}
     </nav>
-    {% if side.user %}
-    <form class="who" action="/" method="get">
-      <select id="user" name="user" aria-label="Deneme kullanıcısı">
-        {% for item in side.users %}
-        <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
-          {{- item.name }}{{ ", " ~ item.department if item.department }}</option>
-        {% endfor %}
-      </select>{{ line("down") }}
-    </form>
-    {% endif %}
   </div>
 {% block main %}{% endblock %}
 </body>

@@ -67,6 +67,24 @@ def test_a_bot_goes_from_the_form_through_approval_to_a_copy(
     assert page not in _get(client, "/marketplace", people.bora)
 
 
+def test_a_proposed_or_listed_bot_reaches_nobody_until_they_take_it(
+    db: psycopg.Connection, client: TestClient, people: People
+) -> None:
+    others = (people.bora, people.can, people.admin)
+    before = {user: read_sidebar(db, user).bots for user in others}
+
+    _offer(client, people)
+    (waiting,) = waiting_listings(db, people.admin)
+    assert {user: read_sidebar(db, user).bots for user in others} == before
+    client.post(f"/marketplace/{waiting.id}/approve", data={"user": people.admin})
+    _get(client, f"/marketplace/{waiting.id}", people.bora)
+    assert {user: read_sidebar(db, user).bots for user in others} == before
+
+    client.post(f"/marketplace/{waiting.id}/take", data={"user": people.bora})
+    assert len(read_sidebar(db, people.bora).bots) == len(before[people.bora]) + 1
+    assert read_sidebar(db, people.can).bots == before[people.can]
+
+
 def test_the_reason_reaches_the_owner_and_the_form_keeps_the_description(
     db: psycopg.Connection, client: TestClient, people: People
 ) -> None:

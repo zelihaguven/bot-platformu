@@ -11,7 +11,8 @@ from bot.ingest import add_document
 from bot.reading import TextLayerReader
 
 _EXAMPLES = Path(__file__).parents[2] / "examples"
-_USERS = (("Deneme 1", "Dikim"), ("Deneme 2", "Satış"))
+# Adı, departmanı ve yönetici olup olmadığı.
+_USERS = (("Deneme 1", "Dikim", False), ("Deneme 2", "Satış", False), ("Yönetici", "Dikim", True))
 _SHORT = "Kısa ve açık yaz."
 # Şirket botlarının adı, ikonu, ne işe yaradığı, talimatı, açık olduğu departman (boşsa herkes)
 # ve belgeleri.
@@ -48,11 +49,9 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
     if db.execute("SELECT FROM users LIMIT 1").fetchone() is not None:
         raise ValueError("Veritabanında kullanıcı var; örnekler yalnız boş veritabanına yüklenir.")
     with db.transaction():
-        for name, department in _USERS:
-            db.execute("INSERT INTO users (name, department) VALUES (%s, %s)", (name, department))
-        (admin_id,) = db.execute(
-            "UPDATE users SET is_admin = true WHERE id = (SELECT min(id) FROM users) RETURNING id"
-        ).fetchone() or (0,)
+        for user in _USERS:
+            db.execute("INSERT INTO users (name, department, is_admin) VALUES (%s, %s, %s)", user)
+        (admin_id,) = db.execute("SELECT id FROM users WHERE is_admin").fetchone() or (0,)
         for bot, icon, description, instructions, bot_department, files in _BOTS:
             text = BotText(bot, instructions, [], icon, description)
             bot_id = create_bot(db, admin_id, text, company=True, department=bot_department)
