@@ -29,7 +29,6 @@ function addTurn(question) {
 
 function showSavedTurns() {
   for (const { question, nodes } of savedTurns(user, bot)) {
-    turns.querySelector(".ask")?.remove(); // Botun sorusuna cevap verilmiş, ardından konuşma sürmüş.
     addTurn(question).querySelector(".reply").replaceChildren(...nodes);
   }
   turns.lastElementChild?.scrollIntoView({ block: "end" });
@@ -45,6 +44,7 @@ function forget(form) {
 }
 
 // Sunucu konuşmayı kaydetmez: önceki soru ve cevap bu sayfadan alınır, yeni soruyla gider.
+// Sayfa yenilenince geri gelen eski turlar önceki soru sayılmaz (chats.js).
 function earlierTurn() {
   const last = [...turns.querySelectorAll(".answer[data-question]")].at(-1);
   return last ? [["earlier_question", last.dataset.question], ["earlier_reply", last.dataset.reply]] : [];

@@ -4,9 +4,11 @@ const LIMIT = 30; // Tarayıcının yeri sınırlı; bot başına son 30 soru ka
 const PREFIX = "chat";
 
 // Saklanan metin değiştirilmiş olabilir; cevapta kullanılanlar dışında hiçbir şey sayfaya konmaz.
-const TAGS = new Set("div p span ul li form input textarea button svg path".split(" "));
+// data-question, data-reply ve cevap kutusu bilerek yok: eski tur yalnız gösterilir, günler önceki
+// soru yeni sorunun anlamını değiştirmesin.
+const TAGS = new Set("div p span ul li form input button svg path".split(" "));
 const ATTRIBUTES = new Set(
-  "class type name value rows maxlength required placeholder title aria-label aria-hidden data-question data-reply viewBox d".split(" "),
+  "class type name value aria-label aria-hidden viewBox d".split(" "),
 );
 
 const keyOf = (user, bot) => `${PREFIX}:${user}:${bot}`;
@@ -14,7 +16,7 @@ const keyOf = (user, bot) => `${PREFIX}:${user}:${bot}`;
 function safeNodes(html) {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   for (const element of body.querySelectorAll("*")) {
-    if (!TAGS.has(element.localName)) element.remove();
+    if (!TAGS.has(element.localName) || element.matches(".ask")) element.remove();
     for (const { name } of [...element.attributes]) if (!ATTRIBUTES.has(name)) element.removeAttribute(name);
   }
   return [...body.childNodes];

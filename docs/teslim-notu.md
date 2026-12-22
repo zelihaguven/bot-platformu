@@ -11,11 +11,12 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 çağrısının çevresine ekler.
 
 Bot bir önceki soruyu hatırlar ("peki 40 beden?"). Önceki soru ve cevap yeni soruyla birlikte
-gider, sunucuda saklanmaz. Önceki cevap kaynak sayılmaz.
+gider, sunucuda saklanmaz; sayfa yenilenince unutulur. Önceki cevap kaynak sayılmaz.
 
 Eski sohbet yalnız o tarayıcıda şifresiz durur: kişi ve bot başına son 30 soru, silme düğmesiyle.
-Bilgisayar hesabını paylaşan kişiler birbirinin sohbetini görebilir. Bota erişim bitince sohbeti
-sonraki açılışta silinir; belgeye erişim bitince eski cevap kalır ama kaynağı açılmaz.
+Yalnız gösterilir, yeni soruyla gitmez. Bilgisayar hesabını paylaşan kişiler birbirinin sohbetini
+görebilir. Bota erişim bitince sohbeti sonraki açılışta silinir; belgeye erişim bitince eski cevap
+kalır ama kaynağı açılmaz.
 
 ## Durum
 
