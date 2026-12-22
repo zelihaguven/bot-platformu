@@ -114,6 +114,14 @@ def test_bot_whose_documents_have_no_readable_text_says_so_without_the_model(
     assert _ask(filled, ScriptedModel(), bot="Gizli").kind is AnswerKind.NOT_FOUND
 
 
+def test_a_bot_whose_last_document_is_gone_does_not_turn_to_general_knowledge(
+    filled: psycopg.Connection,
+) -> None:
+    filled.execute("DELETE FROM documents")
+
+    assert _ask(filled, ScriptedModel()).kind is AnswerKind.NOT_FOUND
+
+
 def test_a_bot_not_open_to_the_user_does_not_answer(filled: psycopg.Connection) -> None:
     filled.execute("UPDATE bots SET visibility = 'private'")
 

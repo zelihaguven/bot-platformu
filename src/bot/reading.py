@@ -5,6 +5,7 @@ import math
 import re
 import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from ctypes import byref, c_int
 from dataclasses import dataclass
@@ -28,6 +29,9 @@ _HEADING_RE = re.compile(
     r"\d+(?:\.\d+)+\.?\s+[^\W\d_][^.]{2,70}|\d+\.\s+[^\Wa-zçğıöşü\d_]{2}[^.a-z]{1,70}"
 )
 
+
+_PAGES_AT_ONCE = 6
+"""Görsel modele aynı anda giden sayfa. Servisin sınırı ölçülmedi; ilk gerçek yüklemede bakılır."""
 
 _PDFIUM = threading.Lock()
 """PDFium aynı anda iki işte kullanılınca çöküyor; dosyayı açmak ve kapatmak da buna dahil."""
@@ -104,7 +108,9 @@ class ReadPage:
 class PageReader(Protocol):
     """Görsel model okuyucusu da bu işlevi sağlar; yükleme kodu değişmez."""
 
-    def read(self, page: Page) -> ReadPage: ...
+    def read(self, page: Page) -> ReadPage:
+        """Aynı anda birkaç sayfa için çağrılır."""
+        ...
 
 
 class TextLayerReader:
@@ -125,11 +131,21 @@ class TextLayerReader:
         return ReadPage(page.number, elements, complete=letters >= _MIN_PAGE_LETTERS)
 
 
-def read_pdf(path: Path, reader: PageReader) -> Iterator[ReadPage]:
+def read_pdf(path: Path, reader: PageReader) -> list[ReadPage]:
+    """Sayfalar birlikte okunur, sırayla döner. Biri hata verirse sırada bekleyenler okunmaz."""
     with _opened(path) as pdf:
-        for number in range(1, len(pdf) + 1):
+
+        def read(number: int) -> ReadPage:
             with _page(pdf, number) as page:
-                yield reader.read(page)
+                return reader.read(page)
+
+        with _PDFIUM:
+            count = len(pdf)
+        pool = ThreadPoolExecutor(_PAGES_AT_ONCE)
+        try:
+            return list(pool.map(read, range(1, count + 1)))
+        finally:
+            pool.shutdown(cancel_futures=True)
 
 
 @contextmanager

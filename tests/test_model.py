@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
+from bot.model import ModelBusy, ModelUnavailable, OpenRouter, OpenRouterClient
 
 KEEPS_NOTHING = {"model_id": "m", "tag": "google-vertex/global", "safety_retention": False}
 KEEPS_FOR_SAFETY = {"model_id": "m", "tag": "other", "safety_retention": True}
@@ -75,3 +75,78 @@ def test_a_page_image_goes_only_to_providers_that_keep_nothing() -> None:
     assert body["messages"][1]["content"] == [
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,cA=="}}
     ]
+
+
+def _busy(status: int, **headers: str) -> httpx.Response:
+    named = {name.replace("_", "-"): value for name, value in headers.items()}
+    return httpx.Response(status, headers=named, json={"error": {"code": status}})
+
+
+@pytest.fixture
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+    monkeypatch.setattr("bot.model.time.sleep", slept.append)
+    return slept
+
+
+def _in_turn(replies: list[httpx.Response | Exception]) -> OpenRouter:
+    """Model isteklerine sırayla bu cevapları verir; fazladan istek testi düşürür."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/endpoints/zdr"):
+            return httpx.Response(200, json={"data": [KEEPS_NOTHING]})
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    http = httpx.Client(transport=httpx.MockTransport(handle))
+    return OpenRouter(OpenRouterClient(http, "anahtar"), "m")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _busy(429),
+        _busy(503, retry_after="Wed, 21 Oct 2026 07:28:00 GMT"),
+        _busy(402, retry_after="3"),
+        httpx.ConnectError("kesildi"),
+        httpx.Response(200, json={"error": {"code": 502, "message": "hata"}}),
+        _reply("{", finish="error"),
+    ],
+)
+def test_a_page_is_tried_again_after_a_passing_failure(
+    waits: list[float], failure: httpx.Response | Exception
+) -> None:
+    assert _in_turn([failure, failure, _reply("{}")]).read_image("k", b"p", {}) == "{}"
+    assert len(waits) == 2
+
+
+def test_the_wait_the_service_asks_for_is_kept(waits: list[float]) -> None:
+    _in_turn([_busy(429, retry_after="20"), _reply("{}")]).read_image("k", b"p", {})
+
+    assert waits[0] >= 20
+
+
+@pytest.mark.parametrize(
+    "failure", [_busy(401), _busy(402), _busy(429, retry_after="3600"), httpx.ReadTimeout("geç")]
+)
+def test_a_lasting_failure_is_told_at_once(
+    waits: list[float], failure: httpx.Response | Exception
+) -> None:
+    with pytest.raises(ModelUnavailable):
+        _in_turn([failure]).read_image("k", b"p", {})
+
+    assert waits == []
+
+
+def test_a_service_that_stays_busy_is_given_up(waits: list[float]) -> None:
+    with pytest.raises(ModelBusy):
+        _in_turn([_busy(503)] * 4).read_image("k", b"p", {})
+
+
+def test_a_waiting_person_gets_the_failure_without_a_second_try(waits: list[float]) -> None:
+    with pytest.raises(ModelUnavailable):
+        _in_turn([_busy(429)]).complete("kural", "soru", {})
+
+    assert waits == []

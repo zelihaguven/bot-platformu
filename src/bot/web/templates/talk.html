@@ -7,9 +7,9 @@
     <header class="bar">
       {{ shape(bot.icon) }}<h1>{{ bot.name }}</h1>
       <span class="soft" title="{{ bot.documents | join(", ") }}">
-        {%- if not bot.has_documents %}Belgesiz, genel bilgi
+        {%- if not bot.uses_documents %}Belgesiz, genel bilgi
         {%- elif bot.documents %}{{ bot.documents | length }} belge
-        {%- else %}Belgeleri sana açık değil{% endif -%}
+        {%- else %}Görebildiğin belge yok{% endif -%}
       </span>
       <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
         {%- if bot.owned %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>

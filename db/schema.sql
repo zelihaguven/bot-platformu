@@ -21,6 +21,9 @@ CREATE TABLE bots (
     visibility   text NOT NULL DEFAULT 'private'
                  CHECK (visibility IN ('private', 'department', 'company')),
     department   text,
+    -- Bir kez belge bağlanınca doğru olur ve öyle kalır: son belgesi çıkarılan ya da silinen bot
+    -- genel bilgiyle cevap vermeye başlamasın.
+    uses_documents boolean NOT NULL DEFAULT false,
     CHECK (visibility <> 'department' OR department IS NOT NULL)
 );
 
@@ -63,6 +66,16 @@ CREATE TABLE bot_documents (
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
     PRIMARY KEY (bot_id, document_id)
 );
+
+CREATE FUNCTION mark_uses_documents() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE bots SET uses_documents = true WHERE id = NEW.bot_id AND NOT uses_documents;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER uses_documents AFTER INSERT ON bot_documents
+FOR EACH ROW EXECUTE FUNCTION mark_uses_documents();
 
 -- Bot belgeleriyle paylaşılınca kişilere verilen belge izni.
 -- Belge ya da kişi bottan çıkarılırsa veya bot silinirse o paylaşımın izni de düşer.

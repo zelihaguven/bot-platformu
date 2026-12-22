@@ -3,6 +3,9 @@
 OpenRouter üzerinden, yalnız veri saklamayan sağlayıcılarla."""
 
 import base64
+import random
+import threading
+import time
 from collections.abc import Mapping
 from typing import Any, Protocol
 
@@ -12,6 +15,10 @@ _BASE_URL = "https://openrouter.ai/api/v1"
 _ANSWER_LIMITS = (4_000, 60.0)
 _PAGE_LIMITS = (32_000, 600.0)
 """En çok token ve saniye. Düşünme payı da token'a dahildir; dar tutulursa cevap yarım kalır."""
+_BUSY_CODES = {408, 429, 500, 502, 503, 504}
+_WAITS = (2.0, 8.0, 30.0)
+_LONGEST_WAIT = 60.0
+"""Saniye. Servis bundan uzun beklememizi isterse beklenmez, hata verilir."""
 
 
 class ModelUnavailable(RuntimeError):
@@ -20,6 +27,14 @@ class ModelUnavailable(RuntimeError):
 
 class ReplyIncomplete(ModelUnavailable):
     """Model cevap verdi ama cevap yarım ya da boş."""
+
+
+class ModelBusy(ModelUnavailable):
+    """Geçici hata: aynı istek biraz sonra tutabilir."""
+
+    def __init__(self, message: str, retry_after: float = 0.0) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class ImageModel(Protocol):
@@ -41,14 +56,16 @@ class OpenRouterClient:
         self._http = http
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self._providers: dict[str, list[str]] = {}
+        self._choosing = threading.Lock()
 
     def post(
         self, path: str, model: str, seconds: float, body: Mapping[str, Any]
     ) -> httpx.Response:
         # İstekteki "zdr" hesap ayarına göre güvenlik için saklayanlara da izin verebiliyor;
         # bu yüzden izinli sağlayıcılar listeden seçilip tek tek yazılır.
-        if model not in self._providers:
-            self._providers[model] = self._strict_providers(model)
+        with self._choosing:
+            if model not in self._providers:
+                self._providers[model] = self._strict_providers(model)
         provider = {"zdr": True, "data_collection": "deny", "only": self._providers[model]}
         return self._send("POST", path, seconds, {"model": model, **body, "provider": provider})
 
@@ -67,8 +84,18 @@ class OpenRouterClient:
                 method, _BASE_URL + path, json=body, headers=self._headers, timeout=seconds
             )
             response.raise_for_status()
+        except httpx.HTTPStatusError as error:
+            message = f"Model servisi hata verdi: {error}"
+            # 402, aynı anda çok istek gidince de gelir; o zaman ne kadar bekleneceği yazar.
+            retry_after = _seconds(error.response.headers.get("retry-after"))
+            if error.response.status_code in _BUSY_CODES or retry_after:
+                raise ModelBusy(message, retry_after) from error
+            raise ModelUnavailable(message) from error
+        except httpx.ReadTimeout as error:
+            # Sürenin tamamı zaten beklendi; yeniden denemek yüklemeyi dakikalarca uzatır.
+            raise ModelUnavailable("Model servisi süresinde cevap vermedi") from error
         except httpx.HTTPError as error:
-            raise ModelUnavailable(f"Model servisine ulaşılamadı: {error}") from error
+            raise ModelBusy(f"Model servisine ulaşılamadı: {error}") from error
         return response
 
 
@@ -78,7 +105,9 @@ def read_json(response: httpx.Response) -> dict[str, Any]:
     except ValueError as error:
         raise ModelUnavailable("Model servisi JSON döndürmedi") from error
     if "error" in result:
-        raise ModelUnavailable(f"Model servisi hata verdi: {result['error']}")
+        failure = result["error"]
+        busy = isinstance(failure, dict) and failure.get("code") in _BUSY_CODES
+        raise (ModelBusy if busy else ModelUnavailable)(f"Model servisi hata verdi: {failure}")
     return result
 
 
@@ -93,6 +122,15 @@ class OpenRouter:
     def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
         url = "data:image/png;base64," + base64.b64encode(png).decode()
         content = [{"type": "image_url", "image_url": {"url": url}}]
+        # Yalnız sayfa okuma yeniden dener: soran kişi beklemesin, yükleme tek hatayla düşmesin.
+        for wait in _WAITS:
+            try:
+                return self._reply(system, content, schema, *_PAGE_LIMITS)
+            except ModelBusy as busy:
+                if busy.retry_after > _LONGEST_WAIT:
+                    raise
+                # Birlikte geri çevrilen sayfalar yeniden aynı anda gitmesin.
+                time.sleep(max(wait, busy.retry_after) * random.uniform(1, 1.5))
         return self._reply(system, content, schema, *_PAGE_LIMITS)
 
     def _reply(
@@ -113,9 +151,18 @@ class OpenRouter:
         reply = read_json(self._client.post("/chat/completions", self._model, seconds, body))
         choice = reply.get("choices", [{}])[0]
         content = choice.get("message", {}).get("content")
+        if choice.get("finish_reason") == "error":
+            raise ModelBusy("Model servisi cevabın ortasında hata verdi")
         if choice.get("finish_reason") != "stop" or not content:
             raise ReplyIncomplete(f"Cevap yarım kaldı: {choice.get('finish_reason')}")
         return str(content)
+
+
+def _seconds(retry_after: str | None) -> float:
+    try:
+        return max(float(retry_after or 0), 0.0)
+    except ValueError:  # Tarih de yazılabilir; o zaman kendi süremiz beklenir.
+        return 0.0
 
 
 def _provider(endpoint: Mapping[str, Any]) -> str:

@@ -54,31 +54,53 @@ def add_document(
     department: str | None = None,
     writing_in: FindWriting = find_writing,
 ) -> Added:
-    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır.
+    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır;
+    kişinin o botta aynı adlı dosyası varsa yenisi onun yerine geçer, öbür botlarda da.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
     content = _prepare(path, reader, embed, writing_in)
 
     with db.transaction(), db.cursor() as cursor:
-        row = cursor.execute(
-            "INSERT INTO documents (owner_id, title, visibility, department, language, unread) "
-            "VALUES (%s, %s, %s, %s, %s::regconfig, %s) RETURNING id",
-            (owner_id, path.stem, visibility, department, content.language, content.warnings),
-        ).fetchone()
-        assert row is not None
-        document_id: int = row[0]
+        document_id = None if bot_id is None else _same_file(cursor, bot_id, owner_id, path.name)
+        if document_id is None:
+            document_id = _new_document(cursor, owner_id, path.stem)
+            if bot_id is not None:
+                cursor.execute("INSERT INTO bot_documents VALUES (%s, %s)", (bot_id, document_id))
         cursor.execute(
-            "INSERT INTO document_files VALUES (%s, %s, %s)",
+            "UPDATE documents SET visibility = %s, department = %s WHERE id = %s",
+            (visibility, department, document_id),
+        )
+        cursor.execute(
+            "INSERT INTO document_files VALUES (%s, %s, %s) "
+            "ON CONFLICT (document_id) DO UPDATE SET content = excluded.content",
             (document_id, path.name, path.read_bytes()),
         )
-        _write_chunks(cursor, document_id, content)
-        if bot_id is not None:
-            linked = cursor.execute(
-                "INSERT INTO bot_documents SELECT id, %s FROM bots WHERE id = %s AND owner_id = %s",
-                (document_id, bot_id, owner_id),
-            )
-            if linked.rowcount == 0:
-                raise PermissionError("Belge yalnız kendi botuna eklenebilir")
+        _write_content(cursor, document_id, path.name, content)
     return Added(document_id, len(content.chunks), content.warnings)
+
+
+def _same_file(cursor: psycopg.Cursor, bot_id: int, owner_id: int, name: str) -> int | None:
+    """Botu kilitler: aynı dosya aynı anda iki kez yüklenirse ikincisi birincisini görür."""
+    own = cursor.execute(
+        "SELECT FROM bots WHERE id = %s AND owner_id = %s FOR UPDATE", (bot_id, owner_id)
+    )
+    if own.rowcount == 0:
+        raise PermissionError("Belge yalnız kendi botuna eklenebilir")
+    row = cursor.execute(
+        "SELECT max(id) FROM documents WHERE owner_id = %s "
+        "AND id IN (SELECT document_id FROM bot_documents WHERE bot_id = %s) "
+        "AND id IN (SELECT document_id FROM document_files WHERE name = %s)",
+        (owner_id, bot_id, name),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _new_document(cursor: psycopg.Cursor, owner_id: int, title: str) -> int:
+    row = cursor.execute(
+        "INSERT INTO documents (owner_id, title) VALUES (%s, %s) RETURNING id", (owner_id, title)
+    ).fetchone()
+    assert row is not None
+    document_id: int = row[0]
+    return document_id
 
 
 def read_again(
@@ -101,14 +123,7 @@ def read_again(
         content = _prepare(path, reader, embed, writing_in)
 
     with db.transaction(), db.cursor() as cursor:
-        deleted = cursor.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
-        if deleted.rowcount and not content.chunks:
-            raise ValueError(f"Yeni okuma boş çıktı, eskisi korundu: {name}")
-        cursor.execute(
-            "UPDATE documents SET language = %s::regconfig, unread = %s WHERE id = %s",
-            (content.language, content.warnings, document_id),
-        )
-        _write_chunks(cursor, document_id, content)
+        _write_content(cursor, document_id, name, content)
     return Added(document_id, len(content.chunks), content.warnings)
 
 
@@ -123,7 +138,15 @@ def _prepare(path: Path, reader: PageReader, embed: Embed, writing_in: FindWriti
     return _Content(chunks, vectors, areas, language, warnings)
 
 
-def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -> None:
+def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content: _Content) -> None:
+    """Eski parçaların yerine yenilerini yazar. Okunmuş belge, boş çıkan okumayla silinmez."""
+    deleted = cursor.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
+    if deleted.rowcount and not content.chunks:
+        raise ValueError(f"Yeni okuma boş çıktı, eskisi korundu: {name}")
+    cursor.execute(
+        "UPDATE documents SET language = %s::regconfig, unread = %s WHERE id = %s",
+        (content.language, content.warnings, document_id),
+    )
     cursor.executemany(
         "INSERT INTO chunks (document_id, page, section, sheet_row, content, numbers_unconfirmed, "
         "area, embedding, terms) "
@@ -152,7 +175,7 @@ def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
     kind = path.suffix.lower()
     if kind == ".pdf":
         try:
-            pages = list(read_pdf(path, reader))
+            pages = read_pdf(path, reader)
         except PdfiumError as error:
             raise ValueError(_BROKEN.format(path.name)) from error
         missing = ", ".join(str(page.number) for page in pages if not page.complete)
