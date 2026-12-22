@@ -10,6 +10,7 @@ from typing import Any, Literal
 import psycopg
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
 from bot.text import canon_chars
@@ -32,7 +33,18 @@ class AnswerKind(StrEnum):
 class Source:
     title: str
     page: int | None
+    section: str
+    sheet_row: int | None
     text: str
+
+    @property
+    def place(self) -> str:
+        """Kullanıcının belgede açıp bakacağı yer."""
+        if self.page is not None:
+            return f"s. {self.page}"
+        if self.sheet_row is not None:
+            return f"{self.section.split(SECTION_SEPARATOR)[0]} sayfası, satır {self.sheet_row}"
+        return self.section
 
 
 @dataclass(frozen=True)
@@ -133,10 +145,10 @@ def _search(
     db: psycopg.Connection, user_id: int, bot_id: int, words: str, embed: Embed
 ) -> list[Source]:
     rows = db.execute(
-        "SELECT title, page, content FROM search_chunks(%s, %s, %s, %s, %s)",
+        "SELECT title, page, section, sheet_row, content FROM search_chunks(%s, %s, %s, %s, %s)",
         (user_id, bot_id, str(embed([words])[0]), words, _SOURCE_LIMIT),
     )
-    return [Source(title, page, content) for title, page, content in rows]
+    return [Source(*row) for row in rows]
 
 
 def _ask[T: _Reply](model: Model, prompt: str, instructions: str, user: str, reply: type[T]) -> T:
@@ -157,7 +169,8 @@ def _tagged(tag: str, text: str) -> str:
 
 def _source_text(sources: Sequence[Source]) -> str:
     parts = [
-        f"[{number}] {source.title}, sayfa {source.page or '-'}\n{source.text}"
+        f"[{number}] Belge: {source.title} | Yer: {source.place} | Bölüm: {source.section}\n"
+        f"{source.text}"
         for number, source in enumerate(sources, 1)
     ]
     return _tagged("kaynaklar", "\n\n".join(parts))

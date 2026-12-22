@@ -103,7 +103,7 @@ def test_uploaded_document_is_found_with_its_page(
 
     added = _add(filled, path, bot="Bot A")
 
-    assert added.incomplete_pages == [1]
+    assert added.warnings == ["Resim olabilir, tam okunamadı: sayfa 1"]
     rows = filled.execute(
         "SELECT d.title, d.visibility, d.language::text, c.page FROM search_words("
         "(SELECT id FROM users WHERE name = 'A'), (SELECT id FROM bots WHERE name = 'Bot A'), "
@@ -116,7 +116,7 @@ def test_uploaded_document_is_found_with_its_page(
 def test_another_reader_can_read_image_pages(filled: psycopg.Connection, tmp_path: Path) -> None:
     added = _add(filled, make_pdf(tmp_path / "resim.pdf", [[], []]), FakeVisionReader())
 
-    assert added.incomplete_pages == []
+    assert added.warnings == []
     chunks = filled.execute("SELECT page, content FROM chunks ORDER BY page").fetchall()
     assert chunks == [(1, "Seen page 1"), (2, "Seen page 2")]
 

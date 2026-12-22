@@ -14,13 +14,13 @@ _DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
 
 
 def as_text(reply: Answer) -> str:
-    """Cevabı etiketi ve kaynaklarıyla yazar; aynı sayfa bir kez geçer."""
+    """Cevabı etiketi ve kaynaklarıyla yazar; aynı yer bir kez geçer."""
     if reply.kind is AnswerKind.GENERAL:
         return f"[Genel bilgi] {reply.text}"
     lines = [reply.assumption] if reply.assumption else []
     lines.append(reply.text)
-    places = dict.fromkeys((s.source.title, s.source.page) for s in reply.sentences)
-    lines += [f"Kaynak: {title}" + (f", s. {page}" if page else "") for title, page in places]
+    places = dict.fromkeys((s.source.title, s.source.place) for s in reply.sentences)
+    lines += [f"Kaynak: {title}" + (f", {place}" if place else "") for title, place in places]
     return "\n".join(lines)
 
 

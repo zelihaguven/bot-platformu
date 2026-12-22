@@ -4,21 +4,26 @@ import argparse
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from zipfile import BadZipFile
 
 import psycopg
+from docx.opc.exceptions import PackageNotFoundError
 
 from bot.chunking import build_chunks
-from bot.document import DocumentMeta
+from bot.document import DocumentMeta, Element
 from bot.embedding import BgeM3, Embed
+from bot.excel import parse_workbook
 from bot.reading import PageReader, TextLayerReader, read_pdf
 from bot.text import guess_language
+from bot.word import parse_word
 
 
 @dataclass(frozen=True)
 class Added:
     document_id: int
     chunks: int
-    incomplete_pages: list[int]
+    warnings: list[str]
+    """Okunamayan yerler; yükleyene gösterilir."""
 
 
 def add_document(
@@ -33,13 +38,10 @@ def add_document(
     department: str | None = None,
 ) -> Added:
     """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır."""
-    if path.suffix.lower() != ".pdf":
-        raise ValueError(f"Şimdilik yalnız PDF yüklenebilir: {path.name}")
-    pages = list(read_pdf(path, reader))
-    elements = [element for page in pages for element in page.elements]
+    elements, warnings = _read(path, reader)
     chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
     if not chunks:
-        raise ValueError(f"Belgede okunabilir metin yok, sayfalar resim olabilir: {path.name}")
+        raise ValueError(f"Belgede okunabilir metin yok, içeriği resim olabilir: {path.name}")
     language = guess_language(chunk.text for chunk in chunks)
     vectors = embed([chunk.embed_text for chunk in chunks])
 
@@ -52,12 +54,14 @@ def add_document(
         assert row is not None
         document_id: int = row[0]
         cursor.executemany(
-            "INSERT INTO chunks (document_id, page, content, embedding, terms) "
-            "VALUES (%s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+            "INSERT INTO chunks (document_id, page, section, sheet_row, content, embedding, terms) "
+            "VALUES (%s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
             [
                 (
                     document_id,
                     chunk.location.page,
+                    chunk.section,
+                    chunk.location.row,
                     chunk.text,
                     str(vector),
                     language,
@@ -73,11 +77,29 @@ def add_document(
             )
             if linked.rowcount == 0:
                 raise PermissionError("Belge yalnız kendi botuna eklenebilir")
-    return Added(document_id, len(chunks), [page.number for page in pages if not page.complete])
+    return Added(document_id, len(chunks), warnings)
+
+
+def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
+    kind = path.suffix.lower()
+    if kind == ".pdf":
+        pages = list(read_pdf(path, reader))
+        missing = ", ".join(str(page.number) for page in pages if not page.complete)
+        warnings = [f"Resim olabilir, tam okunamadı: sayfa {missing}"] if missing else []
+        return [element for page in pages for element in page.elements], warnings
+    office = {".xlsx": parse_workbook, ".xlsm": parse_workbook, ".docx": parse_word}.get(kind)
+    if office is None:
+        raise ValueError(f"Yalnız PDF, Excel (.xlsx) ve Word (.docx) yüklenebilir: {path.name}")
+    try:
+        return office(path)
+    except (BadZipFile, KeyError, PackageNotFoundError) as error:
+        raise ValueError(f"Dosya bozuk ya da şifreli, açılamadı: {path.name}") from error
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="PDF belgelerini kütüphaneye yükler")
+    parser = argparse.ArgumentParser(
+        description="PDF, Excel ve Word belgelerini kütüphaneye yükler"
+    )
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--owner", type=int, required=True, help="belgenin sahibi (users.id)")
     parser.add_argument("--bot", type=int, help="belgenin bağlanacağı bot (bots.id)")
@@ -105,9 +127,8 @@ def main() -> None:
                 print(f"{path.name}: yüklenmedi. {error}")
                 continue
             print(f"{path.name}: belge {added.document_id}, {added.chunks} parça")
-            if added.incomplete_pages:
-                pages = ", ".join(map(str, added.incomplete_pages))
-                print(f"  Resim olabilir, tam okunamadı: sayfa {pages}")
+            for warning in added.warnings:
+                print(f"  {warning}")
 
 
 if __name__ == "__main__":

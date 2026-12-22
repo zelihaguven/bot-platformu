@@ -8,15 +8,22 @@ dependencies = [
     "huggingface-hub>=0.34",
     "numpy>=2",
     "onnxruntime>=1.20",
+    "openpyxl>=3.1.5",
     "pillow>=11",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9",
     "pypdfium2>=5",
+    "python-docx>=1.2.0",
     "tokenizers>=0.21,<0.24",
 ]
 
 [dependency-groups]
-dev = ["mypy>=1.13", "pytest>=8.3", "ruff>=0.8"]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "types-openpyxl>=3.1.5.20261220",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
