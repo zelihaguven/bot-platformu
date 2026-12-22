@@ -5,7 +5,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from bot.update import UPDATES, UpdateFailed, apply_updates, back_up, pending_updates
+from bot.update import UPDATES, UpdateFailed, apply_updates, back_up, is_current
 
 ALL = sorted(UPDATES.glob("*.sql"))
 _SHAPE = """
@@ -52,18 +52,18 @@ def _shape(db: psycopg.Connection) -> list[tuple[str, str, str]]:
 
 
 def test_a_new_database_needs_no_update(db: psycopg.Connection) -> None:
-    assert pending_updates(db) == []
+    assert is_current(db)
 
 
 @pytest.mark.parametrize("done", range(len(ALL)))
 def test_every_older_state_ends_like_a_new_database(old: psycopg.Connection, done: int) -> None:
     for path in ALL[:done]:  # elle uygulanmış olanlar
         old.execute(path.read_bytes())
-    assert pending_updates(old) == ALL[done:]
+    assert not is_current(old)
 
-    apply_updates(old, ALL[done:])
+    assert apply_updates(old) == [path.name for path in ALL[done:]]
 
-    assert pending_updates(old) == []
+    assert is_current(old)
     assert old.execute(
         "SELECT name, owner_id, uses_documents FROM bots ORDER BY id"
     ).fetchall() == [
@@ -76,12 +76,14 @@ def test_every_older_state_ends_like_a_new_database(old: psycopg.Connection, don
 
 
 def test_a_failing_update_leaves_nothing_behind(old: psycopg.Connection, tmp_path: Path) -> None:
-    broken = tmp_path / "999-bozuk.sql"
-    broken.write_text("-- Uygulandıysa: false\nALTER TABLE yok ADD COLUMN a int;", encoding="utf-8")
+    for path in ALL:
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    broken = "-- Uygulandıysa: false\nALTER TABLE yok ADD COLUMN a int;"
+    (tmp_path / "999-bozuk.sql").write_text(broken, encoding="utf-8")
     before = _shape(old)
 
     with pytest.raises(UpdateFailed, match="999-bozuk"):
-        apply_updates(old, [*ALL, broken])
+        apply_updates(old, tmp_path)
 
     assert _shape(old) == before
 
@@ -91,7 +93,7 @@ def test_a_database_without_our_tables_is_refused(db: psycopg.Connection) -> Non
     db.execute("SET search_path TO bos")
 
     with pytest.raises(UpdateFailed, match="DATABASE_URL"):
-        pending_updates(db)
+        is_current(db)
 
 
 def test_the_backup_is_written_to_a_folder_with_a_turkish_name(

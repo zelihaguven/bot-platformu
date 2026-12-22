@@ -25,8 +25,8 @@ class UpdateFailed(Exception):
     """Güncelleme yapılmadı, veritabanı eski halinde."""
 
 
-def pending_updates(db: psycopg.Connection, folder: Path = UPDATES) -> list[Path]:
-    """Uygulanmamış güncellemeler, uygulanacakları sırayla."""
+def is_current(db: psycopg.Connection, folder: Path = UPDATES) -> bool:
+    """Uygulanacak güncelleme kalmadıysa doğru."""
     known = db.execute(
         "SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('chunks') "
         "AND attname = 'numbers_unconfirmed')"
@@ -36,14 +36,18 @@ def pending_updates(db: psycopg.Connection, folder: Path = UPDATES) -> list[Path
             "Bu veritabanında bot tabloları yok ya da güncellenemeyecek kadar eski. "
             "DATABASE_URL doğru veritabanını mı gösteriyor?"
         )
-    return [path for path in sorted(folder.glob("*.sql")) if not _applied(db, path)]
+    # Sırayla bakılır ve ilk eksikte durulur: sonrakilerin koşulu eksik tabloya bakabilir.
+    return all(_applied(db, path) for path in _updates(folder))
 
 
-def apply_updates(db: psycopg.Connection, updates: list[Path]) -> None:
-    """Hepsini tek işlemde uygular: biri hata verirse hiçbiri kalmaz."""
+def apply_updates(db: psycopg.Connection, folder: Path = UPDATES) -> list[str]:
+    """Eksikleri sırayla, tek işlemde uygular: biri hata verirse hiçbiri kalmaz."""
+    done = []
     with db.transaction():
         db.execute("SET LOCAL lock_timeout = '10s'")
-        for path in updates:
+        for path in _updates(folder):
+            if _applied(db, path):
+                continue
             try:
                 db.execute(path.read_bytes())
             except psycopg.errors.LockNotAvailable as error:
@@ -54,6 +58,8 @@ def apply_updates(db: psycopg.Connection, updates: list[Path]) -> None:
                 raise UpdateFailed(f"{path.name}: {error}") from error
             if not _applied(db, path):
                 raise UpdateFailed(f"{path.name} çalıştı ama ilk satırındaki koşul doğru çıkmadı.")
+            done.append(path.name)
+    return done
 
 
 def back_up(db: psycopg.Connection, folder: Path = BACKUPS) -> Path:
@@ -75,6 +81,10 @@ def back_up(db: psycopg.Connection, folder: Path = BACKUPS) -> Path:
         reason = result.stderr.decode(errors="replace").strip()
         raise UpdateFailed(f"Yedek alınamadı: {reason}")
     return backup
+
+
+def _updates(folder: Path) -> list[Path]:
+    return sorted(folder.glob("*.sql"))
 
 
 def _applied(db: psycopg.Connection, path: Path) -> bool:
@@ -108,15 +118,14 @@ def main() -> None:
             stream.reconfigure(errors="replace")  # Türkçe harf yazamayan Windows penceresi
     try:
         with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
-            updates = pending_updates(db)
-            if not updates:
+            if is_current(db):
                 print(f"{db.info.dbname} veritabanı güncel, bir şey değiştirilmedi.")
                 return
             print(f"Yedek: {back_up(db)}", flush=True)
-            apply_updates(db, updates)
+            done = apply_updates(db)
             print(f"{db.info.dbname} veritabanına uygulandı:")
-            for path in updates:
-                print(f"  {path.name}")
+            for name in done:
+                print(f"  {name}")
     except UpdateFailed as error:
         sys.exit(f"Güncellenmedi, veritabanı eski halinde. {error}")
 
