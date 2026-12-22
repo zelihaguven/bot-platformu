@@ -21,6 +21,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
   çağırır
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
+- `src/bot/update.py`, `db/updates/`: eski veritabanını verisi silinmeden günceller, önce yedek alır
 - `src/bot/demo.py`, `examples/`: uydurma kullanıcı, bot ve belgeler
 - `tests/`: parçalama, yükleme, izin, sözlük, arama ve ekran testleri
 
@@ -36,7 +37,8 @@ uv sync
 export DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot
 ```
 
-Aşağıdaki komutların hepsi (`bot.ingest`, `bot.demo`, `bot.web`, `bot.ask`) `DATABASE_URL` ister.
+Aşağıdaki komutların hepsi (`bot.ingest`, `bot.demo`, `bot.web`, `bot.ask`, `bot.update`)
+`DATABASE_URL` ister.
 
 Testler ayrı ve boş bir veritabanında çalışır; tabloları kendileri kurar ve sonunda geri alır:
 
@@ -52,8 +54,21 @@ Docker yerine başka bir PostgreSQL (16 ya da sonrası, pgvector eklentili) kull
 veritabanına `db/schema.sql` ve `db/shared_glossary.sql` elle yüklenir. Veritabanı `C` yerel
 ayarıyla kurulmamalıdır: o ayarda "İ" küçük harfe çevrilmez ve büyük harfle yazılan terimler bulunmaz.
 
-Tablolar değişince veriyi silmeden güncellemek için `db/updates/` içindeki yeni betikler tarih
-sırasıyla birer kez çalıştırılır.
+Kod güncellendikten sonra veritabanı da veri silinmeden bugünkü tablolara geçirilir. Önce bot ekranı
+kapatılır, veritabanı açık kalır:
+
+```sh
+uv run python -m bot.update
+```
+
+Komut `DATABASE_URL`'deki veritabanının yedeğini ev klasöründeki `bot-yedekleri` içine alır, eksik
+güncellemeleri sırayla uygular ve ne yaptığını yazar. Biri hata verirse hiçbiri kalmaz. Veritabanı
+Docker'da çalışıyorsa bilgisayarda ayrıca `pg_dump` kurulu olmalıdır. Yedek,
+`pg_restore --no-owner -d <boş veritabanı> <dosya>` ile geri yüklenir.
+
+Tablo değiştiren her iş, `db/schema.sql` ile birlikte `db/updates/` içine sıradaki numarayla bir dosya
+ekler. İlk satırı `-- Uygulandıysa: <koşul>` olur; koşul, güncelleme yapılmışsa ve yeni kurulan
+veritabanında doğru çıkmalıdır. Dosyada `BEGIN` ve `COMMIT` yazılmaz.
 
 Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 
