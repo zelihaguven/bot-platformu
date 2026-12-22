@@ -2,8 +2,9 @@
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Literal
 
@@ -70,14 +71,18 @@ class Answer:
     assumption: str = ""
     removed: tuple[str, ...] = ()
     """Kaynağında bulunmadığı için gösterilmeyen cümleler; ölçümde sayılır."""
+    question: str = ""
+    """Sorunun tek başına anlaşılan hali; sonraki soruda `Earlier.question` olur."""
 
 
 @dataclass(frozen=True)
-class Clarification:
-    """Botun daha önce sorduğu tek soru. Verilirse bot yeniden soramaz."""
+class Earlier:
+    """Açık sohbetteki bir önceki soru ve cevap. Sayfada durur, hiçbir yere kaydedilmez."""
 
-    first_question: str
-    asked: str
+    question: str
+    reply: str
+    clarifying: bool = False
+    """`reply` botun netleştirme sorusudur, yeni soru onun cevabıdır. Bot yeniden soramaz."""
 
 
 class _Reply(BaseModel):
@@ -91,6 +96,7 @@ class _Statement(_Reply):
 
 
 class _FinalReply(_Reply):
+    full_question: str
     kind: Literal["answer", "not_found"]
     statements: list[_Statement]
     assumption: str
@@ -102,7 +108,20 @@ class _FirstReply(_Reply):
     statements: list[_Statement]
 
 
+class _FollowUpReply(_Reply):
+    full_question: str
+    """Cevaptan önce yazılır: model önce neyin sorulduğunu çözsün."""
+    kind: Literal["answer", "clarify", "not_found"]
+    question: str
+    statements: list[_Statement]
+
+
 class _GeneralReply(_Reply):
+    text: str
+
+
+class _GeneralFollowUpReply(_Reply):
+    full_question: str
     text: str
 
 
@@ -113,9 +132,8 @@ def answer(
     question: str,
     embed: Embed,
     model: Model,
-    clarification: Clarification | None = None,
+    earlier: Earlier | None = None,
 ) -> Answer:
-    """`clarification` verilirse `question` kullanıcının o soruya cevabıdır."""
     bot = db.execute(
         "SELECT instructions, uses_documents FROM bots "
         "WHERE id = %s AND id IN (SELECT usable_bots(%s))",
@@ -124,45 +142,90 @@ def answer(
     if bot is None:
         raise PermissionError("Bu bot yok ya da sana açık değil")
     instructions, uses_documents = bot
-    asked = _tagged("soru", question)
-    if clarification:
-        asked = (
-            _tagged("soru", clarification.first_question)
-            + _tagged("netlestirme", clarification.asked)
+    joined = f"{earlier.question} {question}" if earlier else question
+    if not uses_documents:
+        reply = _general(model, instructions, _asked_text(question, earlier), earlier)
+    else:
+        # Devam sorusu iki türlü aranır: önceki soruyla birlikte ("peki 40 beden?") ve tek başına
+        # (konu değişmiş olabilir).
+        texts = [joined] if earlier is None or earlier.clarifying else [joined, question]
+        sources = _search(db, user_id, bot_id, texts, embed)
+        if sources:
+            user = _source_text(sources) + _asked_text(question, earlier)
+            reply = _from_sources(model, instructions, user, sources, earlier)
+        else:
+            reply = _without_sources(db, user_id, bot_id)
+    return reply if reply.question else replace(reply, question=joined)
+
+
+def _general(model: Model, instructions: str, user: str, earlier: Earlier | None) -> Answer:
+    if earlier is None:
+        first = _ask(model, "general", instructions, user, _GeneralReply)
+        return Answer(AnswerKind.GENERAL, first.text)
+    reply = _ask(model, "general", instructions, user, _GeneralFollowUpReply)
+    return Answer(AnswerKind.GENERAL, reply.text, question=reply.full_question.strip())
+
+
+def _from_sources(
+    model: Model, instructions: str, user: str, sources: Sequence[Source], earlier: Earlier | None
+) -> Answer:
+    if earlier and earlier.clarifying:
+        final = _ask(model, "answer", instructions, user, _FinalReply)
+        checked = _checked(final.statements, sources, final.assumption)
+        return replace(checked, question=final.full_question.strip())
+    full_question = ""
+    reply: _FirstReply | _FollowUpReply
+    if earlier:
+        reply = _ask(model, "answer", instructions, user, _FollowUpReply)
+        full_question = reply.full_question.strip()
+    else:
+        reply = _ask(model, "answer", instructions, user, _FirstReply)
+    if reply.kind == "clarify" and reply.question.strip():
+        return Answer(AnswerKind.CLARIFY, reply.question.strip(), question=full_question)
+    checked = _checked(reply.statements if reply.kind == "answer" else [], sources)
+    return replace(checked, question=full_question)
+
+
+def _without_sources(db: psycopg.Connection, user_id: int, bot_id: int) -> Answer:
+    # Anlam araması parçası olan her belgeden sonuç verir; sonuç yoksa parça da yoktur.
+    sees_document = db.execute(
+        "SELECT FROM searchable_documents(%s, %s) LIMIT 1", (user_id, bot_id)
+    ).fetchone()
+    if sees_document is not None:
+        return Answer(AnswerKind.UNREADABLE, UNREADABLE_TEXT)
+    return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
+
+
+def _asked_text(question: str, earlier: Earlier | None) -> str:
+    if earlier is None:
+        return _tagged("soru", question)
+    if earlier.clarifying:
+        return (
+            _tagged("soru", earlier.question)
+            + _tagged("netlestirme", earlier.reply)
             + _tagged("kullanicinin_cevabi", question)
         )
-    if not uses_documents:
-        general = _ask(model, "general", instructions, asked, _GeneralReply)
-        return Answer(AnswerKind.GENERAL, general.text)
-
-    searched = f"{clarification.first_question} {question}" if clarification else question
-    sources = _search(db, user_id, bot_id, searched, embed)
-    if not sources:
-        # Anlam araması parçası olan her belgeden sonuç verir; sonuç yoksa parça da yoktur.
-        sees_document = db.execute(
-            "SELECT FROM searchable_documents(%s, %s) LIMIT 1", (user_id, bot_id)
-        ).fetchone()
-        if sees_document is not None:
-            return Answer(AnswerKind.UNREADABLE, UNREADABLE_TEXT)
-        return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
-    user = _source_text(sources) + asked
-    if clarification:
-        final = _ask(model, "answer", instructions, user, _FinalReply)
-        return _checked(final.statements, sources, final.assumption)
-    first = _ask(model, "answer", instructions, user, _FirstReply)
-    if first.kind == "clarify" and first.question.strip():
-        return Answer(AnswerKind.CLARIFY, first.question.strip())
-    return _checked(first.statements if first.kind == "answer" else [], sources)
+    return (
+        _tagged("onceki_soru", earlier.question)
+        + _tagged("onceki_cevap", earlier.reply)
+        + _tagged("soru", question)
+    )
 
 
 def _search(
-    db: psycopg.Connection, user_id: int, bot_id: int, words: str, embed: Embed
+    db: psycopg.Connection, user_id: int, bot_id: int, texts: Sequence[str], embed: Embed
 ) -> list[Source]:
-    rows = db.execute(
-        "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
-        "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
-        (user_id, bot_id, str(embed([words])[0]), words, _SOURCE_LIMIT),
-    )
+    """Her metnin en iyi parçaları, sırayla birer birer. Sayı bölüşülmez: bölüşülünce konu değişen
+    gerçek soruların daha azında doğru sayfa geliyordu (42 soruda 41 yerine 36)."""
+    found = [
+        db.execute(
+            "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
+            "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
+            (user_id, bot_id, str(vector), text, _SOURCE_LIMIT),
+        ).fetchall()
+        for text, vector in zip(texts, embed(texts), strict=True)
+    ]
+    rows = dict.fromkeys(row for rank in zip_longest(*found) for row in rank if row)
     return [Source(*row) for row in rows]
 
 

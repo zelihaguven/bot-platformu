@@ -30,14 +30,26 @@ class StandInModel:
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         fields = schema["properties"]
         if "statements" not in fields:
-            return json.dumps({"text": GENERAL_TEXT})
+            return json.dumps(dict.fromkeys(fields, "") | {"text": GENERAL_TEXT})
         chosen = _inside(user, "kullanicinin_cevabi")
-        words = _words(_inside(user, "soru"))
+        question = _inside(user, "soru")
+        words = _words(question)
         reply: dict[str, Any] = {"kind": "not_found", "statements": []}
-        reply |= {name: "" for name in ("question", "assumption") if name in fields}
+        reply |= {
+            name: "" for name in ("full_question", "question", "assumption") if name in fields
+        }
 
         candidates = _candidates(_inside(user, "kaynaklar"), words)
         best = max((candidate.score for candidate in candidates), default=0)
+        earlier = _inside(user, "onceki_soru")
+        if earlier and best < max(2, len(words) / 2):
+            # Tek başına bulunamayan soru, öncekinin devamı sayılır.
+            question = f"{earlier} {question}"
+            words = _words(question)
+            candidates = _candidates(_inside(user, "kaynaklar"), words)
+            best = max((candidate.score for candidate in candidates), default=0)
+        if "full_question" in fields:
+            reply["full_question"] = question
         if best < max(2, len(words) / 2):
             return json.dumps(reply)
         by_title = {c.title: c for c in reversed(candidates) if c.score == best}

@@ -12,7 +12,7 @@ from bot.answering import (
     UNREADABLE_TEXT,
     Answer,
     AnswerKind,
-    Clarification,
+    Earlier,
     Source,
     _Statement,
     _supported,
@@ -84,14 +84,14 @@ def _ask(
     model: ScriptedModel,
     question: str = "İğne ne zaman değişir?",
     bot: str = "Belgeli",
-    clarification: Clarification | None = None,
+    earlier: Earlier | None = None,
 ) -> Answer:
     row = db.execute(
         "SELECT u.id, b.id FROM users u, bots b WHERE u.name = 'Okur' AND b.name = %s", (bot,)
     ).fetchone()
     assert row is not None
     user_id, bot_id = row
-    return answer(db, user_id, bot_id, question, fake_embed, model, clarification)
+    return answer(db, user_id, bot_id, question, fake_embed, model, earlier)
 
 
 def test_answer_carries_its_document_and_page(filled: psycopg.Connection) -> None:
@@ -183,11 +183,15 @@ def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
     first = _ask(filled, ScriptedModel(said(kind="clarify", question="Hangi makine?")))
     assert (first.kind, first.text) == (AnswerKind.CLARIFY, "Hangi makine?")
 
-    final = said((1, "set at 1.0 mm", "Hassasiyet 1,0 mm."), assumption="Dedektörü varsaydım.")
+    final = said(
+        (1, "set at 1.0 mm", "Hassasiyet 1,0 mm."),
+        assumption="Dedektörü varsaydım.",
+        full_question="",
+    )
     del final["question"]
     model = ScriptedModel(final)
-    asked = Clarification("needle sensitivity", first.text)
-    second = _ask(filled, model, "bilmiyorum", clarification=asked)
+    asked = Earlier("needle sensitivity", first.text, clarifying=True)
+    second = _ask(filled, model, "bilmiyorum", earlier=asked)
 
     ((_, user, schema),) = model.calls
     assert schema["properties"]["kind"]["enum"] == ["answer", "not_found"]
@@ -235,3 +239,56 @@ def test_sentence_keeps_the_value_and_unit_of_its_quote(
     )
 
     assert _supported(_Statement(source=1, quote=quote, text=text), source) is supported
+
+
+FOLLOW_UP = Earlier("İğne ne zaman değişir?", "En geç 24 saatte bir.")
+
+
+def test_a_follow_up_is_understood_with_the_question_before_it(filled: psycopg.Connection) -> None:
+    whole = "Dedektörün hassasiyeti kaç mm?"
+    model = ScriptedModel(said((1, "set at 1.0 mm", "Hassasiyet 1,0 mm."), full_question=whole))
+
+    reply = _ask(filled, model, "peki dedektör?", earlier=FOLLOW_UP)
+
+    ((_, user, _),) = model.calls
+    assert all(text in user for text in (FOLLOW_UP.question, FOLLOW_UP.reply, "peki dedektör?"))
+    assert (reply.text, reply.question) == ("Hassasiyet 1,0 mm.", whole)
+
+
+def test_the_previous_answer_is_not_a_source(filled: psycopg.Connection) -> None:
+    earlier = Earlier("Fiyat ne?", "İğne 99 USD.")
+    model = ScriptedModel(said((1, "İğne 99 USD", "İğne 99 USD."), full_question="Fiyat ne?"))
+
+    assert _ask(filled, model, "emin misin?", earlier=earlier).kind is AnswerKind.NOT_FOUND
+
+
+def test_a_follow_up_searches_with_and_without_the_question_before_it(
+    filled: psycopg.Connection,
+) -> None:
+    searched: list[str] = []
+
+    def embed(texts: Sequence[str]) -> list[list[float]]:
+        searched.extend(texts)
+        return fake_embed(texts)
+
+    ids = filled.execute(
+        "SELECT u.id, b.id FROM users u, bots b WHERE u.name = 'Okur' AND b.name = 'Belgeli'"
+    ).fetchone()
+    assert ids is not None
+    user_id, bot_id = ids
+    model = ScriptedModel(said(kind="not_found", full_question=""))
+    reply = answer(filled, user_id, bot_id, "peki dedektör?", embed, model, FOLLOW_UP)
+
+    joined = f"{FOLLOW_UP.question} peki dedektör?"
+    assert searched == [joined, "peki dedektör?"]
+    assert reply.question == joined  # Model yazmadıysa sonraki soru yine öncekini bilir.
+    assert model.calls[0][1].count("[1] Belge") == 1 and "[2] Belge" not in model.calls[0][1]
+
+
+def test_a_bot_without_documents_also_remembers(filled: psycopg.Connection) -> None:
+    model = ScriptedModel({"full_question": "Java nedir?", "text": "Bir dil."})
+
+    reply = _ask(filled, model, "peki Java?", bot="Belgesiz", earlier=Earlier("Python?", "Dil."))
+
+    assert "Python?" in model.calls[0][1]
+    assert reply.question == "Java nedir?"

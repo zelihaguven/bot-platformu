@@ -1,15 +1,17 @@
 {% from "icons.html" import line %}
 {% from "parts.html" import ask_box with context %}
 {% set kind = reply.kind.value %}
-<div class="answer is-{{ kind }}" data-speech="{{ speech | tojson | forceescape }}">
+{% set earlier_question, earlier_reply = reply.question[:question_limit], reply.text[:question_limit] %}
+<div class="answer is-{{ kind }}" data-question="{{ earlier_question }}" data-reply="{{ earlier_reply }}" data-speech="{{ speech | tojson | forceescape }}">
   {% if reply.assumption %}<p class="soft">{{ reply.assumption }}</p>{% endif %}
   <p class="text">{{ reply.text }}</p>
   {% if kind == "general" %}
   <p class="soft">Genel bilgi, belgeye dayanmaz</p>
   {% elif kind == "clarify" %}
   {% call ask_box(question_limit, "Cevabını yaz") %}
-    <input type="hidden" name="first_question" value="{{ question }}">
-    <input type="hidden" name="asked" value="{{ reply.text }}">
+    <input type="hidden" name="earlier_question" value="{{ earlier_question }}">
+    <input type="hidden" name="earlier_reply" value="{{ earlier_reply }}">
+    <input type="hidden" name="clarifying" value="true">
   {% endcall %}
   {% endif %}
   {% if places %}
