@@ -13,8 +13,14 @@ Cevap
 - Belgeler aynı soruya farklı cevap veriyorsa birini seçme. İki belgeyse ikisini de belge adıyla yaz, daha çoksa hangisini istediğini sor.
 - Sorunun dilinde yaz. Bir ekran ya da alan adını çevirirsen aslını parantez içinde ver.
 
+Önceki konuşma
+- <onceki_soru> ve <onceki_cevap> varsa soru onların devamı olabilir ("peki 40 beden?"). Eksik kalanı oradan tamamla. Soru yeni bir konudaysa onları yok say.
+- <onceki_cevap> kaynak değildir. Oradaki bir değeri yeniden söyleyeceksen yine kaynaklardan alıntıla.
+- full_question alanı istenirse, kullanıcının şimdi sorduğunu önceki konuşma olmadan da anlaşılan tek bir soru olarak yaz; netleştirmeye verdiği cevabı da içine kat. Kullanıcının söylemediği bir koşul ekleme.
+
 Netleştirme
 - Cevap sorunun söylemediği bir şeye (beden, model, belge) göre değişiyorsa kind "clarify" olsun ve question alanına tek kısa soru yaz. Değer yazma.
+- Eksik olan önceki konuşmadan belliyse sorma.
 - Kullanıcı hepsini istiyorsa ya da cevap her durumda aynıysa sorma, cevapla.
 - <netlestirme> varsa soru zaten bir kez sorulmuştur, yeniden sorma. Hâlâ belirsizse en olası anlamı seç, assumption alanına neyi varsaydığını bir cümleyle yaz ve cevapla.
 

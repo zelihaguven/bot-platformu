@@ -122,12 +122,22 @@ def test_other_kinds_of_answer_show_no_source(
 
 def test_clarifying_question_is_answered_in_the_same_turn(filled: psycopg.Connection) -> None:
     asked = _ask(filled, NEEDLE).text
-    assert "is-clarify" in asked and f'name="first_question" value="{NEEDLE}"' in asked
+    assert "is-clarify" in asked and f'name="earlier_question" value="{NEEDLE}"' in asked
 
-    earlier = {"first_question": NEEDLE, "asked": "Hangi belge?"}
+    earlier = {"earlier_question": NEEDLE, "earlier_reply": "Hangi belge?", "clarifying": "true"}
     assert "24 saatte" in _ask(filled, "el kitabı", earlier=earlier).text
     assert "8 saatte" in _ask(filled, "kalite talimatı", earlier=earlier).text
     assert "varsaydım" in _ask(filled, "bilmiyorum", earlier=earlier).text
+
+
+def test_the_page_carries_the_question_for_the_next_one(filled: psycopg.Connection) -> None:
+    first = _ask(filled, METAL).text
+    carried = dict(re.findall(r'data-(question|reply)="([^"]*)"', first))
+    assert carried["question"] == METAL and carried["reply"] in first
+
+    earlier = {f"earlier_{name}": unescape(value) for name, value in carried.items()}
+    follow_up = _ask(filled, "peki neydi?", earlier=earlier).text
+    assert "is-answer" in follow_up and f'data-question="{METAL} peki neydi?"' in follow_up
 
 
 def _open_source(
