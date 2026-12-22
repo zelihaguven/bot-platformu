@@ -11,6 +11,7 @@ class User:
     id: int
     name: str
     department: str | None
+    is_admin: bool
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,11 @@ class Bot:
     icon: str
     audience: str
     """Botu kimlerin kullanabildiği."""
-    owned: bool
+    department: str | None
+    """Doluysa şirket botunu yalnız bu departman kullanır."""
+    company: bool
+    """Şirket botu; değilse kişinin kendi botu."""
+    editable: bool
     pinned: bool
     uses_documents: bool
     """Yanlışsa bot genel bilgiyle cevap verir."""
@@ -38,7 +43,9 @@ class Sidebar:
 def read_sidebar(db: psycopg.Connection, user_id: int | None) -> Sidebar:
     """Kişi seçilmemişse ilk kişi seçili sayılır."""
     with db.cursor(row_factory=class_row(User)) as cursor:
-        users = cursor.execute("SELECT id, name, department FROM users ORDER BY id").fetchall()
+        users = cursor.execute(
+            "SELECT id, name, department, is_admin FROM users ORDER BY id"
+        ).fetchall()
     user = next((user for user in users if user.id == user_id), users[0] if users else None)
     return Sidebar(users, user, _bots(db, user.id) if user else [])
 
@@ -58,10 +65,10 @@ def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) 
 def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
     with db.cursor(row_factory=class_row(Bot)) as cursor:
         return cursor.execute(
-            "SELECT id, name, icon, owner_id = %(user)s AS owned, "
-            "CASE WHEN visibility = 'company' THEN 'Şirket' "
-            "WHEN visibility = 'department' THEN department "
-            "WHEN owner_id = %(user)s THEN 'Yalnız sen' ELSE 'Seninle paylaşıldı' END AS audience, "
+            "SELECT id, name, icon, department, owner_id IS NULL AS company, "
+            "manages(%(user)s, owner_id) AS editable, "
+            "CASE WHEN owner_id IS NULL THEN coalesce(department, 'Şirket') "
+            "ELSE 'Yalnız sen' END AS audience, "
             "EXISTS (SELECT FROM pinned_bots WHERE bot_id = bots.id AND user_id = %(user)s) "
             "AS pinned, "
             "uses_documents, "

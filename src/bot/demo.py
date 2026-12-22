@@ -5,6 +5,7 @@ from pathlib import Path
 
 import psycopg
 
+from bot.building import BotText, create_bot
 from bot.embedding import BgeM3, Embed
 from bot.ingest import add_document
 from bot.reading import TextLayerReader
@@ -12,7 +13,7 @@ from bot.reading import TextLayerReader
 _EXAMPLES = Path(__file__).parents[2] / "examples"
 _USERS = (("Deneme 1", "Dikim"), ("Deneme 2", "Satış"))
 _SHORT = "Kısa ve açık yaz."
-# Bot adı, ikonu, talimatı, açık olduğu departman (boşsa herkes) ve belgeleri.
+# Şirket botlarının adı, ikonu, talimatı, açık olduğu departman (boşsa herkes) ve belgeleri.
 # Belgenin izni de botunkidir.
 _BOTS: tuple[tuple[str, str, str, str | None, tuple[str, ...]], ...] = (
     (
@@ -33,23 +34,21 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
     with db.transaction():
         for name, department in _USERS:
             db.execute("INSERT INTO users (name, department) VALUES (%s, %s)", (name, department))
-        (owner_id,) = db.execute("SELECT min(id) FROM users").fetchone() or (0,)
+        (admin_id,) = db.execute(
+            "UPDATE users SET is_admin = true WHERE id = (SELECT min(id) FROM users) RETURNING id"
+        ).fetchone() or (0,)
         for bot, icon, instructions, bot_department, files in _BOTS:
-            visibility = "department" if bot_department else "company"
-            (bot_id,) = db.execute(
-                "INSERT INTO bots (owner_id, name, icon, instructions, visibility, department) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (owner_id, bot, icon, instructions, visibility, bot_department),
-            ).fetchone() or (0,)
+            text = BotText(bot, instructions, [], icon)
+            bot_id = create_bot(db, admin_id, text, company=True, department=bot_department)
             for file in files:
                 add_document(
                     db,
                     _EXAMPLES / file,
-                    owner_id,
+                    admin_id,
                     TextLayerReader(),
                     embed,
                     bot_id=bot_id,
-                    visibility=visibility,
+                    visibility="department" if bot_department else "company",
                     department=bot_department,
                 )
 

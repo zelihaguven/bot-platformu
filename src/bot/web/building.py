@@ -29,7 +29,15 @@ from bot.embedding import Embed
 from bot.ingest import add_document
 from bot.model import ModelUnavailable
 from bot.reading import PageReader
-from bot.web.sidebar import read_sidebar, set_pinned
+from bot.sharing import (
+    close_document,
+    delete_bot,
+    delete_document,
+    preview_share,
+    share_bot,
+    take_copy,
+)
+from bot.web.sidebar import Bot, Sidebar, read_sidebar, set_pinned
 
 _NAME_BYTES = 200
 _NAME_LIMIT = 80
@@ -57,6 +65,12 @@ class BuildingPages:
         routes.post("/{bot_id}/upload")(self.upload)
         routes.post("/{bot_id}/attach")(self.attach)
         routes.post("/{bot_id}/detach")(self.detach)
+        routes.post("/{bot_id}/close")(self.close)
+        routes.post("/{bot_id}/delete-document")(self.delete_document)
+        routes.post("/{bot_id}/delete")(self.delete)
+        routes.post("/{bot_id}/copy")(self.copy)
+        routes.get("/{bot_id}/share")(self.choose_recipient)
+        routes.post("/{bot_id}/share")(self.share)
         return routes
 
     def form(
@@ -71,7 +85,8 @@ class BuildingPages:
         side = read_sidebar(db, user)
         context: dict[str, Any] = {
             "side": side,
-            "bot": next((bot for bot in side.bots if bot.id == bot_id), None),
+            "bot": _find(side.bots, bot_id),
+            "departments": _departments(side),
             "fields": fields,
             "errors": errors,
             "icons": ICONS,
@@ -79,6 +94,7 @@ class BuildingPages:
             "text_limit": _TEXT_LIMIT,
         }
         if bot_id is not None:
+            context["upload_department"] = _upload_department(side, bot_id)
             context["documents"] = bot_documents(db, user, bot_id)
             context["addable"] = addable_documents(db, user, bot_id)
         return self.templates.TemplateResponse(
@@ -97,14 +113,24 @@ class BuildingPages:
         instructions: Text,
         icon: Name,
         glossary: Text = "",
+        company: Annotated[bool, Form()] = False,
+        department: Name = "",
     ) -> Response:
         with self.connect() as db:
             try:
+                if (
+                    company
+                    and department
+                    and department not in _departments(read_sidebar(db, user))
+                ):
+                    raise ValueError("Böyle bir departman yok.")
                 text = BotText(name, instructions, parse_glossary(glossary), icon)
             except ValueError as error:
                 fields = _fields(name, instructions, glossary, icon)
+                fields |= {"company": "1" if company else "", "department": department}
                 return self.form(request, db, user, None, fields, [str(error)])
-            bot_id = create_bot(db, user, text)
+            only = department if company and department else None
+            bot_id = create_bot(db, user, text, company=company, department=only)
         return _to_bot(user, bot_id)
 
     def edit(self, request: Request, bot_id: int, user: int) -> HTMLResponse:
@@ -142,8 +168,8 @@ class BuildingPages:
         errors = []
         with self.connect() as db:
             text = read_bot(db, user, bot_id)
-            person = read_sidebar(db, user).user
-            department = person.department if person and visibility == "department" else None
+            side = read_sidebar(db, user)
+            department = _upload_department(side, bot_id) if visibility == "department" else None
             if visibility == "department" and not department:
                 message = "Departmanın yazılı değil, belge departmana açılamaz."
                 return self.form(request, db, user, bot_id, _saved(text), [message])
@@ -180,6 +206,80 @@ class BuildingPages:
         with self.connect() as db:
             detach_document(db, user, bot_id, document)
         return _to_bot(user, bot_id)
+
+    def close(self, bot_id: int, user: Person, document: Annotated[int, Form()]) -> Response:
+        with self.connect() as db:
+            close_document(db, user, document)
+        return _to_bot(user, bot_id)
+
+    def delete_document(
+        self, bot_id: int, user: Person, document: Annotated[int, Form()]
+    ) -> Response:
+        with self.connect() as db:
+            delete_document(db, user, document)
+        return _to_bot(user, bot_id)
+
+    def delete(self, bot_id: int, user: Person) -> Response:
+        with self.connect() as db:
+            delete_bot(db, user, bot_id)
+        return RedirectResponse(f"/?user={user}", status_code=303)
+
+    def copy(self, bot_id: int, user: Person) -> Response:
+        with self.connect() as db:
+            copy = take_copy(db, user, bot_id)
+        return _to_bot(user, copy)
+
+    def choose_recipient(
+        self,
+        request: Request,
+        bot_id: int,
+        user: int,
+        to: int | None = None,
+        shared: int | None = None,
+    ) -> HTMLResponse:
+        """`to` seçilince ne gideceği gösterilir; `shared`, az önce paylaşılan kişidir."""
+        with self.connect() as db:
+            side = read_sidebar(db, user)
+            bot = _find(side.bots, bot_id)
+            if bot is None or bot.company:
+                raise PermissionError("Bir botu yalnız sahibi paylaşabilir")
+            people = {person.id: person for person in side.users if person.id != user}
+            preview = preview_share(db, user, bot_id, to) if to and to in people else None
+        context = {
+            "side": side,
+            "bot": bot,
+            "people": people.values(),
+            "to": people.get(to) if to else None,
+            "preview": preview,
+            "shared": people.get(shared) if shared else None,
+        }
+        return self.templates.TemplateResponse(request, "share.html", context)
+
+    def share(
+        self,
+        bot_id: int,
+        user: Person,
+        to: Person,
+        with_documents: Annotated[bool, Form()] = False,
+        document: Annotated[list[int], Form()] = [],  # noqa: B006
+    ) -> Response:
+        with self.connect() as db:
+            share_bot(db, user, bot_id, to, document if with_documents else ())
+        return RedirectResponse(f"/bots/{bot_id}/share?user={user}&shared={to}", status_code=303)
+
+
+def _find(bots: Sequence[Bot], bot_id: int | None) -> Bot | None:
+    return next((bot for bot in bots if bot.id == bot_id), None)
+
+
+def _departments(side: Sidebar) -> list[str]:
+    return sorted({user.department for user in side.users if user.department})
+
+
+def _upload_department(side: Sidebar, bot_id: int) -> str | None:
+    """Departman botuna yüklenen belge o departmana açılır, yükleyen yöneticininkine değil."""
+    bot = _find(side.bots, bot_id)
+    return (bot and bot.department) or (side.user and side.user.department) or None
 
 
 def _store(file: UploadFile, folder: Path) -> Path:

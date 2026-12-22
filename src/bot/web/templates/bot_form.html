@@ -2,11 +2,15 @@
 {% set who = {"private": "Yalnız ben", "department": "Departmanım", "company": "Şirketteki herkes"} %}
 {% block title %}{{ bot.name if bot else "Yeni bot" }} · {% endblock %}
 {% from "icons.html" import shape, line %}
+{% from "parts.html" import confirmed %}
 {% block main %}
 <main class="panel">
   <header class="bar">
     {{ shape(bot.icon) if bot }}<h1>{{ bot.name if bot else "Yeni bot" }}</h1>
-    {% if bot %}<div class="tools"><a class="button" href="/?user={{ side.user.id }}&amp;bot={{ bot.id }}">Soru sor</a></div>{% endif %}
+    {% if bot %}<div class="tools">
+      {% if not bot.company %}<a class="button" href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">Paylaş</a>{% endif %}
+      <a class="button" href="/?user={{ side.user.id }}&amp;bot={{ bot.id }}">Soru sor</a>
+    </div>{% endif %}
   </header>
   <div class="page">
 
@@ -36,6 +40,18 @@
     <textarea id="glossary" name="glossary" rows="3" maxlength="{{ text_limit }}" placeholder="paça ağzı = leg opening">
 {{ fields.glossary }}</textarea>
 
+    {% if not bot and side.user.is_admin %}
+    <fieldset class="audiences">
+      <legend>Botu kim kullansın?</legend>
+      <label><input type="radio" name="company" value="" {% if not fields.company %}checked{% endif %}> Yalnız ben</label>
+      <label><input type="radio" name="company" value="1" {% if fields.company %}checked{% endif %}> Şirket botu, yalnız yöneticiler düzenler</label>
+      <select name="department" aria-label="Şirket botunu kullanacaklar">
+        <option value="">Şirketteki herkes</option>
+        {% for name in departments %}<option {% if name == fields.department %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </fieldset>
+    {% endif %}
+
     <div><button class="main">{{ "Kaydet" if bot else "Botu kur" }}</button></div>
     {% if not bot %}<p class="note">Belgeleri sonraki adımda eklersin.</p>{% endif %}
   </form>
@@ -49,18 +65,34 @@
       <li>
         <div>
           <p>{{ document.title }}</p>
+          {% set shared = document.shared_with and document.visibility != "company" %}
           <p class="note">Görebilen: {{ document.department if document.visibility == "department"
-            else who[document.visibility] | lower }}</p>
+            else "sen" if shared else who[document.visibility] | lower }}
+            {%- if shared %} ve paylaştığın {{ document.shared_with }} kişi{% endif %}</p>
           {% if not document.readable %}
           <p class="unread">Hiç yazı okunamadı. Bot bu belgeden cevap veremez.</p>
           {% endif %}
           {% for place in document.unread %}<p class="unread">{{ place }}</p>{% endfor %}
         </div>
+        <div class="actions">
+        {% if document.owned and (document.shared_with or document.visibility != "private") %}
+        {% call confirmed("close-" ~ document.id, "Herkese kapat", document.title ~ " yalnız sana kalsın mı?",
+          "/bots/" ~ bot.id ~ "/close", side.user.id, "Herkese kapat", document.id) -%}
+        Şu an görebilen herkes erişimini kaybeder, onların botları da bu belgeden cevap veremez.
+        {%- endcall %}
+        {% endif %}
+        {% if document.managed %}
+        {% call confirmed("delete-" ~ document.id, "Sil", document.title ~ " silinsin mi?",
+          "/bots/" ~ bot.id ~ "/delete-document", side.user.id, "Belgeyi sil", document.id) -%}
+        {% if document.bots > 1 %}Bağlı olduğu {{ document.bots }} bottan da silinir.{% else %}Bot artık bu belgeden cevap veremez.{% endif %} Geri alınamaz.
+        {%- endcall %}
+        {% endif %}
         <form action="/bots/{{ bot.id }}/detach" method="post">
           <input type="hidden" name="user" value="{{ side.user.id }}">
-          <button name="document" value="{{ document.id }}"
-            aria-label="{{ document.title }} belgesini bottan çıkar">Çıkar</button>
+          <button class="quiet" name="document" value="{{ document.id }}"
+            aria-label="{{ document.title }} belgesini bottan çıkar">Bottan çıkar</button>
         </form>
+        </div>
       </li>
       {% endfor %}
     </ul>
@@ -79,10 +111,11 @@
       <p class="note">PDF, Word ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.</p>
       <fieldset>
         <legend>Bu dosyaları kim görebilsin?</legend>
-        {% for value, label in who.items() if value != "department" or side.user.department %}
+        {% set chosen = "private" if not bot.company else "department" if bot.department else "company" %}
+        {% for value, label in who.items()
+          if (value != "department" or upload_department) and (value != "private" or not bot.company) %}
         <label><input type="radio" name="visibility" value="{{ value }}"
-          {% if loop.first %}checked{% endif %}> {{ label }}
-          {{- " (" ~ side.user.department ~ ")" if value == "department" }}</label>
+          {% if value == chosen %}checked{% endif %}> {{ upload_department ~ " departmanı" if value == "department" else label }}</label>
         {% endfor %}
       </fieldset>
       <div><button class="main">Yükle</button></div>
@@ -90,10 +123,10 @@
 
     {% if addable %}
     <form class="fields" action="/bots/{{ bot.id }}/attach" method="post">
-      <h3><label for="document">Kütüphaneden ekle</label></h3>
+      <h3><label for="library">Kütüphaneden ekle</label></h3>
       <input type="hidden" name="user" value="{{ side.user.id }}">
       <div class="row">
-        <select id="document" name="document">
+        <select id="library" name="document">
           {% for id, title in addable %}<option value="{{ id }}">{{ title }}</option>{% endfor %}
         </select>
         <button>Ekle</button>
@@ -101,6 +134,12 @@
     </form>
     {% endif %}
   </section>
+  <div class="end-of-bot">
+    {% call confirmed("delete-bot", "Botu sil", bot.name ~ " silinsin mi?",
+      "/bots/" ~ bot.id ~ "/delete", side.user.id, "Botu sil") -%}
+    Belgeler kütüphanede, başkalarının aldığı kopyalar kendilerinde kalır. Geri alınamaz.
+    {%- endcall %}
+  </div>
   {% endif %}
   </div>
 </main>

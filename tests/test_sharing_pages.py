@@ -1,0 +1,149 @@
+"""Paylaşma, kopya ve silme düğmelerinin gittiği sayfalar; kurallar test_sharing.py'de."""
+
+import re
+from pathlib import Path
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from test_building import _client, _create, _upload, _user
+from test_ingest import LONG, make_pdf
+
+from bot.building import BotText, create_bot
+from bot.reading import TextLayerReader
+from bot.web.sidebar import Bot, read_sidebar
+
+
+@pytest.fixture
+def client(db: psycopg.Connection) -> TestClient:
+    db.execute(
+        "INSERT INTO users (name, department, is_admin) VALUES "
+        "('Ayşe', 'Dikim', false), ('Bora', 'Satış', false), ('Yönetici', 'Dikim', true)"
+    )
+    return _client(db, TextLayerReader())
+
+
+def _bots(db: psycopg.Connection, name: str) -> list[Bot]:
+    return read_sidebar(db, int(_user(db, name))).bots
+
+
+def _pdf(folder: Path, name: str) -> Path:
+    return make_pdf(folder / f"{name}.pdf", [[LONG] * 4])
+
+
+def _buttons(html: str) -> set[str]:
+    return set(re.findall(r'action="/bots/\d+/(close|delete-document|delete|detach)"', html))
+
+
+@pytest.mark.parametrize(("answer", "arrived"), [("true", ["İğne"]), ("false", [])])
+def test_bot_is_shared_after_the_documents_are_shown_and_confirmed(
+    db: psycopg.Connection, client: TestClient, tmp_path: Path, answer: str, arrived: list[str]
+) -> None:
+    sender, to = _user(db, "Ayşe"), _user(db, "Bora")
+    page = _create(client, sender)
+    _upload(client, page, sender, _pdf(tmp_path, "İğne"), visibility="private")
+
+    chosen = client.get(f"{page}/share", params={"user": sender, "to": to}).text
+    assert "Depo botu botunu Bora ile paylaşmaya emin misin?" in chosen and "İğne" in chosen
+    assert not re.search(r'name="with_documents"[^>]*checked', chosen)
+    assert _bots(db, "Bora") == []
+
+    documents = re.findall(r'name="document" value="(\d+)"', chosen)
+    _upload(client, page, sender, _pdf(tmp_path, "Sonradan"), visibility="private")
+    fields = {"user": sender, "to": to, "document": documents, "with_documents": answer}
+    assert "Bora ile paylaşıldı" in client.post(f"{page}/share", data=fields).text
+
+    (copy,) = _bots(db, "Bora")
+    assert copy.editable and copy.documents == arrived
+
+
+def test_only_an_own_bot_has_a_share_page(db: psycopg.Connection, client: TestClient) -> None:
+    page = _create(client, _user(db, "Ayşe"))
+    text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
+    company = create_bot(db, int(_user(db, "Yönetici")), text, company=True)
+
+    for address, name in ((page, "Bora"), (f"/bots/{company}", "Yönetici")):
+        reply = client.get(f"{address}/share", params={"user": _user(db, name)})
+        assert reply.status_code == 403
+
+
+def test_company_bot_is_offered_as_a_copy_and_the_copy_opens_for_editing(
+    db: psycopg.Connection, client: TestClient
+) -> None:
+    text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
+    bot = create_bot(db, int(_user(db, "Yönetici")), text, company=True)
+    user = _user(db, "Bora")
+
+    talk = client.get("/", params={"user": user, "bot": bot}).text
+    assert f'action="/bots/{bot}/copy"' in talk and f"/bots/{bot}?user" not in talk
+
+    opened = client.post(f"/bots/{bot}/copy", data={"user": user})
+    assert opened.status_code == 200 and opened.url.path != f"/bots/{bot}"
+    assert "Kısa yaz." in opened.text
+
+
+def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department(
+    db: psycopg.Connection, client: TestClient, tmp_path: Path
+) -> None:
+    admin = _user(db, "Yönetici")
+    fields = {
+        "user": admin,
+        "name": "Satış botu",
+        "instructions": "Kısa yaz.",
+        "icon": "leaf",
+        "company": "1",
+        "department": "Satış",
+    }
+    page = client.post("/bots", data=fields)
+
+    assert re.search(r'value="department"\s+checked> Satış departmanı', page.text)
+    assert 'name="visibility" value="private"' not in page.text
+    _upload(client, page.url.path, admin, _pdf(tmp_path, "Liste"), visibility="department")
+    assert [bot.documents for bot in _bots(db, "Bora")] == [["Liste"]]
+    assert _bots(db, "Ayşe") == []
+
+    unknown = client.post("/bots", data=fields | {"department": "Uzay"})
+    assert unknown.status_code == 422 and "Böyle bir departman yok." in unknown.text
+
+
+def test_company_choice_is_shown_and_open_only_to_admins(
+    db: psycopg.Connection, client: TestClient
+) -> None:
+    asked = {
+        name: client.get("/bots/new", params={"user": _user(db, name)}).text
+        for name in ("Ayşe", "Yönetici")
+    }
+    assert 'name="company"' not in asked["Ayşe"] and 'name="company"' in asked["Yönetici"]
+
+    fields = {"user": _user(db, "Ayşe"), "name": "A", "instructions": "B", "icon": "leaf"}
+    assert client.post("/bots", data=fields | {"company": "1"}).status_code == 403
+
+
+def test_document_actions_follow_who_owns_it_and_who_sees_it(
+    db: psycopg.Connection, client: TestClient, tmp_path: Path
+) -> None:
+    sender, to = _user(db, "Ayşe"), _user(db, "Bora")
+    page = _create(client, sender)
+    alone = _upload(client, page, sender, _pdf(tmp_path, "İğne"), visibility="private")
+    assert _buttons(alone) == {"delete", "delete-document", "detach"}
+
+    preview = client.get(f"{page}/share", params={"user": sender, "to": to}).text
+    documents = re.findall(r'name="document" value="(\d+)"', preview)
+    fields = {"user": sender, "to": to, "document": documents, "with_documents": "true"}
+    client.post(f"{page}/share", data=fields)
+    shared = client.get(page, params={"user": sender}).text
+    assert "Görebilen: sen ve paylaştığın 1 kişi" in shared and "2 bottan" in shared
+    assert "close" in _buttons(shared)
+
+    (copy,) = _bots(db, "Bora")
+    received = client.get(f"/bots/{copy.id}", params={"user": to}).text
+    assert _buttons(received) == {"delete", "detach"}
+
+    closed = client.post(f"{page}/close", data={"user": sender, "document": documents[0]})
+    assert "close" not in _buttons(closed.text)
+    assert _bots(db, "Bora")[0].documents == []
+
+    gone = client.post(f"{page}/delete-document", data={"user": sender, "document": documents[0]})
+    assert "İğne" not in gone.text
+    home = client.post(f"{page}/delete", data={"user": sender})
+    assert home.url.path == "/" and _bots(db, "Ayşe") == []

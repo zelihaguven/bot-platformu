@@ -55,9 +55,8 @@ def said(*statements: tuple[int, str, str], **fields: str) -> dict[str, Any]:
 def filled(db: psycopg.Connection) -> psycopg.Connection:
     db.execute("INSERT INTO users (name) VALUES ('Sahip'), ('Okur')")
     db.execute(
-        "INSERT INTO bots (owner_id, name, instructions, visibility) "
-        "SELECT id, bot, 'Kısa yaz.', 'company' "
-        "FROM users, unnest(ARRAY['Belgeli', 'Belgesiz', 'Gizli']) AS bot WHERE name = 'Sahip'"
+        "INSERT INTO bots (name, instructions) "
+        "SELECT bot, 'Kısa yaz.' FROM unnest(ARRAY['Belgeli', 'Belgesiz', 'Gizli']) AS bot"
     )
     for title, visibility, text in (
         ("El kitabı", "company", TEXT),
@@ -123,15 +122,14 @@ def test_a_bot_whose_last_document_is_gone_does_not_turn_to_general_knowledge(
 
 
 def test_a_bot_not_open_to_the_user_does_not_answer(filled: psycopg.Connection) -> None:
-    filled.execute("UPDATE bots SET visibility = 'private'")
+    filled.execute(
+        "UPDATE bots SET owner_id = u.id FROM users u "
+        "WHERE u.name = CASE bots.name WHEN 'Belgesiz' THEN 'Okur' ELSE 'Sahip' END"
+    )
 
     with pytest.raises(PermissionError):
         _ask(filled, ScriptedModel())
 
-    filled.execute(
-        "INSERT INTO bot_users SELECT b.id, u.id FROM bots b, users u "
-        "WHERE b.name = 'Belgesiz' AND u.name = 'Okur'"
-    )
     assert _ask(filled, ScriptedModel({"text": "Merhaba"}), bot="Belgesiz").text == "Merhaba"
 
 

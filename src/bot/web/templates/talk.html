@@ -12,7 +12,13 @@
         {%- else %}Görebildiğin belge yok{% endif -%}
       </span>
       <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
-        {%- if bot.owned %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
+        {%- if bot.company %}
+        <form action="/bots/{{ bot.id }}/copy" method="post">
+          <input type="hidden" name="user" value="{{ side.user.id }}">
+          <button class="button" title="Kendine göre değiştirebileceğin bir kopya">Kopyasını al</button>
+        </form>
+        {%- else %}<a class="button" href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">Paylaş</a>{% endif %}
+        {%- if bot.editable %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
     </header>
     <div id="turns" aria-live="polite"></div>
     <div class="foot">

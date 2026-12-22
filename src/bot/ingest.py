@@ -45,7 +45,7 @@ class _Content:
 def add_document(
     db: psycopg.Connection,
     path: Path,
-    owner_id: int,
+    user_id: int,
     reader: PageReader,
     embed: Embed,
     *,
@@ -54,15 +54,22 @@ def add_document(
     department: str | None = None,
     writing_in: FindWriting = find_writing,
 ) -> Added:
-    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır;
-    kişinin o botta aynı adlı dosyası varsa yenisi onun yerine geçer, öbür botlarda da.
+    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır
+    ve botun sahibinin olur: şirket botuna yüklenen belge şirketindir. Sahibinin o botta aynı adlı
+    dosyası varsa yenisi onun yerine geçer, öbür botlarda da.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
     content = _prepare(path, reader, embed, writing_in)
 
     with db.transaction(), db.cursor() as cursor:
-        document_id = None if bot_id is None else _same_file(cursor, bot_id, owner_id, path.name)
+        owner_id: int | None = user_id
+        document_id = None
+        if bot_id is not None:
+            owner_id = _lock_bot(cursor, bot_id, user_id)
+            if owner_id is None and visibility == "private":
+                raise ValueError("Şirket botunun belgesi yalnız bir kişiye açık olamaz.")
+            document_id = _same_file(cursor, bot_id, owner_id, path.name)
         if document_id is None:
-            document_id = _new_document(cursor, owner_id, path.stem)
+            document_id = _new_document(cursor, owner_id, path.stem, visibility, department)
             if bot_id is not None:
                 cursor.execute("INSERT INTO bot_documents VALUES (%s, %s)", (bot_id, document_id))
         cursor.execute(
@@ -78,15 +85,22 @@ def add_document(
     return Added(document_id, len(content.chunks), content.warnings)
 
 
-def _same_file(cursor: psycopg.Cursor, bot_id: int, owner_id: int, name: str) -> int | None:
-    """Botu kilitler: aynı dosya aynı anda iki kez yüklenirse ikincisi birincisini görür."""
-    own = cursor.execute(
-        "SELECT FROM bots WHERE id = %s AND owner_id = %s FOR UPDATE", (bot_id, owner_id)
-    )
-    if own.rowcount == 0:
-        raise PermissionError("Belge yalnız kendi botuna eklenebilir")
+def _lock_bot(cursor: psycopg.Cursor, bot_id: int, user_id: int) -> int | None:
+    """Botun sahibi; şirket botunda None. Aynı dosya aynı anda iki kez yüklenirse ikincisi
+    birincisini görsün diye bot kilitlenir."""
     row = cursor.execute(
-        "SELECT max(id) FROM documents WHERE owner_id = %s "
+        "SELECT owner_id FROM bots WHERE id = %s AND manages(%s, owner_id) FOR UPDATE",
+        (bot_id, user_id),
+    ).fetchone()
+    if row is None:
+        raise PermissionError("Belge kendi botuna, yöneticiysen şirket botuna eklenebilir")
+    owner_id: int | None = row[0]
+    return owner_id
+
+
+def _same_file(cursor: psycopg.Cursor, bot_id: int, owner_id: int | None, name: str) -> int | None:
+    row = cursor.execute(
+        "SELECT max(id) FROM documents WHERE owner_id IS NOT DISTINCT FROM %s "
         "AND id IN (SELECT document_id FROM bot_documents WHERE bot_id = %s) "
         "AND id IN (SELECT document_id FROM document_files WHERE name = %s)",
         (owner_id, bot_id, name),
@@ -94,9 +108,17 @@ def _same_file(cursor: psycopg.Cursor, bot_id: int, owner_id: int, name: str) ->
     return row[0] if row else None
 
 
-def _new_document(cursor: psycopg.Cursor, owner_id: int, title: str) -> int:
+def _new_document(
+    cursor: psycopg.Cursor,
+    owner_id: int | None,
+    title: str,
+    visibility: str,
+    department: str | None,
+) -> int:
     row = cursor.execute(
-        "INSERT INTO documents (owner_id, title) VALUES (%s, %s) RETURNING id", (owner_id, title)
+        "INSERT INTO documents (owner_id, title, visibility, department) "
+        "VALUES (%s, %s, %s, %s) RETURNING id",
+        (owner_id, title, visibility, department),
     ).fetchone()
     assert row is not None
     document_id: int = row[0]
@@ -195,7 +217,7 @@ def main() -> None:
         description="PDF, Excel ve Word belgelerini kütüphaneye yükler"
     )
     parser.add_argument("files", nargs="+", type=Path)
-    parser.add_argument("--owner", type=int, required=True, help="belgenin sahibi (users.id)")
+    parser.add_argument("--owner", type=int, required=True, help="yükleyen kişi (users.id)")
     parser.add_argument("--bot", type=int, help="belgenin bağlanacağı bot (bots.id)")
     parser.add_argument(
         "--visibility", choices=["private", "department", "company"], default="private"
