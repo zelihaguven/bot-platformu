@@ -101,7 +101,8 @@ değişir. Kod: `src/bot/sharing.py`.
 
 Kişisel botta "Paylaş", şirket botunda "Kopyasını al" düğmesi vardır. Şirket botu kurma seçeneğini
 yalnız yönetici görür. Belgeyi herkese kapatma ve silme, botu silme düğmeleri bot düzenleme
-sayfasındadır ve onay ister.
+sayfasındadır ve onay ister. Paylaşılan bot, alıcının listesinde "Seninle paylaşılanlar" altında gönderenin adıyla
+durur; açılana kadar yanında nokta vardır.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
 dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,

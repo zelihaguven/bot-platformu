@@ -23,6 +23,8 @@ CREATE TABLE bots (
     -- Bir kez belge bağlanınca doğru olur ve öyle kalır: son belgesi çıkarılan ya da silinen bot
     -- genel bilgiyle cevap vermeye başlamasın. Kopyaya da geçer.
     uses_documents boolean NOT NULL DEFAULT false,
+    shared_by    bigint REFERENCES users ON DELETE SET NULL,  -- botu paylaşarak gönderen kişi
+    unopened     boolean NOT NULL DEFAULT false,  -- paylaşıldı, sahibi henüz açmadı
     CHECK (owner_id IS NULL OR department IS NULL)
 );
 

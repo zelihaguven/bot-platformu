@@ -33,6 +33,7 @@ from bot.sharing import (
     close_document,
     delete_bot,
     delete_document,
+    mark_opened,
     preview_share,
     share_bot,
     take_copy,
@@ -135,6 +136,7 @@ class BuildingPages:
 
     def edit(self, request: Request, bot_id: int, user: int) -> HTMLResponse:
         with self.connect() as db:
+            mark_opened(db, user, bot_id)
             return self.form(request, db, user, bot_id, _saved(read_bot(db, user, bot_id)))
 
     def save(
@@ -227,7 +229,7 @@ class BuildingPages:
     def copy(self, bot_id: int, user: Person) -> Response:
         with self.connect() as db:
             copy = take_copy(db, user, bot_id)
-        return _to_bot(user, copy)
+        return RedirectResponse(f"/bots/{copy}?user={user}&copied=1", status_code=303)
 
     def choose_recipient(
         self,

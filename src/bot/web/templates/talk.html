@@ -7,9 +7,10 @@
     <header class="bar">
       {{ shape(bot.icon) }}<h1>{{ bot.name }}</h1>
       <span class="soft" title="{{ bot.documents | join(", ") }}">
-        {%- if not bot.uses_documents %}Belgesiz, genel bilgi
+        {%- if bot.company %}Şirket botu, {% elif bot.shared_by %}{{ bot.shared_by }} paylaştı, {% endif %}
+        {%- if not bot.uses_documents %}{{ "belgesiz, genel bilgi" if bot.company or bot.shared_by else "Belgesiz, genel bilgi" }}
         {%- elif bot.documents %}{{ bot.documents | length }} belge
-        {%- else %}Görebildiğin belge yok{% endif -%}
+        {%- else %}{{ "görebildiğin belge yok" if bot.company or bot.shared_by else "Görebildiğin belge yok" }}{% endif -%}
       </span>
       <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
         {%- if bot.company %}

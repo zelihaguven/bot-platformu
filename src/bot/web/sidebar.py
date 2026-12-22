@@ -27,6 +27,9 @@ class Bot:
     """Şirket botu; değilse kişinin kendi botu."""
     editable: bool
     pinned: bool
+    shared_by: str | None
+    """Botu paylaşarak gönderen kişinin adı."""
+    unopened: bool
     uses_documents: bool
     """Yanlışsa bot genel bilgiyle cevap verir."""
     documents: list[str]
@@ -68,9 +71,12 @@ def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
             "SELECT id, name, icon, department, owner_id IS NULL AS company, "
             "manages(%(user)s, owner_id) AS editable, "
             "CASE WHEN owner_id IS NULL THEN coalesce(department, 'Şirket') "
-            "ELSE 'Yalnız sen' END AS audience, "
+            "ELSE coalesce((SELECT name || ' paylaştı' FROM users WHERE id = shared_by), "
+            "'Yalnız sen') "
+            "END AS audience, "
             "EXISTS (SELECT FROM pinned_bots WHERE bot_id = bots.id AND user_id = %(user)s) "
             "AS pinned, "
+            "(SELECT name FROM users WHERE id = shared_by) AS shared_by, unopened, "
             "uses_documents, "
             "ARRAY(SELECT title FROM documents "
             "WHERE id IN (SELECT searchable_documents(%(user)s, bots.id)) ORDER BY title) "

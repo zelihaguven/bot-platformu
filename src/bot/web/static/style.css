@@ -123,7 +123,13 @@ nav a[aria-current] { color: var(--side-strong); }
 nav a > .line { color: var(--side-soft); }
 nav a > .line:first-child { margin: 0 2px; }
 nav a > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-nav span + .line { width: 13px; height: 13px; fill: currentColor; }
+nav h2 { margin: 18px 8px 4px; color: var(--side-soft); font-size: var(--small); font-weight: 500; }
+nav h2 + ul { margin-top: 0; }
+nav small { display: block; overflow: hidden; color: var(--side-soft); font-size: 12px; font-weight: 450; line-height: 1.2; text-overflow: ellipsis; }
+nav a:has(small) { height: 42px; line-height: 1.3; }
+.new { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shape-2); }
+nav a:has(.new) { color: var(--side-strong); }
+nav .line:last-child:not(:first-child) { width: 13px; height: 13px; fill: currentColor; }
 .who { position: relative; }
 .who select { width: 100%; height: 30px; padding: 0 28px 0 8px; border: 0; border-radius: var(--radius); background: var(--side); }
 :is(.who, .picker) select { appearance: none; }
@@ -137,6 +143,7 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .bar { display: flex; flex: none; align-items: center; gap: 8px; height: var(--bar); padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
 .bar > .line { color: var(--soft); }
 .bar h1, .bar h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar > .soft { flex: 0 99 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
 
 /* Soru kutusu */
@@ -183,7 +190,7 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .bots { margin-top: 28px; }
 .bots li { display: flex; align-items: center; margin: 0 -8px; border-radius: var(--radius); }
 .bots li:hover { background: var(--fill); }
-.bots a { display: grid; flex: 1; grid-template-columns: 20px 148px minmax(0, 1fr) 96px; align-items: center; gap: 12px; min-width: 0; height: 40px; padding-left: 8px; color: inherit; text-decoration: none; }
+.bots a { display: grid; flex: 1; grid-template-columns: 20px 148px minmax(0, 1fr) 128px; align-items: center; gap: 12px; min-width: 0; height: 40px; padding-left: 8px; color: inherit; text-decoration: none; }
 .bots b, .bots span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bots span { color: var(--soft); font-size: var(--small); }
 
@@ -256,6 +263,7 @@ input[type="radio"] { accent-color: var(--accent); }
 .audiences select { margin-top: 6px; }
 .audiences:not(:has([value="1"]:checked)) select { display: none; }
 .going { padding: 2px 0 8px 22px; color: var(--soft); }
+.done a { color: var(--accent); }
 .done { margin-bottom: 16px; padding: 8px 12px; border-radius: var(--radius); background: var(--tint); }
 dialog { width: min(420px, 100% - 32px); margin: auto; padding: 20px; border: 0; border-radius: var(--radius-large); color: inherit; box-shadow: 0 12px 40px rgb(0 0 0 / .25); }
 dialog::backdrop { background: rgb(0 0 0 / .35); }
@@ -288,6 +296,8 @@ dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
   .side { gap: 4px; width: auto; }
   nav, nav ul { display: flex; flex: none; margin: 0; }
   nav { overflow-x: auto; }
+  nav h2, nav small { display: none; }
+  nav a:has(small) { height: 30px; }
   nav a { white-space: nowrap; }
   nav a > span { max-width: 160px; }
   .panel { margin: 0; border-radius: var(--radius-large) var(--radius-large) 0 0; }

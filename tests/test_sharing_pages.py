@@ -57,6 +57,27 @@ def test_bot_is_shared_after_the_documents_are_shown_and_confirmed(
     assert copy.editable and copy.documents == arrived
 
 
+def test_shared_bot_shows_its_sender_and_is_new_until_opened(
+    db: psycopg.Connection, client: TestClient
+) -> None:
+    sender, to = _user(db, "Ayşe"), _user(db, "Bora")
+    page = _create(client, sender)
+    client.post(f"{page}/share", data={"user": sender, "to": to})
+    _create(client, to)
+    shared = next(bot for bot in _bots(db, "Bora") if bot.shared_by)
+
+    home = client.get("/", params={"user": to}).text
+    mine, group = home.split("<h2>Seninle paylaşılanlar</h2>")
+    assert shared.shared_by == "Ayşe" and "Yeni geldi" not in mine
+    assert group.index("Ayşe") < group.index("Yeni geldi")
+    assert "Seninle paylaşılanlar" not in client.get("/", params={"user": sender}).text
+
+    client.get("/", params={"user": sender, "bot": shared.id})
+    assert "Yeni geldi" in client.get("/", params={"user": to}).text
+    opened = client.get("/", params={"user": to, "bot": shared.id}).text
+    assert "Yeni geldi" not in opened and "Ayşe paylaştı" in opened
+
+
 def test_only_an_own_bot_has_a_share_page(db: psycopg.Connection, client: TestClient) -> None:
     page = _create(client, _user(db, "Ayşe"))
     text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
@@ -72,14 +93,21 @@ def test_company_bot_is_offered_as_a_copy_and_the_copy_opens_for_editing(
 ) -> None:
     text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
     bot = create_bot(db, int(_user(db, "Yönetici")), text, company=True)
-    user = _user(db, "Bora")
+    user = _user(db, "Yönetici")
 
     talk = client.get("/", params={"user": user, "bot": bot}).text
-    assert f'action="/bots/{bot}/copy"' in talk and f"/bots/{bot}?user" not in talk
+    assert f'action="/bots/{bot}/copy"' in talk and "/share?" not in talk
+    assert (
+        f"/bots/{bot}?user"
+        not in client.get("/", params={"user": _user(db, "Bora"), "bot": bot}).text
+    )
 
     opened = client.post(f"/bots/{bot}/copy", data={"user": user})
     assert opened.status_code == 200 and opened.url.path != f"/bots/{bot}"
-    assert "Kısa yaz." in opened.text
+    assert "Kısa yaz." in opened.text and "Şirket botu kopyası" in opened.text
+    assert opened.text.count(f'href="{opened.url.path}/share?user={user}"') == 2
+    kept = client.get("/", params={"user": user, "bot": opened.url.path.split("/")[-1]}).text
+    assert "/share?" in kept and "/copy" not in kept
 
 
 def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department(

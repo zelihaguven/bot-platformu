@@ -19,6 +19,7 @@ from bot.answering import Answer, Clarification, answer
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
 from bot.reading import PageReader
+from bot.sharing import mark_opened
 from bot.spoken import speech
 from bot.voice import Voice
 from bot.web.building import BuildingPages
@@ -85,6 +86,7 @@ def create_app(
     @app.get("/")
     def page(request: Request, user: int | None = None, bot: int | None = None) -> HTMLResponse:
         with connect() as db:
+            mark_opened(db, user, bot)
             side = read_sidebar(db, user)
         chosen = next((item for item in side.bots if item.id == bot), None)
         return templates.TemplateResponse(

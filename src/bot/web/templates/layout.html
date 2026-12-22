@@ -19,11 +19,19 @@
     </header>
     <nav aria-label="Botlar" data-fresh="side">
       <a href="/{{ "?user=" ~ side.user.id if side.user }}" {% if at_home %}aria-current="page"{% endif %}>{{ line("home") }}Ana ekran</a>
-      {% for pinned, bots in side.bots | groupby("pinned") | reverse %}
-      <ul aria-label="{{ "Sabitlenenler" if pinned else "Diğer botlar" }}">
+      {% set rest = side.bots | rejectattr("pinned") | list %}
+      {% for label, bots in [
+        ("Sabitlenenler", side.bots | selectattr("pinned") | list),
+        ("Diğer botlar", rest | rejectattr("shared_by") | list),
+        ("Seninle paylaşılanlar", rest | selectattr("shared_by") | list),
+      ] if bots %}
+      {% if label == "Seninle paylaşılanlar" %}<h2>{{ label }}</h2>{% endif %}
+      <ul aria-label="{{ label }}">
         {% for item in bots %}
         <li><a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}" {% if item.id == bot.id %}aria-current="page"{% endif %}>
-          {{- shape(item.icon) }}<span>{{ item.name }}</span>{{ line("pin") if pinned }}</a></li>
+          {{- shape(item.icon) }}<span>{{ item.name }}{% if item.shared_by %}<small>{{ item.shared_by }}</small>{% endif %}</span>
+          {%- if item.unopened %}<i class="new" role="img" aria-label="Yeni geldi"></i>{% endif %}
+          {{- line("pin") if item.pinned }}</a></li>
         {% endfor %}
       </ul>
       {% endfor %}
