@@ -12,7 +12,8 @@
         {%- elif bot.documents %}{{ bot.documents | length }} belge
         {%- else %}{{ "görebildiğin belge yok" if bot.company or bot.shared_by else "Görebildiğin belge yok" }}{% endif -%}
       </span>
-      <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
+      <div class="tools" data-fresh="tools"><button class="icon clear" command="show-modal" commandfor="forget" title="Sohbeti sil" aria-label="Sohbeti sil">{{ line("trash") }}</button>
+        {{- pin(side.user, bot) }}
         {%- if bot.company %}
         <form action="/bots/{{ bot.id }}/copy" method="post">
           <input type="hidden" name="user" value="{{ side.user.id }}">
@@ -21,7 +22,15 @@
         {%- else %}<a class="button" href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">Paylaş</a>{% endif %}
         {%- if bot.editable %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
     </header>
-    <div id="turns" aria-live="polite"></div>
+    <dialog id="forget" aria-labelledby="forget-title">
+      <h2 id="forget-title">Bu sohbet silinsin mi?</h2>
+      <p>Yalnız bu tarayıcıda duruyor, silinince geri gelmez.</p>
+      <form class="forget" method="dialog">
+        <button type="button" class="button" command="close" commandfor="forget" autofocus>Vazgeç</button>
+        <button class="button danger">Sil</button>
+      </form>
+    </dialog>
+    <div id="turns"></div>
     <div class="foot">
       {{ ask_box(question_limit, "Sorunu yaz", "ask") }}
       <section id="conversation" aria-label="Sesli konuşma" hidden>
