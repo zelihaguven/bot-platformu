@@ -13,7 +13,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
 - `src/bot/locating.py`: yalnız resimde duran satırın sayfadaki yerini bulur; bilgisayarda çalışır
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
-- `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
+- `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", "Doğrulayamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")

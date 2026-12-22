@@ -16,6 +16,7 @@ class Outcome(StrEnum):
     CORRECT = "doğru"
     WRONG = "yanlış"
     NOT_FOUND = "bulamadım"
+    UNCONFIRMED = "doğrulayamadım"
     ASKED = "soru sordu"
     FAILED = "hata"
     NO_EXPECTED = "beklenen yok"
@@ -46,6 +47,15 @@ class Result:
     """Hakem cevabı gizlerdi. Hakeme sorulmadıysa None."""
     veto_reason: str
     seconds: float
+    hidden: tuple[str, ...] = ()
+    """Denetimin göstermediği cümleler."""
+
+    @property
+    def hid_correct(self) -> bool:
+        """Beklenen değer gösterilmedi ama gizlenen cümlelerde vardı."""
+        return self.outcome is not Outcome.CORRECT and _states(
+            " ".join(self.hidden), self.question.expected
+        )
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,8 @@ def outcome_of(question: Question, reply: Answer) -> Outcome:
         return Outcome.NO_EXPECTED
     if reply.kind is AnswerKind.CLARIFY:
         return Outcome.ASKED
+    if reply.kind is AnswerKind.UNCONFIRMED:
+        return Outcome.UNCONFIRMED
     if reply.kind in (AnswerKind.NOT_FOUND, AnswerKind.UNREADABLE):
         return Outcome.NOT_FOUND
     return Outcome.CORRECT if _states(reply.text, question.expected) else Outcome.WRONG
