@@ -22,7 +22,8 @@ class Bot:
     """Botu kimlerin kullanabildiği."""
     owned: bool
     pinned: bool
-    has_documents: bool
+    uses_documents: bool
+    """Yanlışsa bot genel bilgiyle cevap verir."""
     documents: list[str]
     """Seçili kişinin görebildiği belgeler; göremedikleri sayılmaz ve adları yazılmaz."""
 
@@ -63,7 +64,7 @@ def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
             "WHEN owner_id = %(user)s THEN 'Yalnız sen' ELSE 'Seninle paylaşıldı' END AS audience, "
             "EXISTS (SELECT FROM pinned_bots WHERE bot_id = bots.id AND user_id = %(user)s) "
             "AS pinned, "
-            "EXISTS (SELECT FROM bot_documents WHERE bot_id = bots.id) AS has_documents, "
+            "uses_documents, "
             "ARRAY(SELECT title FROM documents "
             "WHERE id IN (SELECT searchable_documents(%(user)s, bots.id)) ORDER BY title) "
             "AS documents "

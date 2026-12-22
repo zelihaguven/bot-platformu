@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from test_ingest import LONG, make_pdf
 
 from bot.building import parse_glossary
-from bot.reading import TextLayerReader
+from bot.model import ModelUnavailable
+from bot.reading import Page, PageReader, ReadPage, TextLayerReader
 from bot.stand_in import StandInModel
 from bot.web.app import create_app
 from bot.web.sidebar import read_sidebar
@@ -28,11 +29,15 @@ def owner(db: psycopg.Connection) -> str:
 
 @pytest.fixture
 def client(db: psycopg.Connection) -> TestClient:
+    return _client(db, TextLayerReader())
+
+
+def _client(db: psycopg.Connection, reader: PageReader) -> TestClient:
     app = create_app(
         lambda: nullcontext(db),
         fake_embed,
         StandInModel(),
-        TextLayerReader(),
+        reader,
         None,
         test_model=True,
     )
@@ -122,6 +127,21 @@ def test_upload_tells_which_pages_could_not_be_read(
     ]
 
 
+def test_an_unreachable_model_is_told_on_the_form(
+    db: psycopg.Connection, owner: str, tmp_path: Path
+) -> None:
+    class NoService:
+        def read(self, page: Page) -> ReadPage:
+            raise ModelUnavailable("Model servisine ulaşılamadı")
+
+    client = _client(db, NoService())
+    paper = make_pdf(tmp_path / "K.pdf", [[]])
+
+    html = _upload(client, _create(client, owner), owner, paper, visibility="private")
+
+    assert "Yüklenmedi. Model servisine ulaşılamadı" in html
+
+
 def test_a_bad_file_does_not_stop_the_others(
     client: TestClient, owner: str, tmp_path: Path
 ) -> None:
@@ -145,7 +165,8 @@ def test_document_can_be_taken_out_and_added_back_from_the_library(
     (document,) = db.execute("SELECT id FROM documents").fetchone() or (0,)
     fields = {"user": owner, "document": str(document)}
 
-    assert "Kütüphaneden ekle" in client.post(f"{page}/detach", data=fields).text
+    emptied = client.post(f"{page}/detach", data=fields).text
+    assert "Kütüphaneden ekle" in emptied and "genel bilgiyle cevap vermez" in emptied
     assert "<p>K</p>" in client.post(f"{page}/attach", data=fields).text
 
 

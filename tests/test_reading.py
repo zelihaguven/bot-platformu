@@ -1,6 +1,7 @@
 """Alıntının sayfa resmindeki yeri ve aynı anda gelen istekler."""
 
 import io
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 from PIL import Image, ImageOps
 from test_ingest import make_pdf
 
-from bot.reading import open_page
+from bot.reading import Page, ReadPage, open_page, read_pdf
 
 
 @pytest.mark.parametrize("page_box", ["", "/Rotate 90", "/Rotate 180", "/CropBox [20 500 400 800]"])
@@ -56,3 +57,42 @@ def test_pages_can_be_read_at_the_same_time(tmp_path: Path) -> None:
     with ThreadPoolExecutor(8) as threads:
         for number, seen in enumerate(threads.map(read, range(60))):
             assert seen == expected[number % 2]
+
+
+def test_pages_are_read_together_and_returned_in_order(tmp_path: Path) -> None:
+    together = threading.Barrier(3)
+    first_waits = threading.Event()
+
+    class Reader:
+        def read(self, page: Page) -> ReadPage:
+            page.image()
+            together.wait(timeout=10)
+            if page.number == 1:
+                assert first_waits.wait(timeout=10)
+            elif page.number == 3:
+                first_waits.set()
+            return ReadPage(page.number, [], complete=True)
+
+    pages = read_pdf(make_pdf(tmp_path / "a.pdf", [["Bel"]] * 3), Reader())
+
+    assert [page.number for page in pages] == [1, 2, 3]
+
+
+def test_a_failed_page_stops_the_waiting_ones(tmp_path: Path) -> None:
+    seen: list[int] = []
+    failed = threading.Event()
+
+    class Reader:
+        def read(self, page: Page) -> ReadPage:
+            seen.append(page.number)
+            if page.number == 1:
+                failed.set()
+                raise RuntimeError("servis yok")
+            assert failed.wait(timeout=10)
+            threading.Event().wait(0.05)
+            return ReadPage(page.number, [], complete=True)
+
+    with pytest.raises(RuntimeError, match="servis yok"):
+        read_pdf(make_pdf(tmp_path / "a.pdf", [["Bel"]] * 60), Reader())
+
+    assert len(seen) < 60

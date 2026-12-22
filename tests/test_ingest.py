@@ -176,3 +176,57 @@ def test_an_empty_second_reading_keeps_the_first(
         read_again(filled, added.document_id, BlindReader(), fake_embed)
 
     assert filled.execute("SELECT count(*) FROM chunks").fetchone() == (added.chunks,)
+
+
+def test_the_same_file_name_replaces_the_document_in_every_bot(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = tmp_path / "Kitap.pdf"
+    old = _add(filled, make_pdf(path, [[LONG] * 4, [LONG] * 4]), bot="Bot A")
+    filled.execute(
+        "INSERT INTO bot_documents SELECT id, %s FROM bots WHERE name = 'Bot B'", (old.document_id,)
+    )
+
+    new = _add(filled, make_pdf(path, [["Fabric is stored in a dry room"] * 8]), bot="Bot A")
+
+    assert new.document_id == old.document_id
+    assert filled.execute("SELECT content FROM document_files").fetchall() == [(path.read_bytes(),)]
+    chunks = filled.execute("SELECT content FROM chunks").fetchall()
+    assert chunks and all("dry room" in text and "needle" not in text for (text,) in chunks)
+    assert filled.execute("SELECT count(*) FROM bot_documents").fetchone() == (2,)
+
+
+def test_a_file_with_the_same_name_in_another_bot_is_a_separate_document(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    filled.execute(
+        "INSERT INTO bots (owner_id, name, instructions) SELECT id, 'Bot C', '' "
+        "FROM users WHERE name = 'A'"
+    )
+    path = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4])
+
+    assert (
+        _add(filled, path, bot="Bot A").document_id != _add(filled, path, bot="Bot C").document_id
+    )
+
+
+def test_someone_elses_document_is_not_replaced(filled: psycopg.Connection, tmp_path: Path) -> None:
+    path = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4])
+    old = _add(filled, path, bot="Bot A")
+    filled.execute("UPDATE documents SET owner_id = (SELECT id FROM users WHERE name = 'B')")
+
+    assert _add(filled, path, bot="Bot A").document_id != old.document_id
+
+
+def test_an_unreadable_new_file_does_not_replace_a_readable_one(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4])
+    old_file = path.read_bytes()
+    _add(filled, path, bot="Bot A")
+
+    with pytest.raises(ValueError, match="eskisi korundu"):
+        _add(filled, make_pdf(path, [[]]), bot="Bot A")
+
+    assert filled.execute("SELECT content FROM document_files").fetchall() == [(old_file,)]
+    assert filled.execute("SELECT count(*) FROM chunks").fetchone() != (0,)

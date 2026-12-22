@@ -27,6 +27,7 @@ from bot.building import (
 )
 from bot.embedding import Embed
 from bot.ingest import add_document
+from bot.model import ModelUnavailable
 from bot.reading import PageReader
 from bot.web.sidebar import read_sidebar, set_pinned
 
@@ -159,7 +160,7 @@ class BuildingPages:
                             visibility=visibility,
                             department=department,
                         )
-                except ValueError as error:
+                except (ValueError, ModelUnavailable) as error:
                     errors.append(f"Yüklenmedi. {error}")
             if errors:
                 return self.form(request, db, user, bot_id, _saved(text), errors)

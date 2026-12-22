@@ -30,7 +30,7 @@ class AnswerKind(StrEnum):
     UNREADABLE = "unreadable"
     """Kişinin görebildiği belgelerin hiçbirinden metin okunamamış."""
     GENERAL = "general"
-    """Belgesiz botun cevabı; ekranda "Genel bilgi" etiketi taşır."""
+    """Hiç belge bağlanmamış botun cevabı; ekranda "Genel bilgi" etiketi taşır."""
 
 
 @dataclass(frozen=True)
@@ -117,13 +117,13 @@ def answer(
 ) -> Answer:
     """`clarification` verilirse `question` kullanıcının o soruya cevabıdır."""
     bot = db.execute(
-        "SELECT instructions, EXISTS (SELECT FROM bot_documents WHERE bot_id = bots.id) "
-        "FROM bots WHERE id = %s AND id IN (SELECT usable_bots(%s))",
+        "SELECT instructions, uses_documents FROM bots "
+        "WHERE id = %s AND id IN (SELECT usable_bots(%s))",
         (bot_id, user_id),
     ).fetchone()
     if bot is None:
         raise PermissionError("Bu bot yok ya da sana açık değil")
-    instructions, has_documents = bot
+    instructions, uses_documents = bot
     asked = _tagged("soru", question)
     if clarification:
         asked = (
@@ -131,7 +131,7 @@ def answer(
             + _tagged("netlestirme", clarification.asked)
             + _tagged("kullanicinin_cevabi", question)
         )
-    if not has_documents:
+    if not uses_documents:
         general = _ask(model, "general", instructions, asked, _GeneralReply)
         return Answer(AnswerKind.GENERAL, general.text)
 

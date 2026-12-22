@@ -64,8 +64,8 @@
       </li>
       {% endfor %}
     </ul>
-    {% elif bot.has_documents %}
-    <p class="note">Bu botun belgeleri sana açık değil.</p>
+    {% elif bot.uses_documents %}
+    <p class="note">Bu botta görebildiğin belge yok. Bot genel bilgiyle cevap vermez.</p>
     {% else %}
     <p class="note">Belgesiz bot genel bilgiyle cevap verir.</p>
     {% endif %}
@@ -76,7 +76,7 @@
       <input type="hidden" name="user" value="{{ side.user.id }}">
       <input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.xlsm"
         aria-label="Dosyalar">
-      <p class="note">PDF, Word ya da Excel</p>
+      <p class="note">PDF, Word ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.</p>
       <fieldset>
         <legend>Bu dosyaları kim görebilsin?</legend>
         {% for value, label in who.items() if value != "department" or side.user.department %}

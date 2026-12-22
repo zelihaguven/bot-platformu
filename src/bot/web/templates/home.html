@@ -20,9 +20,9 @@
         <li data-bot="{{ item.id }}">
           <a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}">{{ shape(item.icon) }}<b>{{ item.name }}</b>
             <span>
-              {%- if not item.has_documents %}Belgesiz, genel bilgi
+              {%- if not item.uses_documents %}Belgesiz, genel bilgi
               {%- elif item.documents %}{{ item.documents | join(", ") }}
-              {%- else %}Belgeleri sana açık değil{% endif -%}
+              {%- else %}Görebildiğin belge yok{% endif -%}
             </span>
             <span class="audience">{{ item.audience }}</span></a>
           {{ pin(side.user, item) }}
