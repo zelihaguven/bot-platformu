@@ -6,10 +6,10 @@ from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import psycopg
-from fastapi import FastAPI, Form, Request
+from fastapi import APIRouter, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -20,6 +20,7 @@ from bot.embedding import Embed
 from bot.model import Model
 from bot.photo import PhotoModel
 from bot.reading import PageReader
+from bot.routing import bots_for
 from bot.sharing import mark_opened
 from bot.spoken import speech
 from bot.voice import Voice
@@ -69,6 +70,7 @@ def create_app(
     templates.env.globals["market"] = MARKET
     templates.env.globals["has_voice"] = voice is not None
     templates.env.globals["has_photos"] = photos is not None
+    app.include_router(find_bot_routes(connect, embed))
     app.include_router(photo_routes(photos))
     if voice:
         app.include_router(voice_routes(voice))
@@ -172,6 +174,20 @@ def create_app(
         return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     return app
+
+
+def find_bot_routes(connect: Connect, embed: Embed) -> APIRouter:
+    routes = APIRouter()
+
+    @routes.post("/find-bot")
+    def find_bot(
+        user: Annotated[int, Form()], question: Question
+    ) -> dict[Literal["bots"], list[int]]:
+        """Ana ekrandaki sorunun gideceği bot; birden çoksa kişi seçer, boşsa bulunamadı."""
+        with connect() as db:
+            return {"bots": bots_for(db, user, question, embed)}
+
+    return routes
 
 
 def cited_places(cited: Iterable[tuple[Source, str]]) -> list[CitedPlace]:
