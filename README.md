@@ -24,14 +24,31 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 
 ## Çalıştırma
 
+Gerekenler: [uv](https://docs.astral.sh/uv/) ve Docker. Windows'ta Docker Desktop, WSL ve kurulum için
+yönetici yetkisi ister. Komutlar bash içindir; PowerShell'de `export A=b` yerine `$env:A = "b"` yazılır.
+
 ```sh
 export POSTGRES_PASSWORD=<bir şifre seç>
 docker compose up -d
 uv sync
-DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot uv run pytest
+export DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot
+```
+
+Aşağıdaki komutların hepsi (`bot.ingest`, `bot.demo`, `bot.web`, `bot.ask`) `DATABASE_URL` ister.
+
+Testler ayrı ve boş bir veritabanında çalışır; tabloları kendileri kurar ve sonunda geri alır:
+
+```sh
+docker compose exec db createdb -U postgres bot_test   # yalnız ilk seferde
+DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot_test uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy
 ```
 
 `DATABASE_URL` yoksa veritabanı isteyen testler atlanır.
+
+Docker yerine başka bir PostgreSQL (16 ya da sonrası, pgvector eklentili) kullanılırsa `bot`
+veritabanına `db/schema.sql` ve `db/shared_glossary.sql` elle yüklenir. Veritabanı `C` yerel
+ayarıyla kurulmamalıdır: o ayarda "İ" küçük harfe çevrilmez ve büyük harfle yazılan terimler bulunmaz.
 
 Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 
@@ -62,7 +79,7 @@ uv run python -m bot.ask "Metal dedektörünün hassasiyeti kaç mm?" --user 1 -
 Soru sorma ekranı:
 
 ```sh
-uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında: uydurma örnekler
+uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında; vektör modeli iner
 uv run python -m bot.web    # http://localhost:8000
 ```
 
@@ -72,9 +89,13 @@ cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve 
 Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
 
-Cevabın altındaki kaynağa basınca belgenin o sayfası sağda açılır, dayanılan cümle işaretlidir.
-Görünen, belgeden okunmuş metindir; sayfanın resmi değildir. Renk ve ölçüler `style.css` başındaki
-tek blokta durur. Yazı tipi ve ikonların lisansları `static/licenses.txt` içindedir.
+Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
+resme basınca büyür, üstteki düğme okunmuş metne geçer ve dayanılan cümle orada işaretlidir. Resim
+dosyanın saklanan aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da
+tablo olarak açılır.
+
+Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları
+`static/licenses.txt` içindedir.
 
 Mikrofon düğmesi dikte içindir: söylenen yazıya döner, düzeltilip gönderilir. "Sesli konuş" ise soruyu
 dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Yalnız sayfanın resminden okunan sayı
