@@ -64,7 +64,19 @@ def share_bot(
             "ON CONFLICT DO NOTHING",
             (recipient_id, sender_id, list(documents), bot_id),
         )
-        return _copy(db, bot_id, recipient_id, documents)
+        copy = _copy(db, bot_id, recipient_id, documents)
+        db.execute(
+            "UPDATE bots SET shared_by = %s, unopened = true WHERE id = %s", (sender_id, copy)
+        )
+        return copy
+
+
+def mark_opened(db: psycopg.Connection, user_id: int | None, bot_id: int | None) -> None:
+    """Paylaşılan bot, sahibi açınca yeni görünmez. Kişi ya da bot seçilmemişse bir şey değişmez."""
+    db.execute(
+        "UPDATE bots SET unopened = false WHERE id = %s AND owner_id = %s AND unopened",
+        (bot_id, user_id),
+    )
 
 
 def take_copy(db: psycopg.Connection, user_id: int, bot_id: int) -> int:
