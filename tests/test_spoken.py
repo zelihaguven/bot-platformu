@@ -153,16 +153,16 @@ def test_forms_the_voice_reads_whole_are_still_read(text: str, expected: str) ->
     assert spoken_text(text) == expected
 
 
-def test_assumption_is_read_before_the_checked_sentences() -> None:
+def test_understood_question_is_read_before_the_checked_sentences() -> None:
     source = Source("Föy", 1, "", None, "Bel 42 cm.", 1, 1, False)
     reply = Answer(
         AnswerKind.ANSWER,
         "Bel 42 cm.",
         (Sentence("Bel 42 cm.", source, "Bel 42 cm"),),
-        "M beden varsaydım.",
+        "M beden beli kaç?",
     )
 
-    assert speech(reply) == ["me beden varsaydım.", "Bel kırk iki santimetre."]
+    assert speech(reply) == ["Şunu anladım: me beden beli kaç?", "Bel kırk iki santimetre."]
 
 
 def test_general_answer_says_it_has_no_source() -> None:

@@ -17,12 +17,13 @@ Cevap
 Önceki konuşma
 - <onceki_soru> ve <onceki_cevap> varsa soru onların devamı olabilir ("peki 40 beden?"). Eksik kalanı oradan tamamla. Soru yeni bir konudaysa onları yok say.
 - <onceki_cevap> kaynak değildir. Oradaki bir değeri yeniden söyleyeceksen yine kaynaklardan alıntıla.
-- full_question alanı istenirse, kullanıcının şimdi sorduğunu önceki konuşma olmadan da anlaşılan tek bir soru olarak yaz; netleştirmeye verdiği cevabı da içine kat. Kullanıcının söylemediği bir koşul ekleme.
+- full_question alanı istenirse, kullanıcının şimdi sorduğunu önceki konuşma olmadan da anlaşılan tek bir soru olarak yaz; netleştirmeye verdiği cevabı da içine kat. Kullanıcının söylemediği bir koşul ekleme; tek istisna, aşağıda anlatılan hâlâ belirsiz sorudur.
 
 Netleştirme
 - Cevap sorunun söylemediği bir şeye (beden, model, belge) göre değişiyorsa kind "clarify" olsun ve question alanına tek kısa soru yaz. Değer yazma.
 - Eksik olan önceki konuşmadan belliyse sorma.
 - Kullanıcı hepsini istiyorsa ya da cevap her durumda aynıysa sorma, cevapla.
-- <netlestirme> varsa soru zaten bir kez sorulmuştur, yeniden sorma. Hâlâ belirsizse en olası anlamı seç, assumption alanına neyi varsaydığını bir cümleyle yaz ve cevapla.
+- <netlestirme> varsa soru zaten bir kez sorulmuştur, yeniden sorma. Hâlâ belirsizse en olası anlamı seç, full_question alanına soruyu o anlamıyla yaz ve cevapla. Kullanıcı neye cevap verdiğini oradan görür.
+- Ne sorulduğu hiç anlaşılmıyorsa kind "unclear" olsun, tahmin etme. Anlaşılan ama kaynaklarda olmayan soru "unclear" değil "not_found" olur.
 
 Kullanılmayan metin alanlarını "" bırak, kullanılmayan listeyi boş bırak.

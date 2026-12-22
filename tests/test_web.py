@@ -147,7 +147,7 @@ def test_clarifying_question_is_answered_in_the_same_turn(filled: psycopg.Connec
     earlier = {"earlier_question": NEEDLE, "earlier_reply": "Hangi belge?", "clarifying": "true"}
     assert "24 saatte" in _ask(filled, "el kitabı", earlier=earlier).text
     assert "8 saatte" in _ask(filled, "kalite talimatı", earlier=earlier).text
-    assert "varsaydım" in _ask(filled, "bilmiyorum", earlier=earlier).text
+    assert "Şunu anladım: " in _ask(filled, "bilmiyorum", earlier=earlier).text
 
 
 def test_the_page_carries_the_question_for_the_next_one(filled: psycopg.Connection) -> None:

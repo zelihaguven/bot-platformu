@@ -235,9 +235,9 @@ def spoken_text(text: str) -> str:
 def speech(reply: Answer) -> list[str]:
     """Cevabın sırayla okunacak cümleleri. Kaynağında bulunmayan cümle cevapta zaten yoktur."""
     if reply.kind is AnswerKind.ANSWER:
-        assumption = [spoken_text(reply.assumption)] if reply.assumption else []
+        understood = [f"Şunu anladım: {spoken_text(reply.understood)}"] if reply.understood else []
         absent = [_ABSENT_CODE] if reply.absent_codes else []
-        return assumption + [_spoken_sentence(s) for s in reply.sentences] + absent
+        return understood + [_spoken_sentence(s) for s in reply.sentences] + absent
     if reply.kind is AnswerKind.CLARIFY and numbers_in(reply.text):
         # Sorudaki sayı kaynağıyla denetlenmedi.
         return [QUESTION_ON_SCREEN]

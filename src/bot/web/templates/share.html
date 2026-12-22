@@ -44,7 +44,7 @@
             {%- if id in preview.opening %}<p class="unread">Şu an görebilen: {{ viewers(documents[id]) }}. Paylaşınca {{ to.name }} için de açılacak.</p>{% endif %}</li>
           {% endfor %}
         </ul>
-        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat ve sözlük gitsin</label>
+        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat gitsin</label>
       </fieldset>
       {% endif %}
       {% if preview.staying %}

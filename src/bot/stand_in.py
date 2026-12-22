@@ -35,9 +35,7 @@ class StandInModel:
         question = _inside(user, "soru")
         words = _words(question)
         reply: dict[str, Any] = {"kind": "not_found", "statements": []}
-        reply |= {
-            name: "" for name in ("full_question", "question", "assumption") if name in fields
-        }
+        reply |= {name: "" for name in ("full_question", "question") if name in fields}
 
         candidates = _candidates(_inside(user, "kaynaklar"), words)
         best = max((candidate.score for candidate in candidates), default=0)
@@ -59,8 +57,8 @@ class StandInModel:
             asked = f"Hangi belgeye göre: {names}?"
             return json.dumps(reply | {"kind": "clarify", "question": asked})
         picked = by_title[titles[0]]
-        if len(titles) > 1 and not _matches(_words(chosen), picked.title):
-            reply["assumption"] = f"“{picked.title}” belgesini sorduğunu varsaydım."
+        if len(titles) > 1:
+            reply["full_question"] = f"{question} ({picked.title})"
         statement = {"source": picked.source, "quote": picked.sentence, "text": picked.sentence}
         return json.dumps(reply | {"kind": "answer", "statements": [statement]})
 

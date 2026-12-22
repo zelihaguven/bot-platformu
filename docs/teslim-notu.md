@@ -27,8 +27,10 @@ soruyla birlikte gider; sayfa yenilenince unutulur. Önceki cevap kaynak sayılm
 | `compose.yml` | Hiç çalıştırılmadı |
 
 Gerçek model bağlanınca sıra: modelin veri saklamadığını doğrula, birkaç resim sayfasını oku ve
-ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Hakem en fazla bir yanlışı
-durduruyorsa çıkarılır.
+ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Yeterli sayılması için
+cevabı bilinen 23 soruda uyarısız yanlış 0, doğru en az 16 olmalı. Hakem en az 2 yanlışı durduruyorsa
+ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar. Aynı özet, bulunamayan
+cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
 
 ## Bozulmaması gereken kurallar
 
@@ -94,12 +96,13 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
 - **Yeniden öneri yeni kayıttır.** Yönetici bir öneriyi incelerken sahibi yenisini yollarsa eski
   sayfadan verilen onay geçmez.
 - **İlan kimseye belge izni vermez.** Öneren, belgeler de gelsin mi diye seçer. Bakan da alan da yalnız
-  zaten görebildiği belgeleri görür; başka belge olduğu ona söylenmez. Yönetici için de böyledir. Bu,
+  zaten görebildiği belgeleri görür; başka belge olduğu yazar, adı ve sayısı yazmaz. Bu,
   bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
 - **Kaldırma:** öneren ya da yönetici kaldırır, alınmış kopyalar kalır.
 
 ## Bilinen sınırlar
 
+- Bota özel sözlük formdan kaldırıldı; eskiden yazılmış terimler ve ortak sözlük aramada çalışır.
 - PDF'te çizgisiz tablo fark edilmez; o sayfa düz metin gibi okunur ve sütunları karışabilir.
 - Word ve Excel içine yapıştırılmış resimler okunmaz, yalnız yüklemede haber verilir.
 - Aynı anda okunan sayfa sayısı (6) tahmindir, servisin sınırına göre ayarlanmalıdır.

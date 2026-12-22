@@ -62,10 +62,6 @@
     </details>
     {% endif %}
 
-    <label for="glossary">Sözlük <span class="note">(isteğe bağlı)</span></label>
-    <textarea id="glossary" name="glossary" rows="3" maxlength="{{ text_limit }}" placeholder="paça ağzı = leg opening">
-{{ fields.glossary }}</textarea>
-
     {% if not bot and side.user.is_admin %}
     <fieldset class="audiences">
       <legend>Botu kim kullansın?</legend>
@@ -132,15 +128,17 @@
       <input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.xlsm"
         aria-label="Dosyalar">
       <p class="note">PDF, Word ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.</p>
+      {% if bot.company %}
+      <p class="note">Görebilecekler: {{ bot.department ~ " departmanı" if bot.department else "şirketteki herkes" }}</p>
+      {% else %}
       <fieldset>
         <legend>Bu dosyaları kim görebilsin?</legend>
-        {% set chosen = "private" if not bot.company else "department" if bot.department else "company" %}
-        {% for value, label in who.items()
-          if (value != "department" or upload_department) and (value != "private" or not bot.company) %}
+        {% for value, label in who.items() if value != "department" or side.user.department %}
         <label><input type="radio" name="visibility" value="{{ value }}"
-          {% if value == chosen %}checked{% endif %}> {{ upload_department ~ " departmanı" if value == "department" else label }}</label>
+          {% if value == "private" %}checked{% endif %}> {{ side.user.department ~ " departmanı" if value == "department" else label }}</label>
         {% endfor %}
       </fieldset>
+      {% endif %}
       <div><button class="main">Yükle</button></div>
     </form>
 

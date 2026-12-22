@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 from test_ingest import LONG, make_pdf
 
-from bot.building import parse_glossary
 from bot.model import ModelUnavailable
 from bot.reading import Page, PageReader, ReadPage, TextLayerReader
 from bot.stand_in import StandInModel
@@ -51,14 +50,13 @@ def _user(db: psycopg.Connection, name: str) -> str:
     return str(row[0])
 
 
-def _create(client: TestClient, user: str, glossary: str = "") -> str:
+def _create(client: TestClient, user: str) -> str:
     """Kurulan botun sayfasının adresi."""
     fields = {
         "user": user,
         "name": "Depo botu",
         "instructions": "Kısa yaz.",
         "icon": "leaf",
-        "glossary": glossary,
     }
     return client.post("/bots", data=fields).url.path
 
@@ -71,45 +69,24 @@ def _upload(client: TestClient, page: str, user: str, *paths: Path, visibility: 
     ).text
 
 
-def test_new_bot_is_private_and_keeps_its_own_glossary(
-    db: psycopg.Connection, client: TestClient, owner: str
-) -> None:
-    page = _create(client, owner, "raf = shelf\n\n koli=box ")
+def test_new_bot_is_private(db: psycopg.Connection, client: TestClient, owner: str) -> None:
+    _create(client, owner)
 
     assert db.execute("SELECT name, owner_id FROM bots").fetchall() == [("Depo botu", int(owner))]
-    html = client.get(page, params={"user": owner}).text
-    assert "koli = box\nraf = shelf" in html
-
-    fields = {
-        "user": owner,
-        "name": "Yeni ad",
-        "instructions": "Uzun yaz.",
-        "icon": "leaf",
-        "glossary": "",
-    }
-    assert "Yeni ad" in client.post(page, data=fields).text
-    assert db.execute("SELECT FROM glossary_terms").fetchone() is None
 
 
-def test_wrong_glossary_line_is_told_and_the_text_is_kept(
+def test_saving_the_form_keeps_terms_written_before_it_lost_the_glossary(
     db: psycopg.Connection, client: TestClient, owner: str
 ) -> None:
-    fields = {
-        "user": owner,
-        "name": "Depo",
-        "instructions": "Yaz.",
-        "icon": "leaf",
-        "glossary": "raf shelf",
-    }
-    reply = client.post("/bots", data=fields)
+    page = _create(client, owner)
+    db.execute("INSERT INTO glossary_terms SELECT id, 'raf', 'shelf' FROM bots")
+    assert "Sözlük" not in client.get(page, params={"user": owner}).text
 
-    assert reply.status_code == 422
-    assert "biçiminde olmalı: raf shelf" in reply.text and 'value="Depo"' in reply.text
-    assert db.execute("SELECT FROM bots").fetchone() is None
-
-
-def test_glossary_equivalent_may_contain_an_equals_sign() -> None:
-    assert parse_glossary("a = b = c\na = b = c") == [("a", "b = c")]
+    fields = {"user": owner, "name": "Yeni ad", "instructions": "Uzun yaz.", "icon": "leaf"}
+    assert "Yeni ad" in client.post(page, data=fields).text
+    assert db.execute("SELECT term, equivalent FROM glossary_terms").fetchall() == [
+        ("raf", "shelf")
+    ]
 
 
 def test_upload_tells_which_pages_could_not_be_read(

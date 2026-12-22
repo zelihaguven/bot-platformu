@@ -19,6 +19,7 @@ from bot.verifying import is_quoted, problems
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
+UNCLEAR_TEXT = "Soruyu anlayamadım. Başka türlü yazıp yeniden sorar mısın?"
 UNCONFIRMED_TEXT = "Bir cevap buldum ama doğrulayamadım. Kaynaktan bak."
 _SOURCE_LIMIT = 8
 _SHOWN_WITHOUT_ANSWER = 3
@@ -29,6 +30,8 @@ _PROMPTS = Path(__file__).parent / "prompts"
 class AnswerKind(StrEnum):
     ANSWER = "answer"
     CLARIFY = "clarify"
+    UNCLEAR = "unclear"
+    """Ne sorulduğu hiç anlaşılmadı; kişi soruyu baştan sorar."""
     NOT_FOUND = "not_found"
     UNCONFIRMED = "unconfirmed"
     """Model cevap verdi ama cevabı kaynağıyla tutmadı; yerine kaynağın kendisi gösterilir."""
@@ -77,7 +80,8 @@ class Answer:
     kind: AnswerKind
     text: str
     sentences: tuple[Sentence, ...] = ()
-    assumption: str = ""
+    understood: str = ""
+    """Önceki konuşmayla tamamlanan soru. Cevabın üstünde yazar: bot yanlış anladıysa kişi görür."""
     removed: tuple[str, ...] = ()
     """Kaynağıyla tutmadığı için gösterilmeyen cümleler; ekranda yalnız sayısı yazar."""
     look_at: tuple[tuple[Source, str], ...] = ()
@@ -86,6 +90,10 @@ class Answer:
     """Sorulan ama gösterilen bir cümlenin kaynağında yazmayan kodlar; ekranda uyarı olur."""
     question: str = ""
     """Sorunun tek başına anlaşılan hali; sonraki soruda `Earlier.question` olur."""
+    documents_withheld: bool = False
+    """Bulunamadı ve marketplace'ten alınan botun asıl halinde kişinin göremediği belge vardı."""
+    searched: tuple[Source, ...] = ()
+    """Modele giden kaynaklar; ölçüm, bulunamayan cevabın nerede kaybolduğuna bununla bakar."""
 
 
 @dataclass(frozen=True)
@@ -119,13 +127,12 @@ class _Statement(_Reply):
 
 class _FinalReply(_Reply):
     full_question: str
-    kind: Literal["answer", "not_found"]
+    kind: Literal["answer", "unclear", "not_found"]
     statements: list[_Statement]
-    assumption: str
 
 
 class _FirstReply(_Reply):
-    kind: Literal["answer", "clarify", "not_found"]
+    kind: Literal["answer", "clarify", "unclear", "not_found"]
     question: str
     statements: list[_Statement]
 
@@ -133,7 +140,7 @@ class _FirstReply(_Reply):
 class _FollowUpReply(_Reply):
     full_question: str
     """Cevaptan önce yazılır: model önce neyin sorulduğunu çözsün."""
-    kind: Literal["answer", "clarify", "not_found"]
+    kind: Literal["answer", "clarify", "unclear", "not_found"]
     question: str
     statements: list[_Statement]
 
@@ -185,13 +192,13 @@ def answer(
     earlier: Earlier | None = None,
 ) -> Answer:
     bot = db.execute(
-        "SELECT instructions, uses_documents FROM bots "
+        "SELECT instructions, uses_documents, documents_withheld FROM bots "
         "WHERE id = %s AND id IN (SELECT usable_bots(%s))",
         (bot_id, user_id),
     ).fetchone()
     if bot is None:
         raise PermissionError("Bu bot yok ya da sana açık değil")
-    instructions, uses_documents = bot
+    instructions, uses_documents, withheld = bot
     joined = f"{earlier.question} {question}" if earlier else question
     sources: list[Source] = []
     if uses_documents:
@@ -200,7 +207,8 @@ def answer(
         texts = [joined] if earlier is None or earlier.clarifying else [joined, question]
         sources = _search(db, user_id, bot_id, texts, embed)
         if not sources:
-            return replace(_without_sources(db, user_id, bot_id), question=joined)
+            empty = _without_sources(db, user_id, bot_id)
+            return replace(empty, question=joined, documents_withheld=withheld)
     asked = _asked_text(question, earlier)
     try:
         if uses_documents:
@@ -213,7 +221,12 @@ def answer(
             reply = _general(model, instructions, asked, earlier)
     except ModelUnavailable as error:
         raise Unanswered(error, sources) from error
-    return reply if reply.question else replace(reply, question=joined)
+    return replace(
+        reply,
+        question=reply.question or joined,
+        documents_withheld=withheld and reply.kind is AnswerKind.NOT_FOUND,
+        searched=tuple(sources),
+    )
 
 
 def _general(model: Model, instructions: str, user: str, earlier: Earlier | None) -> Answer:
@@ -233,20 +246,23 @@ def _from_sources(
     user_words: str,
     earlier: Earlier | None,
 ) -> Answer:
-    if earlier and earlier.clarifying:
-        final = _ask(model, "answer", instructions, user, _FinalReply)
-        checked = _checked(final.statements, sources, check, final.assumption)
-        return _with_absent_codes(checked, user_words, final.full_question.strip())
     full_question = ""
-    reply: _FirstReply | _FollowUpReply
-    if earlier:
+    reply: _FirstReply | _FollowUpReply | _FinalReply
+    if earlier and earlier.clarifying:
+        reply = _ask(model, "answer", instructions, user, _FinalReply)
+        full_question = reply.full_question.strip()
+    elif earlier:
         reply = _ask(model, "answer", instructions, user, _FollowUpReply)
         full_question = reply.full_question.strip()
     else:
         reply = _ask(model, "answer", instructions, user, _FirstReply)
-    if reply.kind == "clarify" and reply.question.strip():
+    if reply.kind == "unclear":
+        return Answer(AnswerKind.UNCLEAR, UNCLEAR_TEXT)
+    if not isinstance(reply, _FinalReply) and reply.kind == "clarify" and reply.question.strip():
         return Answer(AnswerKind.CLARIFY, reply.question.strip(), question=full_question)
     checked = _checked(reply.statements if reply.kind == "answer" else [], sources, check)
+    if checked.kind is AnswerKind.ANSWER and full_question.casefold() != user_words.casefold():
+        checked = replace(checked, understood=full_question)
     return _with_absent_codes(checked, user_words, full_question)
 
 
@@ -334,7 +350,6 @@ def _checked(
     statements: Sequence[_Statement],
     sources: Sequence[Source],
     check: _Check,
-    assumption: str = "",
 ) -> Answer:
     """Alıntısı kaynağında, sayıları alıntısında geçmeyen cümle gösterilmez. İlk cümle cevabın
     kendisidir; o düşerse kalanlar tek başına yanıltacağı için hiçbiri gösterilmez, kişi kaynağa
@@ -363,6 +378,5 @@ def _checked(
         AnswerKind.ANSWER,
         " ".join(sentence.text for sentence in kept),
         tuple(kept),
-        assumption.strip(),
-        tuple(removed),
+        removed=tuple(removed),
     )

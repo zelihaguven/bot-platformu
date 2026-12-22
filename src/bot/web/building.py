@@ -15,14 +15,12 @@ from fastapi.templating import Jinja2Templates
 from bot.building import (
     ICONS,
     BotText,
-    GlossaryTerm,
     addable_documents,
     attach_document,
     bot_documents,
     create_bot,
     detach_document,
     old_instructions,
-    parse_glossary,
     read_bot,
     save_bot,
 )
@@ -50,6 +48,7 @@ Description = Annotated[str, Form(max_length=DESCRIPTION_LIMIT)]
 Person = Annotated[int, Form()]
 Name = Annotated[str, Form(max_length=_NAME_LIMIT)]
 Text = Annotated[str, Form(max_length=_TEXT_LIMIT)]
+type Visibility = Literal["private", "department", "company"]
 
 
 @dataclass(frozen=True)
@@ -99,7 +98,6 @@ class BuildingPages:
             "description_limit": DESCRIPTION_LIMIT,
         }
         if bot_id is not None:
-            context["upload_department"] = _upload_department(side, bot_id)
             context["listings"] = bot_listings(db, user, bot_id)
             context["old_instructions"] = old_instructions(db, user, bot_id)
             context["documents"] = bot_documents(db, user, bot_id)
@@ -110,7 +108,7 @@ class BuildingPages:
 
     def new(self, request: Request, user: int) -> HTMLResponse:
         with self.connect() as db:
-            return self.form(request, db, user, None, _fields("", "", "", _next_icon(db, user), ""))
+            return self.form(request, db, user, None, _fields("", "", _next_icon(db, user), ""))
 
     def create(
         self,
@@ -119,7 +117,6 @@ class BuildingPages:
         name: Name,
         instructions: Text,
         icon: Name,
-        glossary: Text = "",
         description: Description = "",
         company: Annotated[bool, Form()] = False,
         department: Name = "",
@@ -132,9 +129,9 @@ class BuildingPages:
                     and department not in _departments(read_sidebar(db, user))
                 ):
                     raise ValueError("Böyle bir departman yok.")
-                text = BotText(name, instructions, parse_glossary(glossary), icon, description)
+                text = BotText(name, instructions, (), icon, description)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary, icon, description)
+                fields = _fields(name, instructions, icon, description)
                 fields |= {"company": "1" if company else "", "department": department}
                 return self.form(request, db, user, None, fields, [str(error)])
             only = department if company and department else None
@@ -161,15 +158,15 @@ class BuildingPages:
         name: Name,
         instructions: Text,
         icon: Name,
-        glossary: Text = "",
         description: Description = "",
     ) -> Response:
         with self.connect() as db:
-            read_bot(db, user, bot_id)
+            # Formda sözlük yok; botun eskiden yazılmış terimleri kaybolmasın.
+            glossary = read_bot(db, user, bot_id).glossary
             try:
-                text = BotText(name, instructions, parse_glossary(glossary), icon, description)
+                text = BotText(name, instructions, glossary, icon, description)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary, icon, description)
+                fields = _fields(name, instructions, icon, description)
                 return self.form(request, db, user, bot_id, fields, [str(error)])
             save_bot(db, user, bot_id, text)
         return _to_bot(user, bot_id)
@@ -180,13 +177,19 @@ class BuildingPages:
         bot_id: int,
         user: Person,
         files: Annotated[list[UploadFile], File()],
-        visibility: Annotated[Literal["private", "department", "company"], Form()],
+        visibility: Annotated[Visibility, Form()] = "private",
     ) -> Response:
+        """Şirket botunda `visibility` sorulmaz: belgeyi botu kullanabilenler görür."""
         errors = []
         with self.connect() as db:
             text = read_bot(db, user, bot_id)
             side = read_sidebar(db, user)
-            department = _upload_department(side, bot_id) if visibility == "department" else None
+            bot = _find(side.bots, bot_id)
+            if bot and bot.company:
+                visibility = "department" if bot.department else "company"
+                department = bot.department
+            else:
+                department = side.user.department if side.user else None
             if visibility == "department" and not department:
                 message = "Departmanın yazılı değil, belge departmana açılamaz."
                 return self.form(request, db, user, bot_id, _saved(text), [message])
@@ -201,7 +204,7 @@ class BuildingPages:
                             self.embed,
                             bot_id=bot_id,
                             visibility=visibility,
-                            department=department,
+                            department=department if visibility == "department" else None,
                         )
                 except (ValueError, ModelUnavailable) as error:
                     errors.append(f"Yüklenmedi. {error}")
@@ -295,12 +298,6 @@ def _departments(side: Sidebar) -> list[str]:
     return sorted({user.department for user in side.users if user.department})
 
 
-def _upload_department(side: Sidebar, bot_id: int) -> str | None:
-    """Departman botuna yüklenen belge o departmana açılır, yükleyen yöneticininkine değil."""
-    bot = _find(side.bots, bot_id)
-    return (bot and bot.department) or (side.user and side.user.department) or None
-
-
 def _store(file: UploadFile, folder: Path) -> Path:
     """Belgenin adı dosya adından gelir; tarayıcının yolladığı klasör yolu atılır."""
     name = PureWindowsPath(file.filename or "").name
@@ -317,25 +314,16 @@ def _next_icon(db: psycopg.Connection, user: int) -> str:
 
 
 def _saved(text: BotText) -> dict[str, str]:
-    return _fields(
-        text.name, text.instructions, _as_lines(text.glossary), text.icon, text.description
-    )
+    return _fields(text.name, text.instructions, text.icon, text.description)
 
 
-def _fields(
-    name: str, instructions: str, glossary: str, icon: str, description: str
-) -> dict[str, str]:
+def _fields(name: str, instructions: str, icon: str, description: str) -> dict[str, str]:
     return {
         "name": name,
         "instructions": instructions,
-        "glossary": glossary,
         "icon": icon,
         "description": description,
     }
-
-
-def _as_lines(glossary: Sequence[GlossaryTerm]) -> str:
-    return "\n".join(f"{term} = {equivalent}" for term, equivalent in glossary)
 
 
 def _to_bot(user: int, bot_id: int) -> RedirectResponse:

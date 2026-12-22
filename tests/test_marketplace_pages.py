@@ -59,12 +59,31 @@ def test_a_bot_goes_from_the_form_through_approval_to_a_copy(
     assert page in _get(client, "/marketplace", people.bora)
     offer = _get(client, page, people.bora)
     assert "<li>Şirket</li>" in offer and "<li>Ayşe</li>" not in offer
+    assert "yetkin dışında belgeler de var" in offer
     assert "/remove" not in offer and "/remove" in _get(client, page, people.ayse)
     copy = client.post(f"{page}/take", data={"user": people.bora})
     assert "Bu kopya senin" in copy.text
 
     client.post(f"{page}/remove", data={"user": people.ayse})
     assert page not in _get(client, "/marketplace", people.bora)
+
+
+def test_a_taken_bot_says_when_the_answer_may_be_in_a_document_left_behind(
+    db: psycopg.Connection, client: TestClient, people: People
+) -> None:
+    said = {}
+    for with_documents in ("true", "false"):
+        _offer(client, people, with_documents)
+        (waiting,) = waiting_listings(db, people.admin)
+        page = f"/marketplace/{waiting.id}"
+        client.post(f"{page}/approve", data={"user": people.admin})
+        taken = client.post(f"{page}/take", data={"user": people.bora}).url.path
+        fields = {"user": people.bora, "bot": taken.split("/")[-1], "question": "zzz qqq"}
+        said[with_documents] = client.post("/ask", data=fields).text
+
+    assert all("bulamadım" in text for text in said.values())
+    assert "yetkin dışında" in said["true"] and "Ayşe" not in said["true"]
+    assert "yetkin dışında" not in said["false"]
 
 
 def test_a_proposed_or_listed_bot_reaches_nobody_until_they_take_it(

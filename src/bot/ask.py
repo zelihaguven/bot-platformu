@@ -17,7 +17,7 @@ def as_text(reply: Answer) -> str:
     """Cevabı etiketi ve kaynaklarıyla yazar; aynı yer bir kez geçer."""
     if reply.kind is AnswerKind.GENERAL:
         return f"[Genel bilgi] {reply.text}"
-    lines = [reply.assumption] if reply.assumption else []
+    lines = [f"Şunu anladım: {reply.understood}"] if reply.understood else []
     lines.append(reply.text)
     places = dict.fromkeys((s.source.title, s.source.place) for s in reply.sentences)
     lines += [f"Kaynak: {title}" + (f", {place}" if place else "") for title, place in places]

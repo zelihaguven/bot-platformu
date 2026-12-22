@@ -20,14 +20,14 @@
       {% for document in documents %}<input type="hidden" name="document" value="{{ document.id }}">{% endfor %}
       <fieldset>
         <legend>Belgeler de gitsin mi?</legend>
-        <label><input type="radio" name="with_documents" value="true" required> Evet, yalnız görmeye izni olanlara</label>
+        <label><input type="radio" name="with_documents" value="true" required> Evet, görmeye izni olanlara. Diğerlerine yalnız gizli belge olduğu söylenir</label>
         <ul class="plain">
           {% for document in documents %}
           <li>{{ document.title }} <span>{{ viewers(document) }}
             {%- if document.visibility == "private" and not document.shared_with %}, kimseye gitmez{% endif %}</span></li>
           {% endfor %}
         </ul>
-        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat ve sözlük</label>
+        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat</label>
       </fieldset>
       {% endif %}
       <div><button class="main">Onaya gönder</button></div>
