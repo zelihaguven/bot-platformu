@@ -127,6 +127,20 @@ def test_company_bot_is_offered_as_a_copy_and_the_copy_opens_for_editing(
     assert "/share?" in kept and "/copy" not in kept
 
 
+def test_deleting_a_company_bot_warns_that_everyone_loses_it(
+    db: psycopg.Connection, client: TestClient
+) -> None:
+    admin = _user(db, "Yönetici")
+    text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
+    company = create_bot(db, int(admin), text, company=True)
+
+    warned = [
+        "kullanan herkesten silinir" in client.get(page, params={"user": admin}).text
+        for page in (f"/bots/{company}", _create(client, admin))
+    ]
+    assert warned == [True, False]
+
+
 def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department(
     db: psycopg.Connection, client: TestClient, tmp_path: Path
 ) -> None:
