@@ -164,9 +164,10 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .send { display: grid; grid-area: send; place-items: center; width: var(--control); border: 0; border-radius: var(--radius); background: var(--accent); color: #fff; }
 .send .line { stroke-width: 2; }
 [data-waiting] .send { opacity: .5; cursor: default; }
-.picker { display: flex; position: relative; grid-area: pick; align-items: center; justify-self: start; gap: 4px; margin-left: -6px; padding-left: 8px; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small); font-weight: 500; }
+.converse { white-space: nowrap; }
+.picker { display: flex; position: relative; grid-area: pick; min-width: 0; max-width: calc(100% + 6px); align-items: center; justify-self: start; gap: 4px; margin-left: -6px; padding-left: 8px; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small); font-weight: 500; }
 .picker .shape { width: 18px; height: 18px; }
-.picker select { height: 100%; padding: 0 28px 0 2px; border: 0; outline-offset: -1px; background: none; }
+.picker select { min-width: 0; height: 100%; text-overflow: ellipsis; padding: 0 28px 0 2px; border: 0; outline-offset: -1px; background: none; }
 .ask + .note { padding-top: 6px; }
 
 .voices { display: flex; grid-area: voice; gap: 4px; }
