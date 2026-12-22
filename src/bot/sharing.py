@@ -26,6 +26,8 @@ class Preview:
     """Paylaşanın kendi belgeleri ve alıcının zaten görebildikleri."""
     staying: list[Titled]
     """Başkasının belgesi: paylaşan görüyor ama alıcıya açamaz."""
+    opening: set[int]
+    """Gidenlerden alıcının bugün göremedikleri: bu paylaşım onları alıcıya açar."""
 
 
 def preview_share(
@@ -33,15 +35,16 @@ def preview_share(
 ) -> Preview:
     _check_share(db, sender_id, bot_id, recipient_id)
     rows = db.execute(
-        "SELECT id, title, "
-        "owner_id IS NOT DISTINCT FROM %(sender)s OR id IN (SELECT visible_documents(%(to)s)) "
+        "SELECT id, title, owner_id IS NOT DISTINCT FROM %(sender)s AS own, "
+        "id IN (SELECT visible_documents(%(to)s)) AS seen "
         "FROM documents WHERE id IN (SELECT searchable_documents(%(sender)s, %(bot)s)) "
         "ORDER BY title, id",
         {"sender": sender_id, "to": recipient_id, "bot": bot_id},
     ).fetchall()
     return Preview(
-        [(document, title) for document, title, goes in rows if goes],
-        [(document, title) for document, title, goes in rows if not goes],
+        going=[(document, title) for document, title, own, seen in rows if own or seen],
+        staying=[(document, title) for document, title, own, seen in rows if not own and not seen],
+        opening={document for document, _, own, seen in rows if own and not seen},
     )
 
 

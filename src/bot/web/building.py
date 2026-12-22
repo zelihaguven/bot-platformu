@@ -253,12 +253,14 @@ class BuildingPages:
                 raise PermissionError("Bir botu yalnız sahibi paylaşabilir")
             people = {person.id: person for person in side.users if person.id != user}
             preview = preview_share(db, user, bot_id, to) if to and to in people else None
+            documents = {document.id: document for document in bot_documents(db, user, bot_id)}
         context = {
             "side": side,
             "bot": bot,
             "people": people.values(),
             "to": people.get(to) if to else None,
             "preview": preview,
+            "documents": documents,
             "shared": people.get(shared) if shared else None,
         }
         return self.templates.TemplateResponse(request, "share.html", context)
