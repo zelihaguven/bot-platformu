@@ -18,7 +18,7 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 | PDF, Excel, Word yükleme | Gerçek PDF'lerle, örnek Excel ve Word dosyalarıyla denendi |
 | Soru ekranı, bot kurma ve paylaşma, kaynağı sayfa resminde gösterme | Çalışıyor |
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
-| Marketplace | Kuralları testlerle denendi, ekranı yapılıyor |
+| Marketplace | Testlerle denendi |
 | Cevap akışı, resim sayfası okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 
