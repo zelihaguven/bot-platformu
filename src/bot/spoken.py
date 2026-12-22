@@ -2,10 +2,11 @@
 
 import re
 
-from bot.answering import Answer, AnswerKind
-from bot.text import UPPER, is_english, turkish_lower
+from bot.answering import Answer, AnswerKind, Sentence
+from bot.text import UPPER, is_english, numbers_in, turkish_lower
 
 VALUE_ON_SCREEN = "Değer ekranda gösteriliyor."
+QUESTION_ON_SCREEN = "Sorum ekranda, cevabını söyleyebilirsin."
 _GENERAL = "Bu genel bilgi, belgeye dayanmıyor."
 
 _NUMBER = r"\d++(?:[.,]\d++)*+"
@@ -233,7 +234,17 @@ def spoken_text(text: str) -> str:
 def speech(reply: Answer) -> list[str]:
     """Cevabın sırayla okunacak cümleleri. Kaynağında bulunmayan cümle cevapta zaten yoktur."""
     if reply.kind is AnswerKind.ANSWER:
-        shown = [sentence.text for sentence in reply.sentences]
-        return [spoken_text(text) for text in (reply.assumption, *shown) if text]
+        assumption = [spoken_text(reply.assumption)] if reply.assumption else []
+        return assumption + [_spoken_sentence(sentence) for sentence in reply.sentences]
+    if reply.kind is AnswerKind.CLARIFY and numbers_in(reply.text):
+        # Sorudaki sayı kaynağıyla denetlenmedi.
+        return [QUESTION_ON_SCREEN]
     general = [_GENERAL] if reply.kind is AnswerKind.GENERAL else []
     return [spoken_text(reply.text), *general]
+
+
+def _spoken_sentence(sentence: Sentence) -> str:
+    """Resimden okunan sayı yanlış olabilir ve kulakla fark edilmez; ekranda kaynağıyla görülür."""
+    if sentence.source.numbers_unconfirmed and numbers_in(f"{sentence.text} {sentence.quote}"):
+        return VALUE_ON_SCREEN
+    return spoken_text(sentence.text)

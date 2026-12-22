@@ -59,7 +59,7 @@ def _split_element(element: Element) -> list[Element]:
             element.kind,
             piece,
             element.location,
-            element.from_ocr,
+            element.numbers_unconfirmed,
             tuple(token for token in element.ocr_uncertain if contains_token(piece, token)),
         )
         for piece in _split_long_text(element.text)
@@ -92,7 +92,7 @@ def _merge_group(group: Sequence[Element]) -> Element:
         kind=ElementKind.TEXT,
         text=" ".join(element.text for element in group),
         location=SourceLocation(page=first.page, boxes=boxes, sheet=first.sheet, row=first.row),
-        from_ocr=any(element.from_ocr for element in group),
+        numbers_unconfirmed=any(element.numbers_unconfirmed for element in group),
         ocr_uncertain=tuple(token for element in group for token in element.ocr_uncertain),
     )
 
@@ -311,7 +311,7 @@ def build_chunks(elements: Iterable[Element], meta: DocumentMeta) -> list[Chunk]
             section=section,
             location=_location(element, section),
             ocr_uncertain=tuple(dict.fromkeys((*element.ocr_uncertain, *section_uncertain))),
-            from_ocr=element.from_ocr,
+            numbers_unconfirmed=element.numbers_unconfirmed,
             table_note=element.context,
         )
         for index, (element, section, section_uncertain) in enumerate(_sectioned_chunks(elements))

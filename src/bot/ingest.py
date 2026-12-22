@@ -114,8 +114,8 @@ def _prepare(path: Path, reader: PageReader, embed: Embed) -> _Content:
 
 def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -> None:
     cursor.executemany(
-        "INSERT INTO chunks (document_id, page, section, sheet_row, content, embedding, terms) "
-        "VALUES (%s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+        "INSERT INTO chunks (document_id, page, section, sheet_row, content, numbers_unconfirmed, "
+        "embedding, terms) VALUES (%s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
         [
             (
                 document_id,
@@ -123,6 +123,7 @@ def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -
                 chunk.section,
                 chunk.location.row,
                 chunk.text,
+                chunk.numbers_unconfirmed,
                 str(vector),
                 content.language,
                 chunk.embed_text,

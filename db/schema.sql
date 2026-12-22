@@ -94,6 +94,7 @@ CREATE TABLE chunks (
     section     text NOT NULL DEFAULT '',  -- başlık yolu; Excel'de sayfa adıyla başlar
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,
+    numbers_unconfirmed boolean NOT NULL DEFAULT false,  -- sayısı sayfanın metin katmanında yok
     embedding   vector(1024) NOT NULL,
     terms       tsvector NOT NULL
 );
@@ -264,7 +265,7 @@ $$;
 CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint, p_query vector(1024),
                               p_words text, p_limit int DEFAULT 10)
 RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int, section text,
-               sheet_row int, content text)
+               sheet_row int, content text, numbers_unconfirmed boolean)
 LANGUAGE sql STABLE AS $$
     WITH fused AS (
         SELECT chunk_id, sum(1.0 / (1 + rank)) AS score, min(meaning) AS meaning
@@ -277,7 +278,7 @@ LANGUAGE sql STABLE AS $$
         ) lists
         GROUP BY chunk_id
     )
-    SELECT c.id, d.id, d.title, c.page, c.section, c.sheet_row, c.content
+    SELECT c.id, d.id, d.title, c.page, c.section, c.sheet_row, c.content, c.numbers_unconfirmed
     FROM fused f
     JOIN chunks c ON c.id = f.chunk_id
     JOIN documents d ON d.id = c.document_id

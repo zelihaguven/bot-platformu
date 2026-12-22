@@ -13,14 +13,13 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
-from bot.text import canon_chars
+from bot.text import NUMBER_RE, canon_chars, numbers_in
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
 _SOURCE_LIMIT = 8
 _PROMPTS = Path(__file__).parent / "prompts"
-_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
-_UNIT_RE = re.compile(rf"({_NUMBER_RE.pattern})\s*(mm|cm|m|µm|mg|g|kg|nm|bar|kpa|psi|°c|°f)(?!\w)")
+_UNIT_RE = re.compile(rf"({NUMBER_RE.pattern})\s*(mm|cm|m|µm|mg|g|kg|nm|bar|kpa|psi|°c|°f)(?!\w)")
 """İki dilde aynı yazılan birimler; "saat" ile "hours" gibi çevrilenler karşılaştırılmaz."""
 
 
@@ -43,6 +42,8 @@ class Source:
     text: str
     document_id: int
     chunk_id: int
+    numbers_unconfirmed: bool
+    """Değer yalnız sayfanın resminden okundu; sesli okunmaz, ekranda gösterilir."""
 
     @property
     def place(self) -> str:
@@ -158,8 +159,8 @@ def _search(
     db: psycopg.Connection, user_id: int, bot_id: int, words: str, embed: Embed
 ) -> list[Source]:
     rows = db.execute(
-        "SELECT title, page, section, sheet_row, content, document_id, chunk_id "
-        "FROM search_chunks(%s, %s, %s, %s, %s)",
+        "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
+        "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
         (user_id, bot_id, str(embed([words])[0]), words, _SOURCE_LIMIT),
     )
     return [Source(*row) for row in rows]
@@ -222,7 +223,7 @@ def _supported(statement: _Statement, source: Source) -> bool:
         bool(quote)
         and bool(text.strip())
         and _contains_whole(_plain(source.text), quote)
-        and _numbers(text) <= _numbers(quote)
+        and numbers_in(text) <= numbers_in(quote)
         and not _changes_unit(text, quote)
     )
 
@@ -252,7 +253,3 @@ def _units(text: str) -> dict[str, set[str]]:
 
 def _plain(text: str) -> str:
     return " ".join(canon_chars(text).replace("‹", "<").casefold().split())
-
-
-def _numbers(text: str) -> set[str]:
-    return {number.replace(",", ".") for number in _NUMBER_RE.findall(canon_chars(text))}

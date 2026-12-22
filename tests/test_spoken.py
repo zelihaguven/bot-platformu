@@ -3,7 +3,7 @@
 import pytest
 
 from bot.answering import Answer, AnswerKind, Sentence, Source
-from bot.spoken import VALUE_ON_SCREEN, speech, spoken_text
+from bot.spoken import QUESTION_ON_SCREEN, VALUE_ON_SCREEN, speech, spoken_text
 
 
 @pytest.mark.parametrize(
@@ -154,7 +154,7 @@ def test_forms_the_voice_reads_whole_are_still_read(text: str, expected: str) ->
 
 
 def test_assumption_is_read_before_the_checked_sentences() -> None:
-    source = Source("Föy", 1, "", None, "Bel 42 cm.", 1, 1)
+    source = Source("Föy", 1, "", None, "Bel 42 cm.", 1, 1, False)
     reply = Answer(
         AnswerKind.ANSWER,
         "Bel 42 cm.",
@@ -167,3 +167,22 @@ def test_assumption_is_read_before_the_checked_sentences() -> None:
 
 def test_general_answer_says_it_has_no_source() -> None:
     assert speech(Answer(AnswerKind.GENERAL, "Merhaba."))[-1].startswith("Bu genel bilgi")
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "read"),
+    [
+        ("Bel 42 cm.", "Bel 42 cm", VALUE_ON_SCREEN),
+        ("Bel kırk iki santimetre.", "Bel 42 cm", VALUE_ON_SCREEN),
+        ("Bel lastiklidir.", "Bel lastikli", "Bel lastiklidir."),
+    ],
+)
+def test_value_seen_only_in_a_picture_is_not_read(text: str, quote: str, read: str) -> None:
+    source = Source("Taranmış föy", 1, "", None, quote, 1, 1, True)
+    reply = Answer(AnswerKind.ANSWER, text, (Sentence(text, source, quote),))
+    assert speech(reply) == [read]
+
+
+def test_question_with_an_unchecked_value_stays_on_screen() -> None:
+    assert speech(Answer(AnswerKind.CLARIFY, "Hangi bölüm?")) == ["Hangi bölüm?"]
+    assert speech(Answer(AnswerKind.CLARIFY, "42 mi 44 mü?")) == [QUESTION_ON_SCREEN]

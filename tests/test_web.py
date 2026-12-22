@@ -10,11 +10,14 @@ from typing import Any, NamedTuple
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from test_vision import ScriptedEyes
 
 from bot.demo import load
+from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable
 from bot.reading import TextLayerReader
 from bot.stand_in import StandInModel
+from bot.vision import VisionReader
 from bot.voice import Voice
 from bot.web.app import create_app
 
@@ -187,6 +190,21 @@ def test_answer_carries_the_sentences_to_read_aloud(filled: psycopg.Connection) 
     assert found is not None
     assert json.loads(unescape(found[1])) == [
         "Metal dedektörünün hassasiyeti bir virgül sıfır milimetre olarak ayarlanır."
+    ]
+
+
+def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Connection) -> None:
+    table = {"kind": "table", "text": "", "header": ["Olcu", "M"], "rows": [["Bel (cm)", "42"]]}
+    eyes = ScriptedEyes(json.dumps({"blocks": [table], "fully_read": True}))
+    row = filled.execute("SELECT id FROM documents WHERE title = 'Taranmış föy'").fetchone()
+    assert row is not None
+    read_again(filled, row[0], VisionReader(eyes), fake_embed)
+
+    html = _ask(filled, "M beden bel kaç cm?", "Taranmış föy botu").text
+
+    assert "is-answer" in html and "42" in html
+    assert json.loads(unescape(html.split('data-speech="')[1].split('"')[0])) == [
+        "Değer ekranda gösteriliyor."
     ]
 
 

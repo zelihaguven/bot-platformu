@@ -77,6 +77,7 @@ Görünen, belgeden okunmuş metindir; sayfanın resmi değildir. Renk ve ölç�
 tek blokta durur. Yazı tipi ve ikonların lisansları `static/licenses.txt` içindedir.
 
 Mikrofon düğmesi dikte içindir: söylenen yazıya döner, düzeltilip gönderilir. "Sesli konuş" ise soruyu
-dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Söz bitince ya da bota dokununca soru
-gider; "kapat" demek, Esc ya da çarpı konuşmayı bitirir. Bot konuşurken mikrofon dinlenmez. İkisi de
+dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Yalnız sayfanın resminden okunan sayı
+sesli okunmaz, "Değer ekranda gösteriliyor" denir. Söz bitince ya da bota dokununca soru gider;
+"kapat" demek, Esc ya da çarpı konuşmayı bitirir. Bot konuşurken mikrofon dinlenmez. İkisi de
 `OPENROUTER_API_KEY` ister; ses kaydı veri saklamayan sağlayıcıya gider.

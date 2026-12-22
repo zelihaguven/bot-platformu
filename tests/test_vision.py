@@ -64,6 +64,27 @@ def test_an_unreadable_value_marks_the_page(tmp_path: Path) -> None:
     assert (len(page.elements), page.complete) == (1, False)
 
 
+def test_every_number_on_a_page_without_text_is_marked(tmp_path: Path) -> None:
+    blocks = [
+        _block("table", "", ["Ölçü", "M"], [["Bel", "42"], ["Kol", ""]]),
+        _block("text", "Pay 1 cm"),
+    ]
+
+    page = _read(tmp_path, json.dumps({"blocks": blocks, "fully_read": True}))
+
+    assert [element.numbers_unconfirmed for element in page.elements] == [True, False, True]
+
+
+def test_only_a_number_missing_from_the_text_of_the_page_is_marked(tmp_path: Path) -> None:
+    lines = ["Bel 42,5 cm", "Bel 43 cm", "Lastikli"]
+    reply = json.dumps({"blocks": [_block("text", line) for line in lines], "fully_read": True})
+    pdf = make_pdf(tmp_path / "a.pdf", [["Bel 42.5 cm"]])
+
+    (page,) = read_pdf(pdf, VisionReader(ScriptedEyes(reply)))
+
+    assert [element.numbers_unconfirmed for element in page.elements] == [False, True, False]
+
+
 @pytest.mark.parametrize("reply", ["{}", ReplyIncomplete("yarım")])
 def test_a_broken_reply_leaves_the_page_unread(
     tmp_path: Path, reply: str | ModelUnavailable

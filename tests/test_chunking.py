@@ -120,18 +120,20 @@ def test_merging_paragraphs_keeps_ocr_uncertain_tokens() -> None:
         kind=ElementKind.TEXT,
         text="Değer 12,5.",
         location=SourceLocation(page=1),
-        from_ocr=True,
+        numbers_unconfirmed=True,
         ocr_uncertain=("12,5",),
     )
 
     chunks = build_chunks([element(ElementKind.TEXT, "Önce."), uncertain], META)
 
     assert chunks[0].ocr_uncertain == ("12,5",)
-    assert chunks[0].from_ocr
+    assert chunks[0].numbers_unconfirmed
 
 
 def _ocr(kind: ElementKind, text: str, uncertain: tuple[str, ...] = ()) -> Element:
-    return Element(kind, text, SourceLocation(page=1), from_ocr=True, ocr_uncertain=uncertain)
+    return Element(
+        kind, text, SourceLocation(page=1), numbers_unconfirmed=True, ocr_uncertain=uncertain
+    )
 
 
 def test_an_uncertain_word_does_not_spread_to_its_neighbours_or_the_section() -> None:
@@ -217,14 +219,14 @@ def _uncertain_heading_page() -> list[Element]:
             ElementKind.HEADING,
             "iABC-1234 ölçü föyü",
             page,
-            from_ocr=True,
+            numbers_unconfirmed=True,
             ocr_uncertain=("iABC-1234",),
         ),
         Element(
             ElementKind.TABLE_ROW,
             "Beden: M | Etiket kodu: ETK-3392",
             page,
-            from_ocr=True,
+            numbers_unconfirmed=True,
         ),
     ]
 

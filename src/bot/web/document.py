@@ -53,7 +53,7 @@ def read_part(
     with db.cursor(row_factory=class_row(Source)) as cursor:
         sources = cursor.execute(
             """SELECT d.title, c.page, c.section, c.sheet_row, c.content AS text,
-                      c.document_id, c.id AS chunk_id
+                      c.document_id, c.id AS chunk_id, c.numbers_unconfirmed
                FROM chunks t
                JOIN chunks c USING (document_id)
                JOIN documents d ON d.id = document_id

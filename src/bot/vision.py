@@ -12,6 +12,7 @@ from bot.document import Element, ElementKind, SourceLocation
 from bot.model import ImageModel, OpenRouter, OpenRouterClient, ReplyIncomplete
 from bot.reading import Page, PageReader, ReadPage, TextLayerReader
 from bot.tables import labeled_row
+from bot.text import numbers_in
 
 _PROMPT = Path(__file__).parent / "prompts" / "page.md"
 _UNREAD_MARK = "(okunamadı)"
@@ -57,8 +58,11 @@ class VisionReader:
         except (ReplyIncomplete, ValidationError):
             return ReadPage(page.number, [], complete=False)
         location = SourceLocation(page=page.number)
+        written = numbers_in(page.text())
         elements = [
-            Element(kind, line, location) for block in reply.blocks for kind, line in _lines(block)
+            Element(kind, line, location, numbers_unconfirmed=not numbers_in(line) <= written)
+            for block in reply.blocks
+            for kind, line in _lines(block)
         ]
         unread = any(_UNREAD_MARK in element.text for element in elements)
         return ReadPage(page.number, elements, complete=reply.fully_read and not unread)
