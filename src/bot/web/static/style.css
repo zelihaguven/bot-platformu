@@ -269,6 +269,10 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 .page h3 { margin-top: 28px; }
 .page :is(input:not([type]), textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
 .page textarea { resize: vertical; }
+.old summary { color: var(--soft); font-size: var(--small); cursor: pointer; }
+.old p { overflow-wrap: anywhere; white-space: pre-line; }
+.old .note { margin-bottom: 14px; }
+.old a { color: inherit; }
 fieldset { min-width: 0; padding: 0; border: 0; }
 fieldset label { display: block; }
 legend { margin-bottom: 6px; padding: 0; }

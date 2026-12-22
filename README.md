@@ -109,7 +109,8 @@ uv run python -m bot.web    # http://localhost:8000
 Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
 cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
-Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
+Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Talimat
+değişince eski hali saklanır, düzenleme sayfasından geri getirilir. Belgeler bot kurulunca
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
 
 Botlar iki türlüdür. Kişisel botu yalnız sahibi kullanır ve düzenler; paylaşınca alıcıya ayrı bir

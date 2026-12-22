@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 import psycopg
 from psycopg.rows import class_row
@@ -37,6 +38,13 @@ class BotText:
             raise ValueError("Ad ve talimat boş olamaz.")
         if self.icon not in ICONS:
             raise ValueError("Bu ikon listede yok.")
+
+
+@dataclass(frozen=True)
+class OldInstructions:
+    id: int
+    instructions: str
+    replaced_at: datetime
 
 
 @dataclass(frozen=True)
@@ -108,12 +116,19 @@ def read_bot(db: psycopg.Connection, user_id: int, bot_id: int) -> BotText:
 def save_bot(db: psycopg.Connection, user_id: int, bot_id: int, text: BotText) -> None:
     with db.transaction():
         read_bot(db, user_id, bot_id)
+        instructions = text.instructions.strip()
+        # Tarayıcı satır sonunu \r\n yollar; yalnız bu fark değişiklik sayılmaz.
+        db.execute(
+            "INSERT INTO old_instructions (bot_id, instructions) SELECT id, instructions FROM bots "
+            r"WHERE id = %s AND replace(instructions, E'\r\n', E'\n') <> %s",
+            (bot_id, instructions.replace("\r\n", "\n")),
+        )
         db.execute(
             "UPDATE bots SET name = %s, instructions = %s, icon = %s, description = %s "
             "WHERE id = %s",
             (
                 text.name.strip(),
-                text.instructions.strip(),
+                instructions,
                 text.icon,
                 text.description.strip(),
                 bot_id,
@@ -121,6 +136,17 @@ def save_bot(db: psycopg.Connection, user_id: int, bot_id: int, text: BotText) -
         )
         db.execute("DELETE FROM glossary_terms WHERE bot_id = %s", (bot_id,))
         _write_glossary(db, bot_id, text.glossary)
+
+
+def old_instructions(db: psycopg.Connection, user_id: int, bot_id: int) -> list[OldInstructions]:
+    """Talimatın önceki halleri, en son değiştirilen başta."""
+    with db.cursor(row_factory=class_row(OldInstructions)) as cursor:
+        return cursor.execute(
+            "SELECT o.id, o.instructions, o.replaced_at "
+            "FROM old_instructions o JOIN bots b ON b.id = o.bot_id "
+            "WHERE b.id = %s AND manages(%s, b.owner_id) ORDER BY o.id DESC",
+            (bot_id, user_id),
+        ).fetchall()
 
 
 def parse_glossary(text: str) -> list[GlossaryTerm]:

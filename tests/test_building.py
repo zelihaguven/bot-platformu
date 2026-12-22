@@ -1,5 +1,6 @@
 """Bot kurma sayfası gerçek DB'de, elde üretilen dosyalar ve sahte vektörlerle denenir."""
 
+import re
 from collections.abc import Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -183,6 +184,51 @@ def test_only_the_owner_can_change_a_bot(
         assert client.post(path, data=fields).status_code == 403
     _upload(client, page, other, make_pdf(tmp_path / "K.pdf", [[LONG] * 4]), visibility="private")
     assert db.execute("SELECT FROM documents").fetchone() is None
+
+
+def test_old_instructions_can_be_brought_back(
+    db: psycopg.Connection, client: TestClient, owner: str
+) -> None:
+    page = _create(client, owner)
+    fields = {"user": owner, "name": "Depo botu", "icon": "leaf"}
+    client.post(page, data=fields | {"instructions": "Uzun yaz.\nHer şeyi anlat."})
+    client.post(page, data=fields | {"instructions": "Uzun yaz.\r\nHer şeyi anlat."})
+
+    shown = client.get(page, params={"user": owner}).text
+    links = re.findall(r"old=(\d+)", shown)
+    assert len(links) == 1  # yalnız satır sonu değişen kayıt yeni bir hal değildir
+
+    old = client.get(page, params={"user": owner, "old": links[0]}).text
+    assert "Kısa yaz.</textarea>" in old
+    assert _instructions(db) == "Uzun yaz.\r\nHer şeyi anlat."  # kaydedilmeden bot değişmez
+
+    client.post(page, data=fields | {"instructions": "Kısa yaz."})
+    assert _instructions(db) == "Kısa yaz."
+    again = client.get(page, params={"user": owner}).text
+    assert len(re.findall(r"old=\d+", again)) == 2  # geri getirmek de geri alınabilir
+
+
+def test_old_instructions_of_another_bot_or_a_copy_are_not_shown(
+    db: psycopg.Connection, client: TestClient, owner: str
+) -> None:
+    page = _create(client, owner)
+    fields = {"user": owner, "name": "Depo botu", "icon": "leaf", "instructions": "Yeni."}
+    client.post(page, data=fields)
+    row = db.execute("SELECT id FROM old_instructions").fetchone()
+    assert row is not None
+    db.execute("UPDATE bots SET owner_id = NULL")
+    copy = client.post(f"{page}/copy", data={"user": _user(db, "Diğer")}).text
+    mine = _create(client, owner)
+
+    assert "Kısa yaz." not in copy
+    text = client.get(mine, params={"user": owner, "old": row[0]}).text
+    assert "Önceki halleri" not in text
+
+
+def _instructions(db: psycopg.Connection) -> str:
+    row = db.execute("SELECT instructions FROM bots").fetchone()
+    assert row is not None
+    return str(row[0])
 
 
 def test_a_hidden_document_is_neither_listed_nor_added(
