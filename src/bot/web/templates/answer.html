@@ -1,7 +1,7 @@
 {% from "icons.html" import line %}
-{% from "parts.html" import ask_box %}
+{% from "parts.html" import ask_box with context %}
 {% set kind = reply.kind.value %}
-<div class="answer is-{{ kind }}">
+<div class="answer is-{{ kind }}" data-speech="{{ speech | tojson | forceescape }}">
   {% if reply.assumption %}<p class="soft">{{ reply.assumption }}</p>{% endif %}
   <p class="text">{{ reply.text }}</p>
   {% if kind == "general" %}

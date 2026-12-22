@@ -1,8 +1,12 @@
+import { Conversation } from "./conversation.js";
+import { NoMicrophone, startDictation, transcribe } from "./voice.js";
+
 const turns = document.querySelector("#turns");
 const turnTemplate = document.querySelector("#turn");
 const paper = document.querySelector("#document");
 const { user, bot } = document.body.dataset;
 const WAITING_QUESTION = "waiting-question";
+const WAITING_TALK = "waiting-talk";
 
 async function send(action, fields) {
   const body = new URLSearchParams({ user, bot });
@@ -13,6 +17,7 @@ async function send(action, fields) {
 }
 
 // Kişi ve bot sayfadan gelir; form yalnız soruyu, netleştirmede bir de önceki soruyu taşır.
+// Cevabın ekrandaki yerini döndürür.
 async function ask(form) {
   const box = form.elements.question;
   const question = box.value.trim();
@@ -38,14 +43,18 @@ async function ask(form) {
     delete document.body.dataset.waiting;
   }
   turn.scrollIntoView({ block: "end" });
-  (reply.querySelector("textarea") ?? document.querySelector("#ask textarea")).focus();
+  if (!conversation?.running) (reply.querySelector("textarea") ?? mainForm.elements.question).focus();
+  return reply;
 }
 
 // Ana ekrandaki soru, seçilen botun sayfası açılınca sorulur. Adrese yazılmaz.
 function start(form) {
   const question = form.elements.question.value.trim();
-  if (!question) return;
-  sessionStorage.setItem(WAITING_QUESTION, question);
+  if (question) openTalk(form, WAITING_QUESTION, question);
+}
+
+function openTalk(form, key, value) {
+  sessionStorage.setItem(key, value);
   location.href = `/?user=${user}&bot=${form.elements.bot.value}`;
 }
 
@@ -72,7 +81,7 @@ function closeSource() {
   const opener = document.querySelector(".sources [aria-current]");
   paper.hidden = true;
   markSource(null);
-  (opener ?? document.querySelector("#ask textarea")).focus();
+  (opener ?? mainForm.elements.question).focus();
 }
 
 // Konuşma silinmesin diye sayfa yenilenmez; yalnız sabitlemeyi gösteren yerler değişir.
@@ -96,7 +105,10 @@ document.addEventListener("submit", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && paper && !paper.hidden) closeSource();
+  if (event.key === "Escape") {
+    if (paper && !paper.hidden) closeSource();
+    else conversation?.end();
+  }
   const sends = event.key === "Enter" && !event.shiftKey && !event.isComposing;
   if (sends && event.target.matches(".ask textarea")) {
     event.preventDefault();
@@ -122,10 +134,98 @@ document.querySelector("form[data-busy]")?.addEventListener("submit", (event) =>
   button.textContent = event.target.dataset.busy;
 });
 
-const waiting = sessionStorage.getItem(WAITING_QUESTION);
+function tell(form, message) {
+  form.querySelector(".problem")?.remove();
+  if (!message) return;
+  const line = Object.assign(document.createElement("p"), { className: "problem", textContent: message });
+  line.setAttribute("role", "alert");
+  form.append(line);
+}
+
+// Dikte yazıyı kutuya ekler, göndermez: yanlış duyulan söz düzeltilebilsin.
+function setUpDictation(button) {
+  const form = button.form;
+  const box = form.elements.question;
+  const converse = form.querySelector(".converse");
+  let stop = null;
+
+  async function finish() {
+    if (!stop) return;
+    const current = stop;
+    stop = null;
+    button.disabled = true;
+    converse.disabled = false;
+    button.setAttribute("aria-pressed", "false");
+    try {
+      const text = await transcribe(await current());
+      if (text) box.value = [box.value.trim(), text].filter(Boolean).join(" ");
+      else tell(form, "Anlayamadım, yeniden dene.");
+    } catch {
+      tell(form, "Ses yazıya çevrilemedi.");
+    }
+    button.disabled = false;
+    box.focus();
+  }
+
+  button.addEventListener("click", async () => {
+    if (stop) return finish();
+    tell(form, "");
+    button.disabled = true;
+    try {
+      stop = await startDictation(finish);
+      converse.disabled = true; // Mikrofonu aynı anda tek özellik kullanır.
+      button.setAttribute("aria-pressed", "true");
+    } catch (error) {
+      tell(form, error instanceof NoMicrophone ? "Mikrofona izin verilmedi." : "Kayıt başlatılamadı.");
+    }
+    button.disabled = false;
+  });
+}
+
+function setUpConversation(section) {
+  return new Conversation(
+    section,
+    async (question) => {
+      // Bot bir şey sorduysa söylenen, o sorunun cevabıdır.
+      const form = turns.querySelector(".turn:last-child .ask") ?? mainForm;
+      form.elements.question.value = question;
+      const reply = await ask(form);
+      return JSON.parse(reply.querySelector(".answer").dataset.speech ?? '["Cevap alınamadı."]');
+    },
+    (failure) => {
+      mainForm.hidden = false;
+      tell(mainForm, failure);
+      mainForm.elements.question.focus();
+    },
+  );
+}
+
+function talk() {
+  tell(mainForm, "");
+  mainForm.hidden = true;
+  conversation.start();
+}
+
 const mainForm = document.querySelector("#ask");
-if (waiting && mainForm) {
-  sessionStorage.removeItem(WAITING_QUESTION);
-  mainForm.elements.question.value = waiting;
-  mainForm.requestSubmit();
+const section = document.querySelector("#conversation");
+const conversation = section && setUpConversation(section);
+const dictate = document.querySelector(".dictate");
+if (dictate) setUpDictation(dictate);
+document.querySelector(".converse")?.addEventListener("click", ({ currentTarget }) => {
+  if (conversation) talk();
+  else openTalk(currentTarget.form, WAITING_TALK, "true");
+});
+
+const takeWaiting = (key) => {
+  const value = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  return value;
+};
+if (mainForm) {
+  const question = takeWaiting(WAITING_QUESTION);
+  if (question) {
+    mainForm.elements.question.value = question;
+    mainForm.requestSubmit();
+  }
+  if (takeWaiting(WAITING_TALK)) talk();
 }

@@ -8,7 +8,7 @@ import psycopg
 
 from bot.answering import Answer, AnswerKind, Clarification, answer
 from bot.embedding import BgeM3
-from bot.model import ModelUnavailable, OpenRouter
+from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
 
 DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
 
@@ -34,7 +34,7 @@ def main() -> None:
 
     embed = BgeM3()
     with psycopg.connect(os.environ["DATABASE_URL"]) as db, httpx.Client() as http:
-        model = OpenRouter(http, os.environ["OPENROUTER_API_KEY"], options.model)
+        model = OpenRouter(OpenRouterClient(http, os.environ["OPENROUTER_API_KEY"]), options.model)
         try:
             reply = answer(db, options.user, options.bot, options.question, embed, model)
             print(as_text(reply))

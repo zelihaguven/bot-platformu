@@ -9,7 +9,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from bot.document import Element, ElementKind, SourceLocation
-from bot.model import ImageModel, OpenRouter, ReplyIncomplete
+from bot.model import ImageModel, OpenRouter, OpenRouterClient, ReplyIncomplete
 from bot.reading import Page, PageReader, ReadPage, TextLayerReader
 from bot.tables import labeled_row
 
@@ -23,7 +23,7 @@ def page_reader() -> PageReader:
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         return TextLayerReader()
-    return VisionReader(OpenRouter(httpx.Client(), key, _DEFAULT_MODEL))
+    return VisionReader(OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL))
 
 
 class _Block(BaseModel):

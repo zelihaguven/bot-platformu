@@ -17,6 +17,11 @@
     <div id="turns" aria-live="polite"></div>
     <div class="foot">
       {{ ask_box(question_limit, "Sorunu yaz", "ask") }}
+      <section id="conversation" aria-label="Sesli konuşma" hidden>
+        <button class="listener">{{ shape(bot.icon) }}</button>
+        <p role="status"></p>
+        <button class="icon end" title="Yazıya dön" aria-label="Sesli konuşmayı bitir">{{ line("close") }}</button>
+      </section>
       {{ test_note() }}
     </div>
   </main>

@@ -7,7 +7,7 @@
   <title>{% block title %}{% endblock %}Bot platformu</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/screen.js" defer></script>
+  <script src="/static/screen.js" type="module"></script>
 </head>
 <body {% if side.user %}data-user="{{ side.user.id }}"{% endif %} {% if bot %}data-bot="{{ bot.id }}"{% endif %}>
   <div class="side">

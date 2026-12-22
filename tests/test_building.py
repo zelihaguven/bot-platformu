@@ -29,7 +29,12 @@ def owner(db: psycopg.Connection) -> str:
 @pytest.fixture
 def client(db: psycopg.Connection) -> TestClient:
     app = create_app(
-        lambda: nullcontext(db), fake_embed, StandInModel(), TextLayerReader(), test_model=True
+        lambda: nullcontext(db),
+        fake_embed,
+        StandInModel(),
+        TextLayerReader(),
+        None,
+        test_model=True,
     )
     return TestClient(app, base_url="http://localhost")
 

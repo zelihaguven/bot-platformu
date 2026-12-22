@@ -9,9 +9,10 @@ import uvicorn
 
 from bot.ask import DEFAULT_MODEL
 from bot.embedding import BgeM3
-from bot.model import Model, OpenRouter
+from bot.model import Model, OpenRouter, OpenRouterClient
 from bot.stand_in import StandInModel
 from bot.vision import page_reader
+from bot.voice import OpenRouterVoice
 from bot.web.app import HOST, create_app
 
 
@@ -24,9 +25,13 @@ def main() -> None:
     url = os.environ["DATABASE_URL"]
     key = os.environ.get("OPENROUTER_API_KEY")
     with httpx.Client() as http:
-        model: Model = OpenRouter(http, key, options.model) if key else StandInModel()
+        model: Model = StandInModel()
+        voice = None
+        if key:
+            client = OpenRouterClient(http, key)
+            model, voice = OpenRouter(client, options.model), OpenRouterVoice(client)
         app = create_app(
-            lambda: psycopg.connect(url), BgeM3(), model, page_reader(), test_model=not key
+            lambda: psycopg.connect(url), BgeM3(), model, page_reader(), voice, test_model=not key
         )
         uvicorn.run(app, host=HOST, port=options.port)
 

@@ -13,6 +13,8 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
+- `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
+- `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; yalnız botun sahibi yapar
@@ -73,3 +75,8 @@ yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
 Cevabın altındaki kaynağa basınca belgenin o sayfası sağda açılır, dayanılan cümle işaretlidir.
 Görünen, belgeden okunmuş metindir; sayfanın resmi değildir. Renk ve ölçüler `style.css` başındaki
 tek blokta durur. Yazı tipi ve ikonların lisansları `static/licenses.txt` içindedir.
+
+Mikrofon düğmesi dikte içindir: söylenen yazıya döner, düzeltilip gönderilir. "Sesli konuş" ise soruyu
+dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Söz bitince ya da bota dokununca soru
+gider; "kapat" demek, Esc ya da çarpı konuşmayı bitirir. Bot konuşurken mikrofon dinlenmez. İkisi de
+`OPENROUTER_API_KEY` ister; ses kaydı veri saklamayan sağlayıcıya gider.

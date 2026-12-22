@@ -19,9 +19,12 @@ from bot.answering import Answer, Clarification, answer
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
 from bot.reading import PageReader
+from bot.spoken import speech
+from bot.voice import Voice
 from bot.web.building import BuildingPages
 from bot.web.document import read_part
 from bot.web.sidebar import read_sidebar
+from bot.web.voice import voice_routes
 
 HOST = "127.0.0.1"
 _FOLDER = Path(__file__).parent
@@ -42,7 +45,13 @@ class CitedPlace:
 
 
 def create_app(
-    connect: Connect, embed: Embed, model: Model, reader: PageReader, *, test_model: bool
+    connect: Connect,
+    embed: Embed,
+    model: Model,
+    reader: PageReader,
+    voice: Voice | None,
+    *,
+    test_model: bool,
 ) -> FastAPI:
     app = FastAPI(openapi_url=None)
     # Başka bir sitenin kendi alan adını bu bilgisayara yönlendirip ekranı okumasını engeller.
@@ -50,6 +59,9 @@ def create_app(
     app.mount("/static", StaticFiles(directory=_FOLDER / "static"), name="static")
     templates = Jinja2Templates(directory=_FOLDER / "templates")
     templates.env.globals["test_model"] = test_model
+    templates.env.globals["has_voice"] = voice is not None
+    if voice:
+        app.include_router(voice_routes(voice))
     app.include_router(BuildingPages(connect, embed, reader, templates).routes())
 
     @app.middleware("http")
@@ -104,6 +116,7 @@ def create_app(
             {
                 "reply": reply,
                 "places": cited_places(reply),
+                "speech": speech(reply),
                 "question": question,
                 "question_limit": _QUESTION_LIMIT,
             },

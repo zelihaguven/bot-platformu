@@ -1,8 +1,10 @@
 """Ekran gerçek DB'de, örnek belgeler ve deneme modeliyle denenir."""
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
+from html import unescape
 from typing import Any, NamedTuple
 
 import psycopg
@@ -13,6 +15,7 @@ from bot.demo import load
 from bot.model import Model, ModelUnavailable
 from bot.reading import TextLayerReader
 from bot.stand_in import StandInModel
+from bot.voice import Voice
 from bot.web.app import create_app
 
 NEEDLE = "İğne kaç saatte bir değiştirilir?"
@@ -39,13 +42,18 @@ def filled(db: psycopg.Connection) -> psycopg.Connection:
 
 
 def _client(
-    db: psycopg.Connection, model: Model | None = None, *, test_model: bool = True
+    db: psycopg.Connection,
+    model: Model | None = None,
+    *,
+    voice: Voice | None = None,
+    test_model: bool = True,
 ) -> TestClient:
     app = create_app(
         lambda: nullcontext(db),
         fake_embed,
         model or StandInModel(),
         TextLayerReader(),
+        voice,
         test_model=test_model,
     )
     return TestClient(app, base_url="http://localhost")
@@ -153,6 +161,75 @@ def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Conn
     refused = _open_source(filled, asked, "Deneme 2")
 
     assert refused.status_code == 403 and "1,0 mm" not in refused.text
+
+
+class FakeVoice:
+    def __init__(self) -> None:
+        self.heard: list[tuple[bytes, str]] = []
+
+    def transcribe(self, audio: bytes, audio_format: str) -> str:
+        self.heard.append((audio, audio_format))
+        return "Metal dedektörünün hassasiyeti kaç mm?"
+
+    def speak(self, text: str) -> bytes:
+        return text.encode()
+
+
+class BrokenVoice(FakeVoice):
+    def speak(self, text: str) -> bytes:
+        raise ModelUnavailable("gizli ayrıntı")
+
+
+def test_answer_carries_the_sentences_to_read_aloud(filled: psycopg.Connection) -> None:
+    html = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
+
+    found = re.search(r'data-speech="([^"]*)"', html)
+    assert found is not None
+    assert json.loads(unescape(found[1])) == [
+        "Metal dedektörünün hassasiyeti bir virgül sıfır milimetre olarak ayarlanır."
+    ]
+
+
+def test_recording_becomes_text_without_touching_the_disk(
+    db: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("ses diske yazıldı")
+
+    monkeypatch.setattr("tempfile.SpooledTemporaryFile", refuse)
+    voice = FakeVoice()
+    recording = b"x" * 2_000_000
+
+    reply = _client(db, voice=voice).post(
+        "/transcribe", content=recording, headers={"content-type": "audio/webm;codecs=opus"}
+    )
+
+    assert reply.json() == {"text": "Metal dedektörünün hassasiyeti kaç mm?"}
+    assert voice.heard == [(recording, "webm")]
+
+
+@pytest.mark.parametrize(
+    ("size", "kind", "status"), [(6_000_000, "audio/webm", 413), (1, "text/plain", 415)]
+)
+def test_unusable_recording_is_refused(
+    db: psycopg.Connection, size: int, kind: str, status: int
+) -> None:
+    client = _client(db, voice=FakeVoice())
+    reply = client.post("/transcribe", content=b"x" * size, headers={"content-type": kind})
+    assert reply.status_code == status
+
+
+def test_sentence_is_spoken_and_a_failure_hides_its_detail(db: psycopg.Connection) -> None:
+    spoken = _client(db, voice=FakeVoice()).post("/speak", data={"text": "Bel"})
+    failed = _client(db, voice=BrokenVoice()).post("/speak", data={"text": "Bel"})
+
+    assert spoken.content == b"Bel" and spoken.headers["content-type"] == "audio/mpeg"
+    assert failed.status_code == 503 and "gizli" not in failed.text
+
+
+def test_voice_buttons_are_off_without_a_service(filled: psycopg.Connection) -> None:
+    assert "Ses için model anahtarı gerekiyor" in _client(filled).get("/").text
+    assert "anahtarı gerekiyor" not in _client(filled, voice=FakeVoice()).get("/").text
 
 
 def test_page_lists_only_what_the_chosen_user_can_use(filled: psycopg.Connection) -> None:
