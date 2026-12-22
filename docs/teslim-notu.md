@@ -27,8 +27,9 @@ soruyla birlikte gider; sayfa yenilenince unutulur. Önceki cevap kaynak sayılm
 | `compose.yml` | Hiç çalıştırılmadı |
 
 Gerçek model bağlanınca sıra: modelin veri saklamadığını doğrula, birkaç resim sayfasını oku ve
-ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Hakem en fazla bir yanlışı
-durduruyorsa çıkarılır.
+ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Yeterli sayılması için
+cevabı bilinen 23 soruda uyarısız yanlış 0, doğru en az 16 olmalı. Hakem en az 2 yanlışı durduruyorsa
+ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar.
 
 ## Bozulmaması gereken kurallar
 

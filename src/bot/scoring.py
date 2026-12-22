@@ -12,9 +12,15 @@ _FRACTIONS = str.maketrans({"¼": " 1/4", "½": " 1/2", "¾": " 3/4"})
 _UNIT_RE = re.compile(r"(?<=\d)(?=(?:mm|cm|m|kg|gr|g)\b)")
 
 
+NOT_IN_DOCUMENTS = "YOK"
+"""Beklenen sütununda: cevap belgelerde yok, doğrusu "bulamadım" demek."""
+
+
 class Outcome(StrEnum):
     CORRECT = "doğru"
-    WRONG = "yanlış"
+    WRONG = "uyarısız yanlış"
+    WARNED_WRONG = "uyarılı yanlış"
+    """Yanlış ama ekranda kaynağı kontrol etmesi söylenir."""
     NOT_FOUND = "bulamadım"
     UNCONFIRMED = "doğrulayamadım"
     ASKED = "soru sordu"
@@ -27,10 +33,15 @@ class Question:
     number: str
     text: str
     expected: str
-    """"18 1/2 | 18,5": biri yeter. "1 & 2": ikisi de geçmeli. Boşsa cevap puanlanmaz."""
+    """"18 1/2 | 18,5": biri yeter. "1 & 2": ikisi de geçmeli.
+    `NOT_IN_DOCUMENTS`: cevap verilmemeli. Boşsa cevap puanlanmaz."""
     document: str
     """Doğru belgenin adından bir parça; birden çoksa "|" ile ayrılır."""
     pages: frozenset[int]
+
+    @property
+    def answerable(self) -> bool:
+        return self.expected != NOT_IN_DOCUMENTS
 
 
 @dataclass(frozen=True)
@@ -53,8 +64,10 @@ class Result:
     @property
     def hid_correct(self) -> bool:
         """Beklenen değer gösterilmedi ama gizlenen cümlelerde vardı."""
-        return self.outcome is not Outcome.CORRECT and _states(
-            " ".join(self.hidden), self.question.expected
+        return (
+            self.question.answerable
+            and self.outcome is not Outcome.CORRECT
+            and _states(" ".join(self.hidden), self.question.expected)
         )
 
 
@@ -63,6 +76,11 @@ class Judged:
     asked: int
     wrong_stopped: int
     correct_hidden: int
+
+    @property
+    def stays(self) -> bool:
+        """Kalma kuralı: en az 2 yanlışı durdurur, bunlar da gizlediği doğrulardan fazladır."""
+        return self.wrong_stopped >= 2 and self.wrong_stopped > self.correct_hidden
 
 
 def outcome_of(question: Question, reply: Answer) -> Outcome:
@@ -73,8 +91,15 @@ def outcome_of(question: Question, reply: Answer) -> Outcome:
     if reply.kind is AnswerKind.UNCONFIRMED:
         return Outcome.UNCONFIRMED
     if reply.kind in (AnswerKind.NOT_FOUND, AnswerKind.UNREADABLE):
-        return Outcome.NOT_FOUND
-    return Outcome.CORRECT if _states(reply.text, question.expected) else Outcome.WRONG
+        return Outcome.NOT_FOUND if question.answerable else Outcome.CORRECT
+    if question.answerable and _states(reply.text, question.expected):
+        return Outcome.CORRECT
+    return Outcome.WARNED_WRONG if _warned(reply) else Outcome.WRONG
+
+
+def _warned(reply: Answer) -> bool:
+    """İlk cümle cevabın kendisidir; uyarı yalnız sonraki bir cümledeyse yanlış uyarısız sayılır."""
+    return bool(reply.absent_codes) or any(s.unconfirmed for s in reply.sentences[:1])
 
 
 def right_source(question: Question, reply: Answer) -> bool | None:
@@ -99,7 +124,8 @@ def judged(results: Sequence[Result]) -> Judged:
     """Hakemin iki etkisi ayrı sayılır; beklenen değeri olmayan soru katılmaz."""
     seen = [r for r in results if r.vetoed is not None and r.outcome is not Outcome.NO_EXPECTED]
     vetoed = [r.outcome for r in seen if r.vetoed]
-    return Judged(len(seen), vetoed.count(Outcome.WRONG), vetoed.count(Outcome.CORRECT))
+    wrong = vetoed.count(Outcome.WRONG) + vetoed.count(Outcome.WARNED_WRONG)
+    return Judged(len(seen), wrong, vetoed.count(Outcome.CORRECT))
 
 
 def _states(text: str, expected: str) -> bool:
@@ -112,10 +138,12 @@ def _states(text: str, expected: str) -> bool:
 
 
 def _contains_whole(text: str, value: str) -> bool:
-    """ "7" değeri "17", "2,7" ya da "7 1/2" içinde bulunmuş sayılmaz."""
+    """Değer bir başkasının parçası olmamalı: "7", "17" ya da "7 1/2" içinde; "3/4", "1 3/4" içinde."""
     start, end = r"(?<!\w)(?<!\d[.,/])", r"(?!\w)(?![.,/]\d)"
     if value[-1:].isdigit() and "/" not in value:
         end += r"(?!\s\d+/\d)"
+    if re.match(r"\d+/", value):
+        start += r"(?<!\d\s)"
     return re.search(start + re.escape(value) + end, text) is not None
 
 

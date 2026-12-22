@@ -3,7 +3,8 @@
     python -m bot.measuring sorular.xlsx --user 1 --bot 1 \\
         --model anthropic/claude-sonnet-5.6 --model anthropic/claude-haiku-5.5
 
-Listenin sütunları: No, Soru, Beklenen, Belge, Sayfa. Her soru her modele bir kez sorulur. Hakem
+Listenin sütunları: No, Soru, Beklenen, Belge, Sayfa. Cevabı belgelerde olmayan soruda Beklenen
+"YOK" yazılır; doğrusu "bulamadım" demektir. Her soru her modele bir kez sorulur. Hakem
 aynı cevaba sonradan bakar; hakemli ve hakemsiz sonuç böylece aynı cevaplar üzerinden sayılır.
 Sonuç listenin yanına yazılır: müşteri adı içerebilir, repoya konmaz."""
 
@@ -113,14 +114,15 @@ def _verdict(judge: Model, seen: str, reply: Answer) -> tuple[bool | None, str]:
 
 
 def summary(results: Sequence[Result]) -> list[str]:
-    counts = Counter(result.outcome for result in results)
-    scored = len(results) - counts[Outcome.NO_EXPECTED]
-    lines = [f"Puanlanan soru: {scored}"]
-    lines += [f"  {o}: {counts[o]}" for o in Outcome if o is not Outcome.NO_EXPECTED]
+    unscored = sum(r.outcome is Outcome.NO_EXPECTED for r in results)
+    lines = _counted("Cevabı belgede olan soru", [r for r in results if r.question.answerable])
+    absent = [r for r in results if not r.question.answerable]
+    if absent:
+        lines += _counted("Cevabı belgede olmayan soru", absent)
     elsewhere = sum(r.outcome is Outcome.CORRECT and r.right_source is False for r in results)
     lines += [
         f"  Doğru ama beklenen sayfadan değil: {elsewhere}",
-        f"Beklenen değeri olmayan, puanlanmayan: {counts[Outcome.NO_EXPECTED]}",
+        f"Beklenen değeri olmayan, puanlanmayan: {unscored}",
         f"Cevap süresi, ortanca: {median(result.seconds for result in results):.1f} sn",
     ]
     lines += [
@@ -133,11 +135,18 @@ def summary(results: Sequence[Result]) -> list[str]:
             f"Hakem {effect.asked} cevaba baktı",
             f"  Durdurduğu yanlış: {effect.wrong_stopped}",
             f"  Gizlediği doğru: {effect.correct_hidden}",
+            f"  Kurala göre: {'kalır' if effect.stays else 'çıkar'}",
         ]
     unjudged = sum(r.vetoed is None and bool(r.veto_reason) for r in results)
     if unjudged:
         lines.append(f"Hakemin cevap vermediği: {unjudged}")
     return lines
+
+
+def _counted(title: str, results: Sequence[Result]) -> list[str]:
+    counts = Counter(r.outcome for r in results if r.outcome is not Outcome.NO_EXPECTED)
+    lines = [f"{title}: {counts.total()}"]
+    return lines + [f"  {o}: {counts[o]}" for o in Outcome if o is not Outcome.NO_EXPECTED]
 
 
 def write_results(path: Path, by_model: Mapping[str, Sequence[Result]]) -> None:

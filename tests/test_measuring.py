@@ -14,7 +14,14 @@ from bot.answering import Answer, AnswerKind, Sentence, Source, answer
 from bot.demo import load
 from bot.measuring import measure, read_questions, summary, write_results
 from bot.model import Model, ModelUnavailable
-from bot.scoring import Outcome, Question, outcome_of, right_source
+from bot.scoring import (
+    NOT_IN_DOCUMENTS,
+    Judged,
+    Outcome,
+    Question,
+    outcome_of,
+    right_source,
+)
 from bot.stand_in import StandInModel
 
 QUESTION = Question("1", "Bel kaç?", "42", "Föy", frozenset({3}))
@@ -29,16 +36,19 @@ def _answer(text: str, title: str = "Föy A", page: int = 3) -> Answer:
     ("text", "expected", "outcome"),
     [
         ("Inseam 7 inç.", "7", "doğru"),
-        ("Inseam 17 inç.", "7", "yanlış"),
-        ("Inseam 2,7 inç.", "7", "yanlış"),
-        ("Inseam 7 1/2 inç.", "7", "yanlış"),
+        ("Inseam 17 inç.", "7", "uyarısız yanlış"),
+        ("Inseam 2,7 inç.", "7", "uyarısız yanlış"),
+        ("Inseam 7 1/2 inç.", "7", "uyarısız yanlış"),
+        ("Kıvırma 3/4 inç.", "3/4", "doğru"),
+        ("Kıvırma 1 3/4 inç.", "3/4", "uyarısız yanlış"),
+        ("Kıvırma 1¾ inç.", "3/4", "uyarısız yanlış"),
         ("Bel 18½ inç.", "18 1/2", "doğru"),
         ("Bel 18,5 inç.", "18 1/2 | 18,5", "doğru"),
         ("Pay 1mm–2mm olmalı.", "1 & 2", "doğru"),
-        ("Pay 1 mm olmalı.", "1 & 2", "yanlış"),
+        ("Pay 1 mm olmalı.", "1 & 2", "uyarısız yanlış"),
         ("Oran %95.", "95", "doğru"),
         ("Rengi SİYAH.", "black | siyah", "doğru"),
-        ("Miktar 140.0000.", "140", "yanlış"),
+        ("Miktar 140.0000.", "140", "uyarısız yanlış"),
     ],
 )
 def test_expected_value_must_stand_whole_in_the_answer(
@@ -52,6 +62,50 @@ def test_silence_and_questions_are_not_wrong_answers() -> None:
     assert outcome_of(QUESTION, Answer(AnswerKind.UNCONFIRMED, "")) is Outcome.UNCONFIRMED
     assert outcome_of(QUESTION, Answer(AnswerKind.CLARIFY, "42 mi?")) is Outcome.ASKED
     assert outcome_of(replace(QUESTION, expected=""), _answer("42")) is Outcome.NO_EXPECTED
+
+
+def test_a_wrong_answer_with_a_warning_is_counted_apart() -> None:
+    sure = _answer("Bel 43 cm.")
+    read_from_picture = replace(
+        sure.sentences[0], source=replace(sure.sentences[0].source, numbers_unconfirmed=True)
+    )
+    first = replace(sure, sentences=(read_from_picture, sure.sentences[0]))
+    later = replace(sure, sentences=(sure.sentences[0], read_from_picture))
+
+    assert outcome_of(QUESTION, first) is Outcome.WARNED_WRONG
+    assert outcome_of(QUESTION, later) is Outcome.WRONG
+    assert outcome_of(QUESTION, replace(sure, absent_codes=("KX-9",))) is Outcome.WARNED_WRONG
+    assert outcome_of(replace(QUESTION, expected="43"), first) is Outcome.CORRECT
+
+
+def test_only_silence_is_right_when_the_documents_have_no_answer() -> None:
+    absent = replace(QUESTION, expected=NOT_IN_DOCUMENTS)
+    assert outcome_of(absent, Answer(AnswerKind.NOT_FOUND, "")) is Outcome.CORRECT
+    assert outcome_of(absent, _answer("Kaynakta yok, 42 olabilir.")) is Outcome.WRONG
+    assert outcome_of(absent, Answer(AnswerKind.UNCONFIRMED, "")) is Outcome.UNCONFIRMED
+
+
+def test_questions_without_an_answer_do_not_raise_the_right_count() -> None:
+    replies = {"42": _answer("42"), NOT_IN_DOCUMENTS: Answer(AnswerKind.NOT_FOUND, "")}
+    lines = summary(
+        [
+            measure(replace(QUESTION, expected=e), lambda *_, r=r: r, StandInModel(), None)
+            for e, r in replies.items()
+        ]
+    )
+    absent = lines.index("Cevabı belgede olmayan soru: 1")
+    assert lines[0] == "Cevabı belgede olan soru: 1"
+    assert lines[1] == lines[absent + 1] == "  doğru: 1"
+
+
+@pytest.mark.parametrize(
+    ("wrong_stopped", "correct_hidden", "stays"),
+    [(1, 0, False), (2, 0, True), (2, 2, False), (3, 2, True), (2, 10, False)],
+)
+def test_judge_stays_only_if_it_helps_more_than_it_hides(
+    wrong_stopped: int, correct_hidden: int, stays: bool
+) -> None:
+    assert Judged(20, wrong_stopped, correct_hidden).stays is stays
 
 
 def test_source_needs_both_the_document_and_the_page() -> None:
@@ -95,7 +149,7 @@ def _run(replies: Sequence[tuple[str, str]], judge: Model) -> list[str]:
 def test_judge_effects_are_counted_apart() -> None:
     lines = _run([("42", "42 x"), ("42", "43 x"), ("42", "44"), ("", "45 x")], Judge("x"))
 
-    assert "  doğru: 1" in lines and "  yanlış: 2" in lines
+    assert "  doğru: 1" in lines and "  uyarısız yanlış: 2" in lines
     assert "Beklenen değeri olmayan, puanlanmayan: 1" in lines
     assert "Hakem 3 cevaba baktı" in lines
     assert "  Durdurduğu yanlış: 1" in lines and "  Gizlediği doğru: 1" in lines
