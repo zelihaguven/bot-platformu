@@ -35,6 +35,17 @@ CREATE TABLE bot_documents (
     PRIMARY KEY (bot_id, document_id)
 );
 
+-- Bot belgeleriyle paylaşılınca kişilere verilen belge izni.
+-- Belge bottan çıkarılırsa ya da bot silinirse o paylaşımın izni de düşer.
+CREATE TABLE document_permissions (
+    bot_id      bigint NOT NULL,
+    document_id bigint NOT NULL,
+    user_id     bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (user_id, document_id, bot_id),
+    FOREIGN KEY (bot_id, document_id) REFERENCES bot_documents ON DELETE CASCADE
+);
+CREATE INDEX ON document_permissions (bot_id, document_id);
+
 -- Belgenin aranabilir küçük parçaları. Vektör, metnin anlamını sayılarla tutar.
 CREATE TABLE chunks (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -53,6 +64,30 @@ LANGUAGE sql STABLE AS $$
     WHERE d.visibility = 'company'
        OR d.owner_id = u.id
        OR (d.visibility = 'department' AND d.department = u.department)
+       OR EXISTS (SELECT FROM document_permissions p
+                  WHERE p.document_id = d.id AND p.user_id = u.id)
+$$;
+
+-- Botun belgelerini bir kişiye açar. Bot sahibi yalnız kendi belgesini açabilir;
+-- kişinin göremediği, geride kalan belgelerin adı döner.
+CREATE FUNCTION share_bot_documents(p_owner_id bigint, p_bot_id bigint, p_user_id bigint)
+RETURNS TABLE (left_behind text)
+LANGUAGE sql VOLATILE AS $$
+    INSERT INTO document_permissions (bot_id, document_id, user_id)
+    SELECT b.id, d.id, p_user_id
+    FROM bots b
+    JOIN bot_documents bd ON bd.bot_id = b.id
+    JOIN documents d ON d.id = bd.document_id
+    WHERE b.id = p_bot_id AND b.owner_id = p_owner_id AND d.owner_id = p_owner_id
+    ON CONFLICT DO NOTHING;
+
+    SELECT d.title
+    FROM bots b
+    JOIN bot_documents bd ON bd.bot_id = b.id
+    JOIN documents d ON d.id = bd.document_id
+    WHERE b.id = p_bot_id AND b.owner_id = p_owner_id
+      AND d.id NOT IN (SELECT visible_documents(p_user_id))
+    ORDER BY d.title
 $$;
 
 -- Arama: yalnız botun belgeleri içinde ve yalnız kişinin görebildikleri.

@@ -88,3 +88,43 @@ def test_changing_department_closes_the_old_department_documents(db: psycopg.Con
     db.execute("UPDATE users SET department = 'Satış' WHERE name = 'A'")
 
     assert _found(db, "A") == {"A özel", "Şirket belgesi", "Satış belgesi"}
+
+
+def _share(db: psycopg.Connection, owner: str, user: str) -> list[str]:
+    rows = db.execute(
+        "SELECT left_behind FROM share_bot_documents("
+        "(SELECT id FROM users WHERE name = %s), "
+        "(SELECT id FROM bots WHERE name = 'Dikim botu'), "
+        "(SELECT id FROM users WHERE name = %s))",
+        (owner, user),
+    )
+    return [title for (title,) in rows]
+
+
+def test_sharing_opens_only_the_owners_documents_and_names_the_rest(
+    db: psycopg.Connection,
+) -> None:
+    assert _share(db, "A", "C") == ["Dikim belgesi", "Satış belgesi"]
+    assert _found(db, "C") == {"A özel", "Şirket belgesi"}
+    assert _found(db, "B") == {"Şirket belgesi", "Satış belgesi"}
+
+
+def test_only_the_bot_owner_can_share_its_documents(db: psycopg.Connection) -> None:
+    assert _share(db, "B", "C") == []
+    assert _found(db, "C") == {"Şirket belgesi"}
+
+
+def test_removing_a_document_from_the_bot_ends_the_shared_permission(
+    db: psycopg.Connection,
+) -> None:
+    _share(db, "A", "C")
+    db.execute(
+        "DELETE FROM bot_documents WHERE document_id = "
+        "(SELECT id FROM documents WHERE title = 'A özel')"
+    )
+
+    row = db.execute(
+        "SELECT count(*) FROM visible_documents((SELECT id FROM users WHERE name = 'C')) v "
+        "JOIN documents d ON d.id = v WHERE d.title = 'A özel'"
+    ).fetchone()
+    assert row == (0,)
