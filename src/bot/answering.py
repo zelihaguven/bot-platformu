@@ -1,6 +1,5 @@
 """Soru akışı: izinli arama, kısa cevap, kaynak denetimi."""
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -11,10 +10,12 @@ from typing import Any, Literal
 import psycopg
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from bot.cell_bond import Names, names_in, table_labels
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable, NoInternet
-from bot.text import NUMBER_RE, canon_chars, numbers_in
+from bot.text import numbers_in
+from bot.verifying import is_quoted, problems
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
@@ -23,8 +24,6 @@ _SOURCE_LIMIT = 8
 _SHOWN_WITHOUT_ANSWER = 3
 """Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
 _PROMPTS = Path(__file__).parent / "prompts"
-_UNIT_RE = re.compile(rf"({NUMBER_RE.pattern})\s*(mm|cm|m|µm|mg|g|kg|nm|bar|kpa|psi|°c|°f)(?!\w)")
-"""İki dilde aynı yazılan birimler; "saat" ile "hours" gibi çevrilenler karşılaştırılmaz."""
 
 
 class AnswerKind(StrEnum):
@@ -146,6 +145,34 @@ class _GeneralFollowUpReply(_Reply):
     text: str
 
 
+class _Check:
+    """Bir cevabın bütün cümleleri için ortak bilgi."""
+
+    def __init__(self, db: psycopg.Connection, known: Names) -> None:
+        self._db = db
+        self._known = known
+
+    def passes(self, statement: _Statement, source: Source) -> bool:
+        return not problems(
+            statement.text,
+            statement.quote,
+            source.text,
+            source.title,
+            source.section,
+            self._known,
+            self._labels(source.document_id),
+        )
+
+    def _labels(self, document_id: int) -> dict[str, frozenset[str]]:
+        """Belgenin tamamına bakılır: benzer adlı alan aramanın getirmediği bir satırda olabilir.
+        İzin aramada denetlendi; belge kaynaklar arasındaysa kişi onu görüyordur."""
+        rows = self._db.execute(
+            "SELECT content FROM chunks WHERE document_id = %s AND content LIKE '%%|%%'",
+            (document_id,),
+        )
+        return table_labels(row[0] for row in rows)
+
+
 def answer(
     db: psycopg.Connection,
     user_id: int,
@@ -176,7 +203,10 @@ def answer(
     try:
         if uses_documents:
             user = _source_text(sources) + asked
-            reply = _from_sources(model, instructions, user, sources, earlier)
+            # Netleştirmenin cevabı ilk soruyla birlikte okunur ("bel kaç?", "M").
+            words = joined if earlier and earlier.clarifying else question
+            check = _Check(db, names_in((s.text for s in sources), words, joined))
+            reply = _from_sources(model, instructions, user, sources, check, earlier)
         else:
             reply = _general(model, instructions, asked, earlier)
     except ModelUnavailable as error:
@@ -193,11 +223,16 @@ def _general(model: Model, instructions: str, user: str, earlier: Earlier | None
 
 
 def _from_sources(
-    model: Model, instructions: str, user: str, sources: Sequence[Source], earlier: Earlier | None
+    model: Model,
+    instructions: str,
+    user: str,
+    sources: Sequence[Source],
+    check: _Check,
+    earlier: Earlier | None,
 ) -> Answer:
     if earlier and earlier.clarifying:
         final = _ask(model, "answer", instructions, user, _FinalReply)
-        checked = _checked(final.statements, sources, final.assumption)
+        checked = _checked(final.statements, sources, check, final.assumption)
         return replace(checked, question=final.full_question.strip())
     full_question = ""
     reply: _FirstReply | _FollowUpReply
@@ -208,7 +243,7 @@ def _from_sources(
         reply = _ask(model, "answer", instructions, user, _FirstReply)
     if reply.kind == "clarify" and reply.question.strip():
         return Answer(AnswerKind.CLARIFY, reply.question.strip(), question=full_question)
-    checked = _checked(reply.statements if reply.kind == "answer" else [], sources)
+    checked = _checked(reply.statements if reply.kind == "answer" else [], sources, check)
     return replace(checked, question=full_question)
 
 
@@ -281,7 +316,10 @@ def _source_text(sources: Sequence[Source]) -> str:
 
 
 def _checked(
-    statements: Sequence[_Statement], sources: Sequence[Source], assumption: str = ""
+    statements: Sequence[_Statement],
+    sources: Sequence[Source],
+    check: _Check,
+    assumption: str = "",
 ) -> Answer:
     """Alıntısı kaynağında, sayıları alıntısında geçmeyen cümle gösterilmez. İlk cümle cevabın
     kendisidir; o düşerse kalanlar tek başına yanıltacağı için hiçbiri gösterilmez, kişi kaynağa
@@ -294,8 +332,10 @@ def _checked(
     for statement in statements:
         source = sources[statement.source - 1] if 0 < statement.source <= len(sources) else None
         if source:
-            look_at[source, statement.quote if _quoted(statement.quote, source) else ""] = None
-        if source and _supported(statement, source):
+            look_at[source, statement.quote if is_quoted(statement.quote, source.text) else ""] = (
+                None
+            )
+        if source and check.passes(statement, source):
             kept.append(Sentence(statement.text.strip(), source, statement.quote))
         else:
             removed.append(statement.text)
@@ -311,46 +351,3 @@ def _checked(
         assumption.strip(),
         tuple(removed),
     )
-
-
-def _quoted(quote: str, source: Source) -> bool:
-    return bool(_plain(quote)) and _contains_whole(_plain(source.text), _plain(quote))
-
-
-def _supported(statement: _Statement, source: Source) -> bool:
-    quote = _plain(statement.quote)
-    # Cümle belgeyi adıyla anabilir; adın dışında kalan her sayı alıntıda geçmelidir.
-    text = _plain(statement.text).replace(_plain(source.title), " ")
-    return (
-        _quoted(statement.quote, source)
-        and bool(text.strip())
-        and numbers_in(text) <= numbers_in(quote)
-        and not _changes_unit(text, quote)
-    )
-
-
-def _contains_whole(text: str, quote: str) -> bool:
-    """Alıntı sözcüğün ya da sayının ortasından kesilemez: "15 mm" içinde "5 mm" yoktur."""
-    start = r"(?<!\w)(?<!\d[.,])" if quote[0].isalnum() else ""
-    end = r"(?!\w)(?![.,]\d)" if quote[-1].isalnum() else ""
-    return re.search(start + re.escape(quote) + end, text) is not None
-
-
-def _changes_unit(text: str, quote: str) -> bool:
-    """Alıntıda "3 mm" yazan değer cümlede "3 cm" olamaz. Alıntıda birimi yazmayan sayıya
-    bakılmaz: birim tablo başlığından gelebilir."""
-    quoted = _units(quote)
-    return any(
-        number in quoted and not units <= quoted[number] for number, units in _units(text).items()
-    )
-
-
-def _units(text: str) -> dict[str, set[str]]:
-    units: dict[str, set[str]] = {}
-    for number, unit in _UNIT_RE.findall(text):
-        units.setdefault(number.replace(",", "."), set()).add(unit)
-    return units
-
-
-def _plain(text: str) -> str:
-    return " ".join(canon_chars(text).replace("‹", "<").casefold().split())

@@ -40,9 +40,9 @@ durduruyorsa çıkarılır.
   silinirse hepsinde değişir.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;
   uygun sağlayıcı yoksa istek gönderilmez.
-- **Kaynakta olmayan cümle gösterilmez.** Alıntısı kaynakta ya da sayısı alıntıda bulunmayan cümle
-  gizlenir ve kaç cümlenin gizlendiği yazar. Cevabın kendisi gizlendiyse bot "Doğrulayamadım" der ve
-  kaynağı açar.
+- **Kaynakta olmayan cümle gösterilmez.** Alıntısı kaynakta ya da sayısı alıntıda bulunmayan, birimi
+  ya da toleransı değişen, değeri başka satırın ya da bedenin olan cümle gizlenir. Kaç cümlenin
+  gizlendiği yazar; cevabın kendisi gizlendiyse bot "Doğrulayamadım" der ve kaynağı açar.
 - **Modele ulaşılamazsa bulunan yerler yine gösterilir.** Arama bu bilgisayarda çalışır.
 
 ## Sunucuya almadan önce
