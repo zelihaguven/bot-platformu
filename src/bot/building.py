@@ -29,6 +29,8 @@ class BotText:
     glossary: Sequence[GlossaryTerm]
     """Yalnız bu botta geçen terimler; ortak sözlük ayrıca her botta geçer."""
     icon: str
+    description: str = ""
+    """Ne işe yaradığı, bir cümle; marketplace'te görünür."""
 
     def __post_init__(self) -> None:
         if not self.name.strip() or not self.instructions.strip():
@@ -70,9 +72,16 @@ def create_bot(
         if allowed.rowcount == 0:
             raise PermissionError("Şirket botunu yalnız yönetici kurabilir")
         row = db.execute(
-            "INSERT INTO bots (owner_id, department, name, instructions, icon) "
-            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
-            (owner_id, department, text.name.strip(), text.instructions.strip(), text.icon),
+            "INSERT INTO bots (owner_id, department, name, instructions, icon, description) "
+            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+            (
+                owner_id,
+                department,
+                text.name.strip(),
+                text.instructions.strip(),
+                text.icon,
+                text.description.strip(),
+            ),
         ).fetchone()
         assert row is not None
         bot_id: int = row[0]
@@ -82,7 +91,8 @@ def create_bot(
 
 def read_bot(db: psycopg.Connection, user_id: int, bot_id: int) -> BotText:
     row = db.execute(
-        "SELECT name, instructions, icon FROM bots WHERE id = %s AND manages(%s, owner_id)",
+        "SELECT name, instructions, icon, description FROM bots "
+        "WHERE id = %s AND manages(%s, owner_id)",
         (bot_id, user_id),
     ).fetchone()
     if row is None:
@@ -91,16 +101,23 @@ def read_bot(db: psycopg.Connection, user_id: int, bot_id: int) -> BotText:
         "SELECT term, equivalent FROM glossary_terms WHERE bot_id = %s ORDER BY term, equivalent",
         (bot_id,),
     ).fetchall()
-    name, instructions, icon = row
-    return BotText(name, instructions, glossary, icon)
+    name, instructions, icon, description = row
+    return BotText(name, instructions, glossary, icon, description)
 
 
 def save_bot(db: psycopg.Connection, user_id: int, bot_id: int, text: BotText) -> None:
     with db.transaction():
         read_bot(db, user_id, bot_id)
         db.execute(
-            "UPDATE bots SET name = %s, instructions = %s, icon = %s WHERE id = %s",
-            (text.name.strip(), text.instructions.strip(), text.icon, bot_id),
+            "UPDATE bots SET name = %s, instructions = %s, icon = %s, description = %s "
+            "WHERE id = %s",
+            (
+                text.name.strip(),
+                text.instructions.strip(),
+                text.icon,
+                text.description.strip(),
+                bot_id,
+            ),
         )
         db.execute("DELETE FROM glossary_terms WHERE bot_id = %s", (bot_id,))
         _write_glossary(db, bot_id, text.glossary)

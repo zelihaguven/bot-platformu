@@ -87,7 +87,7 @@ def take_copy(db: psycopg.Connection, user_id: int, bot_id: int) -> int:
             raise PermissionError("Bu bot yok ya da sana açık değil")
         visible = db.execute("SELECT searchable_documents(%s, %s)", (user_id, bot_id)).fetchall()
         copy = _copy(db, bot_id, user_id, [document for (document,) in visible])
-        _rename_copy(db, user_id, copy)
+        rename_copy(db, user_id, copy)
         return copy
 
 
@@ -130,15 +130,18 @@ def _check_share(db: psycopg.Connection, sender_id: int, bot_id: int, recipient_
         raise ValueError("Böyle bir kişi yok.")
 
 
-def _rename_copy(db: psycopg.Connection, user_id: int, copy_id: int) -> None:
-    """Kopya asıl botla aynı listede durur; aynı adla hangisinin kişinin kendi botu olduğu
-    anlaşılmaz."""
+def rename_copy(db: psycopg.Connection, user_id: int, copy_id: int) -> None:
+    """Kişinin listesinde aynı adlı bot varsa kopya başka ad alır; yoksa hangisinin kişinin kendi
+    botu olduğu anlaşılmaz."""
     rows = db.execute(
         "SELECT id, name FROM bots WHERE id IN (SELECT usable_bots(%s))", (user_id,)
     ).fetchall()
     names: dict[int, str] = dict(rows)
-    base = f"{names.pop(copy_id)[:_NAME_ROOM]} kopyası"
+    name = names.pop(copy_id)
     taken = set(names.values())
+    if name not in taken:
+        return
+    base = f"{name[:_NAME_ROOM]} kopyası"
     name = next(name for n in count(1) if (name := base if n == 1 else f"{base} {n}") not in taken)
     db.execute("UPDATE bots SET name = %s WHERE id = %s", (name, copy_id))
 
@@ -146,8 +149,9 @@ def _rename_copy(db: psycopg.Connection, user_id: int, copy_id: int) -> None:
 def _copy(db: psycopg.Connection, bot_id: int, owner_id: int, documents: Sequence[int]) -> int:
     """Listedeki belgelerden yalnız kopyanın sahibinin görebildikleri bağlanır."""
     row = db.execute(
-        "INSERT INTO bots (owner_id, name, instructions, icon, uses_documents) "
-        "SELECT %s, name, instructions, icon, uses_documents FROM bots WHERE id = %s RETURNING id",
+        "INSERT INTO bots (owner_id, name, description, instructions, icon, uses_documents) "
+        "SELECT %s, name, description, instructions, icon, uses_documents FROM bots "
+        "WHERE id = %s RETURNING id",
         (owner_id, bot_id),
     ).fetchone()
     assert row is not None
