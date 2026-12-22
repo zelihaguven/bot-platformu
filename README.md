@@ -10,7 +10,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `db/shared_glossary.sql`: bütün botların ortak tekstil sözlüğü (Türkçe terim, İngilizce karşılığı)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
-- `src/bot/reading.py`: sayfa okuyucusu; görsel model okuyucusu `PageReader` olarak eklenir
+- `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
 - `src/bot/locating.py`: yalnız resimde duran satırın sayfadaki yerini bulur; bilgisayarda çalışır
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
@@ -82,8 +82,9 @@ Soru sorulunca bulunan parçalar dil modeline gider.
 PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
 olmayan formül) yüklemede yazılır.
 
-`OPENROUTER_API_KEY` tanımlıysa PDF sayfalarını görsel model okur: sayfaların resmi, veri saklamayan
-sağlayıcıya gider. Anahtar yoksa yalnız metin katmanı okunur ve yüklemede hiçbir şey dışarı gitmez.
+PDF'te düz metin sayfasını metin katmanından kod okur. `OPENROUTER_API_KEY` tanımlıysa resimli,
+taranmış ve çizgili tablosu olan sayfaları görsel model okur: yalnız onların resmi, veri saklamayan
+sağlayıcıya gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.
 
 Dosyanın aslı DB'de saklanır. Okuyucu değişince `uv run python -m bot.reread`, tam okunamamış
 belgeleri yeniden yüklemeden okur.

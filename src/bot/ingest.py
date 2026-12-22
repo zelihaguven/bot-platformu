@@ -201,7 +201,7 @@ def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
         except PdfiumError as error:
             raise ValueError(_BROKEN.format(path.name)) from error
         missing = ", ".join(str(page.number) for page in pages if not page.complete)
-        warnings = [f"Resim olabilir, tam okunamadı: sayfa {missing}"] if missing else []
+        warnings = [f"Resim ya da tablo var, tam okunamadı: sayfa {missing}"] if missing else []
         return [element for page in pages for element in page.elements], warnings
     office = {".xlsx": parse_workbook, ".xlsm": parse_workbook, ".docx": parse_word}.get(kind)
     if office is None:

@@ -4,6 +4,7 @@ import io
 import math
 import re
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
@@ -13,7 +14,12 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 import pypdfium2
-from pypdfium2.raw import FPDF_PageToDevice, FPDFText_GetUnicode
+from pypdfium2.raw import (
+    FPDF_PAGEOBJ_IMAGE,
+    FPDF_PAGEOBJ_PATH,
+    FPDF_PageToDevice,
+    FPDFText_GetUnicode,
+)
 
 from bot.document import Element, ElementKind, SourceLocation
 from bot.text import canon_chars
@@ -25,6 +31,13 @@ _FINE = 1_000_000
 """Sayfadaki yer tam sayıyla hesaplanıyor; büyük ölçek yuvarlama hatasını yok eder."""
 _MIN_PAGE_LETTERS = 200
 """Bundan az harf veren sayfa büyük olasılıkla resimdir; deneme belgelerinde böyle ayrıldı."""
+_PAGE_EDGE = 0.13
+"""Sayfanın üst ve alt payı. Logo ve antet çizgisi buradadır, sayfanın içeriği sayılmaz."""
+_MAX_PICTURE = 0.05
+_MIN_COLUMN_LINE = 0.05
+_MIN_COLUMN_LINES = 3
+"""Sayfaya oranla resim alanı ve dikey çizgi boyu. 362 gerçek kılavuz sayfasında gözle bakılarak
+seçildi: metin sayılan 91 sayfanın hiçbirinde tablo ya da okunması gereken resim yok."""
 _HEADING_RE = re.compile(
     r"\d+(?:\.\d+)+\.?\s+[^\W\d_][^.]{2,70}|\d+\.\s+[^\Wa-zçğıöşü\d_]{2}[^.a-z]{1,70}"
 )
@@ -57,6 +70,30 @@ class Page:
         with _PDFIUM, closing(self._page.get_textpage()) as layer:
             text: str = layer.get_text_range()
         return text.replace("\0", "")
+
+    def needs_model(self) -> bool:
+        """Metin katmanı yetmiyor mu: yazısı az, resmi ya da çizgili tablosu var. Tablonun yazısı
+        katmandan okunur ama hangi sütunda durduğu kaybolur. Çizgisiz tablo fark edilmez."""
+        if sum(len(word) for word in self.text().split()) < _MIN_PAGE_LETTERS:
+            return True
+        width, height = self.size()
+        picture = 0.0
+        column_lines: Counter[int] = Counter()
+        with _PDFIUM:
+            for item in self._page.get_objects([FPDF_PAGEOBJ_IMAGE, FPDF_PAGEOBJ_PATH]):
+                left, bottom, right, top = item.get_bounds()
+                left, right = (min(max(x / width, 0), 1) for x in (left, right))
+                bottom, top = (min(max(y / height, 0), 1) for y in (bottom, top))
+                if not _PAGE_EDGE < (bottom + top) / 2 < 1 - _PAGE_EDGE:
+                    continue
+                if item.type == FPDF_PAGEOBJ_IMAGE:
+                    picture += (right - left) * (top - bottom)
+                else:
+                    # Hücre kutusunun iki kenarı da çizgidir; ince çizgide ikisi aynı yere düşer.
+                    for x in {round(left * 100), round(right * 100)}:
+                        column_lines[x] += round((top - bottom) * 1000)
+        long_lines = [x for x, length in column_lines.items() if length >= _MIN_COLUMN_LINE * 1000]
+        return picture > _MAX_PICTURE or len(long_lines) >= _MIN_COLUMN_LINES
 
     def size(self) -> tuple[float, float]:
         with _PDFIUM:
@@ -114,7 +151,7 @@ class PageReader(Protocol):
 
 
 class TextLayerReader:
-    """Yalnız PDF'in metin katmanını okur. Resim sayfaları eksik diye işaretler."""
+    """Yalnız PDF'in metin katmanını okur. Resimli ve tablolu sayfayı eksik diye işaretler."""
 
     def read(self, page: Page) -> ReadPage:
         lines = [line.strip() for line in page.text().splitlines()]
@@ -127,8 +164,7 @@ class TextLayerReader:
             for line in lines
             if line
         ]
-        letters = sum(len("".join(line.split())) for line in lines)
-        return ReadPage(page.number, elements, complete=letters >= _MIN_PAGE_LETTERS)
+        return ReadPage(page.number, elements, complete=not page.needs_model())
 
 
 def read_pdf(path: Path, reader: PageReader) -> list[ReadPage]:

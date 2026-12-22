@@ -13,8 +13,9 @@ from bot.reading import Page, PageReader, ReadPage, TextLayerReader, read_pdf
 LONG = "The needle must be changed after every shift and for each new style."
 
 
-def make_pdf(path: Path, pages: Sequence[Sequence[str]]) -> Path:
-    """Her sayfası verilen satırlardan oluşan PDF; boş sayfa resim sayfasının yerini tutar."""
+def make_pdf(path: Path, pages: Sequence[Sequence[str]], drawing: str = "") -> Path:
+    """Her sayfası verilen satırlardan oluşan PDF; boş sayfa resim sayfasının yerini tutar.
+    `drawing` her sayfaya eklenen PDF çizim komutlarıdır."""
     kids = " ".join(f"{4 + 2 * index} 0 R" for index in range(len(pages)))
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -23,7 +24,7 @@ def make_pdf(path: Path, pages: Sequence[Sequence[str]]) -> Path:
     ]
     for index, lines in enumerate(pages):
         text = " ".join(f"({line}) Tj T*" for line in lines)
-        stream = f"BT /F1 10 Tf 14 TL 40 700 Td {text} ET"
+        stream = f"{drawing} BT /F1 10 Tf 14 TL 40 700 Td {text} ET"
         objects.append(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
             f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * index} 0 R >>"
@@ -103,7 +104,7 @@ def test_uploaded_document_is_found_with_its_page(
 
     added = _add(filled, path, bot="Bot A")
 
-    assert added.warnings == ["Resim olabilir, tam okunamadı: sayfa 1"]
+    assert added.warnings == ["Resim ya da tablo var, tam okunamadı: sayfa 1"]
     rows = filled.execute(
         "SELECT d.title, d.visibility, d.language::text, c.page FROM search_words("
         "(SELECT id FROM users WHERE name = 'A'), (SELECT id FROM bots WHERE name = 'Bot A'), "
@@ -133,7 +134,11 @@ def test_an_image_only_document_is_kept_with_its_original_file(
         "SELECT f.name, f.content, d.unread FROM documents d "
         "JOIN document_files f ON f.document_id = d.id JOIN bot_documents b ON b.document_id = d.id"
     ).fetchone()
-    assert row == ("resim.pdf", path.read_bytes(), ["Resim olabilir, tam okunamadı: sayfa 1"])
+    assert row == (
+        "resim.pdf",
+        path.read_bytes(),
+        ["Resim ya da tablo var, tam okunamadı: sayfa 1"],
+    )
 
 
 def test_a_document_cannot_be_added_to_someone_elses_bot(
