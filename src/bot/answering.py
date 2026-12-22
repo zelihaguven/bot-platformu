@@ -19,6 +19,8 @@ NOT_FOUND_TEXT = "Belgelerde bulamadım."
 _SOURCE_LIMIT = 8
 _PROMPTS = Path(__file__).parent / "prompts"
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_UNIT_RE = re.compile(rf"({_NUMBER_RE.pattern})\s*(mm|cm|m|µm|mg|g|kg|nm|bar|kpa|psi|°c|°f)(?!\w)")
+"""İki dilde aynı yazılan birimler; "saat" ile "hours" gibi çevrilenler karşılaştırılmaz."""
 
 
 class AnswerKind(StrEnum):
@@ -202,12 +204,38 @@ def _checked(
 
 def _supported(statement: _Statement, source: Source) -> bool:
     quote = _plain(statement.quote)
+    # Cümle belgeyi adıyla anabilir; adın dışında kalan her sayı alıntıda geçmelidir.
+    text = _plain(statement.text).replace(_plain(source.title), " ")
     return (
         bool(quote)
-        and bool(statement.text.strip())
-        and quote in _plain(source.text)
-        and _numbers(statement.text) <= _numbers(statement.quote) | _numbers(source.title)
+        and bool(text.strip())
+        and _contains_whole(_plain(source.text), quote)
+        and _numbers(text) <= _numbers(quote)
+        and not _changes_unit(text, quote)
     )
+
+
+def _contains_whole(text: str, quote: str) -> bool:
+    """Alıntı sözcüğün ya da sayının ortasından kesilemez: "15 mm" içinde "5 mm" yoktur."""
+    start = r"(?<!\w)(?<!\d[.,])" if quote[0].isalnum() else ""
+    end = r"(?!\w)(?![.,]\d)" if quote[-1].isalnum() else ""
+    return re.search(start + re.escape(quote) + end, text) is not None
+
+
+def _changes_unit(text: str, quote: str) -> bool:
+    """Alıntıda "3 mm" yazan değer cümlede "3 cm" olamaz. Alıntıda birimi yazmayan sayıya
+    bakılmaz: birim tablo başlığından gelebilir."""
+    quoted = _units(quote)
+    return any(
+        number in quoted and not units <= quoted[number] for number, units in _units(text).items()
+    )
+
+
+def _units(text: str) -> dict[str, set[str]]:
+    units: dict[str, set[str]] = {}
+    for number, unit in _UNIT_RE.findall(text):
+        units.setdefault(number.replace(",", "."), set()).add(unit)
+    return units
 
 
 def _plain(text: str) -> str:

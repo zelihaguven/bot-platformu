@@ -12,6 +12,9 @@ from bot.answering import (
     Answer,
     AnswerKind,
     Clarification,
+    Source,
+    _Statement,
+    _supported,
     answer,
 )
 from bot.ask import as_text
@@ -178,3 +181,23 @@ def test_question_cannot_close_its_own_tag(filled: psycopg.Connection) -> None:
 def test_a_reply_in_the_wrong_shape_is_an_error(filled: psycopg.Connection) -> None:
     with pytest.raises(ModelUnavailable):
         _ask(filled, ScriptedModel({"kind": "answer"}))
+
+
+@pytest.mark.parametrize(
+    ("text", "quote", "supported"),
+    [
+        ("Pay 5 mm.", "5 mm", False),
+        ("Pay 15 mm.", "15 mm", True),
+        ("Pay 15 cm.", "15 mm", False),
+        ("Tolerans 1,5 cm.", "tolerance (cm): 1.5", True),
+        ("Tolerans 5 cm.", "5", False),
+        ("Pay 3 mm.", "seam allowance", False),
+        ("Föy 3 belgesine göre pay 15 mm.", "15 mm", True),
+    ],
+)
+def test_sentence_keeps_the_value_and_unit_of_its_quote(
+    text: str, quote: str, supported: bool
+) -> None:
+    source = Source("Föy 3", 1, "", None, "The seam allowance is 15 mm, tolerance (cm): 1.5")
+
+    assert _supported(_Statement(source=1, quote=quote, text=text), source) is supported

@@ -33,8 +33,10 @@ uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 ```
 
 İlk yüklemede vektör modeli (yaklaşık 2,3 GB) iner ve bilgisayarda kalır. Model yerelde çalışır,
-belge dışarı gitmez. PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim
-sayfası, sonucu kayıtlı olmayan formül) yüklemede yazılır.
+yükleme sırasında belge dışarı gitmez. Soru sorulunca bulunan parçalar dil modeline gider.
+
+PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
+olmayan formül) yüklemede yazılır.
 
 Gerçek şirket belgesi, müşteri adı ve şifre bu repoya konmaz.
 
