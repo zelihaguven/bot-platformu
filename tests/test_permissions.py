@@ -34,7 +34,7 @@ def _filled(db: psycopg.Connection) -> None:
     )
     db.execute(
         "INSERT INTO chunks (document_id, content, embedding, terms) "
-        "SELECT id, title, %s, to_tsvector(language, title) FROM documents",
+        "SELECT id, title, %s, search_terms(language, title) FROM documents",
         (VECTOR,),
     )
 

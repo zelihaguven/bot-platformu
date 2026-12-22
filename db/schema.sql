@@ -48,7 +48,7 @@ CREATE TABLE document_permissions (
 CREATE INDEX ON document_permissions (bot_id, document_id);
 
 -- Belgenin aranabilir küçük parçaları. embedding metnin anlamını sayılarla, terms ise
--- eklerinden arındırılmış kelimelerini tutar: to_tsvector(belgenin dili, metin).
+-- eklerinden arındırılmış kelimelerini tutar: search_terms(belgenin dili, metin).
 CREATE TABLE chunks (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
@@ -114,6 +114,13 @@ LANGUAGE sql STABLE AS $$
     LIMIT p_limit
 $$;
 
+-- Metnin aranacak kelimeleri. Tireden sonra rakam gelirse tire boşluk sayılır; yoksa
+-- PostgreSQL "KNT-4417" kodunu eksi 4417 diye saklar ve "4417" ya da "KNT 4417" bulunmaz.
+CREATE FUNCTION search_terms(p_language regconfig, p_text text) RETURNS tsvector
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT to_tsvector(p_language, regexp_replace(p_text, '-(?=[0-9])', ' ', 'g'))
+$$;
+
 -- Kelime araması (BM25): az parçada geçen kelime daha çok puan alır. Sayımlar da yalnız
 -- kişinin görebildiği belgelerden yapılır.
 CREATE FUNCTION search_words(p_user_id bigint, p_bot_id bigint, p_words text, p_limit int)
@@ -131,7 +138,7 @@ LANGUAGE sql STABLE AS $$
     wanted AS (
         SELECT l.language, w.words, string_agg(quote_literal(word), ' | ')::tsquery AS any_word
         FROM (SELECT DISTINCT language FROM allowed) l
-        CROSS JOIN LATERAL tsvector_to_array(to_tsvector(l.language, p_words)) AS w(words)
+        CROSS JOIN LATERAL tsvector_to_array(search_terms(l.language, p_words)) AS w(words)
         CROSS JOIN LATERAL unnest(w.words) AS word
         GROUP BY l.language, w.words
     ),
