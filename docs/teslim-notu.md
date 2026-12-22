@@ -16,8 +16,8 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 |---|---|
 | İzinli arama ve ortak sözlük | Gerçek belgelerle ölçüldü: 23 sorunun 20'sinde doğru sayfa ilk 3'te |
 | PDF, Excel, Word yükleme | Gerçek PDF'lerle, örnek Excel ve Word dosyalarıyla denendi |
-| Soru ekranı, bot kurma, kaynağı sayfa resminde gösterme | Çalışıyor |
-| Bot kopyalama ve belge izinleri | Testlerle denendi, ekran düğmeleri yapılıyor |
+| Soru ekranı, bot kurma ve paylaşma, kaynağı sayfa resminde gösterme | Çalışıyor |
+| Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Cevap akışı, resim sayfası okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 
