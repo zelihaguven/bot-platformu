@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape, line %}
+{% block title %}{{ market.name }} · {% endblock %}
+{% block main %}
+<main class="panel">
+  <div class="home market">
+    <h1>{{ market.name }}
+      {%- if side.waiting %}<a href="/marketplace/waiting?user={{ side.user.id }}">{{ side.waiting }} öneri onay bekliyor</a>{% endif %}</h1>
+    <label class="search">{{ line("search") }}<input type="search" id="find" placeholder="Bot ara" aria-label="Bot ara"></label>
+    <ul class="bots">
+      {% for offer in offers %}
+      <li><a href="{{ offer.page }}?user={{ side.user.id }}">{{ shape(offer.icon) }}<b>{{ offer.name }}</b>
+        <span>{{ offer.description }}</span><span>{{ offer.source }}</span></a></li>
+      {% endfor %}
+    </ul>
+    <p class="note" id="none" role="status" {% if offers %}hidden{% endif %}>Bot bulunamadı.</p>
+  </div>
+</main>
+{% endblock %}

@@ -41,6 +41,13 @@ class Listing:
     """Yalnız bakan kişinin görebildikleri. Göremediği varsa bunu söyleyen bir alan bilerek yok."""
 
 
+@dataclass(frozen=True)
+class ListingDocument:
+    title: str
+    visibility: str
+    department: str | None
+
+
 def listings(db: psycopg.Connection, user_id: int) -> list[Listing]:
     """Yayındaki ilanlar; herkese açıktır."""
     return _read(db, user_id, "l.approved_at IS NOT NULL ORDER BY l.name, l.id")
@@ -92,6 +99,22 @@ def listing_text(db: psycopg.Connection, admin_id: int, listing_id: int) -> BotT
     name, instructions, glossary, icon, description = row
     terms = [(term, equivalent) for term, equivalent in glossary]
     return BotText(name, instructions, terms, icon, description)
+
+
+def listing_documents(
+    db: psycopg.Connection, admin_id: int, listing_id: int
+) -> list[ListingDocument]:
+    """İlandaki belgelerden yöneticinin görebildikleri ve kimlere açık oldukları.
+
+    Tek tek kişilere verilen izin burada yazmaz, onu yalnız belgenin sahibi görür."""
+    _check_admin(db, admin_id)
+    with db.cursor(row_factory=class_row(ListingDocument)) as cursor:
+        return cursor.execute(
+            "SELECT title, visibility, department FROM documents "
+            "JOIN listing_documents ON document_id = id "
+            "WHERE listing_id = %s AND id IN (SELECT visible_documents(%s)) ORDER BY title, id",
+            (listing_id, admin_id),
+        ).fetchall()
 
 
 def submit_listing(

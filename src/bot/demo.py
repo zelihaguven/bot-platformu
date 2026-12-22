@@ -13,18 +13,34 @@ from bot.reading import TextLayerReader
 _EXAMPLES = Path(__file__).parents[2] / "examples"
 _USERS = (("Deneme 1", "Dikim"), ("Deneme 2", "Satış"))
 _SHORT = "Kısa ve açık yaz."
-# Şirket botlarının adı, ikonu, talimatı, açık olduğu departman (boşsa herkes) ve belgeleri.
+# Şirket botlarının adı, ikonu, ne işe yaradığı, talimatı, açık olduğu departman (boşsa herkes)
+# ve belgeleri.
 # Belgenin izni de botunkidir.
-_BOTS: tuple[tuple[str, str, str, str | None, tuple[str, ...]], ...] = (
+_BOTS: tuple[tuple[str, str, str, str, str | None, tuple[str, ...]], ...] = (
     (
         "Dikim botu",
         "drop",
+        "Dikiş ayarları, kalite kontrol ve ölçü tabloları",
         _SHORT,
         None,
         ("Dikim el kitabı.pdf", "Kalite talimatı.docx", "Ölçü tablosu.xlsx"),
     ),
-    ("Taranmış föy botu", "arch", _SHORT, "Dikim", ("Taranmış föy.pdf",)),
-    ("Yazım yardımcısı", "clover", "Metinleri düzeltmeye yardım et.", None, ()),
+    (
+        "Taranmış föy botu",
+        "arch",
+        "Taranmış föydeki ölçüler",
+        _SHORT,
+        "Dikim",
+        ("Taranmış föy.pdf",),
+    ),
+    (
+        "Yazım yardımcısı",
+        "clover",
+        "Metinleri düzeltir ve kısaltır",
+        "Metinleri düzeltmeye yardım et.",
+        None,
+        (),
+    ),
 )
 
 
@@ -37,8 +53,8 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
         (admin_id,) = db.execute(
             "UPDATE users SET is_admin = true WHERE id = (SELECT min(id) FROM users) RETURNING id"
         ).fetchone() or (0,)
-        for bot, icon, instructions, bot_department, files in _BOTS:
-            text = BotText(bot, instructions, [], icon)
+        for bot, icon, description, instructions, bot_department, files in _BOTS:
+            text = BotText(bot, instructions, [], icon, description)
             bot_id = create_bot(db, admin_id, text, company=True, department=bot_department)
             for file in files:
                 add_document(

@@ -19,6 +19,10 @@
     </header>
     <nav aria-label="Botlar" data-fresh="side">
       <a href="/{{ "?user=" ~ side.user.id if side.user }}" {% if at_home %}aria-current="page"{% endif %}>{{ line("home") }}Ana ekran</a>
+      {% if side.user %}
+      <a href="/marketplace?user={{ side.user.id }}" {% if in_market %}aria-current="page"{% endif %}>{{ line("store") }}<span>{{ market.name }}</span>
+        {%- if side.waiting %}<em aria-label="{{ side.waiting }} öneri onay bekliyor">{{ side.waiting }}</em>{% endif %}</a>
+      {% endif %}
       {% set rest = side.bots | rejectattr("pinned") | list %}
       {% for label, bots in [
         ("Sabitlenenler", side.bots | selectattr("pinned") | list),

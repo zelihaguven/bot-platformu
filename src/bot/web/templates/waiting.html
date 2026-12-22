@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape, line %}
+{% block title %}Onay bekleyenler · {% endblock %}
+{% block main %}
+<main class="panel">
+  <header class="bar"><a class="icon" href="/marketplace?user={{ side.user.id }}" title="Geri" aria-label="{{ market.name }}, geri dön">{{ line("left") }}</a><h1>Onay bekleyenler</h1></header>
+  <div class="page">
+    {% if error %}<p class="errors" role="alert">{{ error }}</p>{% endif %}
+    {% if not waiting %}<p>Bekleyen öneri yok.</p>{% endif %}
+    <ul class="queue">
+      {% for item, when in waiting %}
+      <li>
+        <div class="head">{{ shape(item.icon) }}<p><b>{{ item.name }}</b><span class="note">{{ item.submitter }}, {{ when }}</span></p>
+          {% if item != chosen %}<a class="button" href="/marketplace/waiting?user={{ side.user.id }}&amp;open={{ item.id }}" aria-label="{{ item.name }} önerisini incele">İncele</a>{% endif %}</div>
+        {% if item == chosen %}
+        <div class="open">
+          <p>{{ text.description }}</p>
+          <h3>Talimat</h3>
+          <p class="text">{{ text.instructions }}</p>
+          {% if text.glossary %}
+          <h3>Sözlük</h3>
+          <p class="text">{% for term, equivalent in text.glossary %}{{ term }} = {{ equivalent }}{{ "\n" if not loop.last }}{% endfor %}</p>
+          {% endif %}
+          {% if documents %}
+          <h3>Belgeler</h3>
+          <ul class="plain">
+            {% for document in documents %}
+            <li>{{ document.title }} <span>
+              {%- if document.visibility == "company" %}şirketteki herkes
+              {%- elif document.visibility == "department" %}{{ document.department }} departmanı
+              {%- else %}yalnız izin verilen kişiler{% endif %}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <form class="row" action="/marketplace/{{ item.id }}/approve" method="post">
+            <input type="hidden" name="user" value="{{ side.user.id }}">
+            <button class="main">Onayla</button>
+            <button type="button" command="show-modal" commandfor="reject">Geri çevir</button>
+          </form>
+          <dialog id="reject" aria-labelledby="reject-title">
+            <form action="/marketplace/{{ item.id }}/reject" method="post">
+              <h2 id="reject-title">{{ item.name }} neden geri çevriliyor?</h2>
+              <input type="hidden" name="user" value="{{ side.user.id }}">
+              <input name="reason" maxlength="{{ reason_limit }}" required autofocus aria-label="Neden">
+              <button type="button" command="close" commandfor="reject">Vazgeç</button>
+              <button class="danger">Geri çevir</button>
+            </form>
+          </dialog>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</main>
+{% endblock %}

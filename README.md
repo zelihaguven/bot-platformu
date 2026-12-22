@@ -104,6 +104,12 @@ yalnız yönetici görür. Belgeyi herkese kapatma ve silme, botu silme düğmel
 sayfasındadır ve onay ister. Paylaşılan bot, alıcının listesinde "Seninle paylaşılanlar" altında gönderenin adıyla
 durur; açılana kadar yanında nokta vardır.
 
+Marketplace'te şirket botları ile yöneticinin onayladığı kişisel botlar durur; alan kendi kopyasını
+alır. Botun sayfasındaki "Marketplace'e koy" botun o anki halini onaya gönderir; bot sonradan
+değişirse yayındaki hal, yenisi önerilip onaylanana kadar kalır. Belge izni kimseye geçmez: herkes
+yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, sayfalar
+`src/bot/web/marketplace.py`, ekranda görünen ad `src/bot/web/app.py` içindeki `MARKET`.
+
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
 dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,
 bilgisayarda çalışan bir yazı tanıyıcıyla (RapidOCR) bulunur; yerinden emin olunamayan satır

@@ -2,13 +2,15 @@
 {% set who = {"private": "Yalnız ben", "department": "Departmanım", "company": "Şirketteki herkes"} %}
 {% block title %}{{ bot.name if bot else "Yeni bot" }} · {% endblock %}
 {% from "icons.html" import shape, line %}
-{% from "parts.html" import confirmed %}
+{% from "parts.html" import confirmed, viewers %}
 {% block main %}
 <main class="panel">
   <header class="bar">
     {{ shape(bot.icon) if bot }}<h1>{{ bot.name if bot else "Yeni bot" }}</h1>
     {% if bot %}<div class="tools">
-      {% if not bot.company %}<a class="button" href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">Paylaş</a>{% endif %}
+      {% if not bot.company %}
+      {% if not listings or listings[-1].state != "rejected" %}<a class="button" href="/marketplace/submit/{{ bot.id }}?user={{ side.user.id }}">{{ "Yeniden öner" if listings else market.to ~ " koy" }}</a>{% endif %}
+      <a class="button" href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">Paylaş</a>{% endif %}
       <a class="button" href="/?user={{ side.user.id }}&amp;bot={{ bot.id }}">Soru sor</a>
     </div>{% endif %}
   </header>
@@ -22,6 +24,14 @@
   <p class="done" role="status">Bu kopya senin. Değiştirebilir ya da <a href="/bots/{{ bot.id }}/share?user={{ side.user.id }}">başkasıyla paylaşabilirsin</a>.</p>
   {% endif %}
 
+  {% for listing in listings %}
+  {% if listing.state == "rejected" %}
+  <p class="errors">{{ market.name }}: alınmadı. {{ listing.rejection }} <a href="/marketplace/submit/{{ bot.id }}?user={{ side.user.id }}">Yeniden öner</a></p>
+  {% else %}
+  <p class="done"><a href="/marketplace/{{ listing.id }}?user={{ side.user.id }}">{{ market.name }}</a>: {{ "yayında" if listing.state == "listed" else "onay bekliyor" }}</p>
+  {% endif %}
+  {% endfor %}
+
   <form class="fields" action="/bots{{ "/" ~ bot.id if bot }}" method="post">
     <input type="hidden" name="user" value="{{ side.user.id }}">
     <label for="name">Ad</label>
@@ -34,6 +44,9 @@
         {% if value == fields.icon %}checked{% endif %}>{{ shape(value) }}</label>
       {% endfor %}
     </fieldset>
+
+    <label for="description">Ne işe yarar? <span class="note">(isteğe bağlı)</span></label>
+    <input id="description" name="description" maxlength="{{ description_limit }}" value="{{ fields.description }}">
 
     <label for="instructions">Talimat</label>
     <textarea id="instructions" name="instructions" rows="5" maxlength="{{ text_limit }}" required
@@ -69,10 +82,7 @@
       <li>
         <div>
           <p>{{ document.title }}</p>
-          {% set shared = document.shared_with and document.visibility != "company" %}
-          <p class="note">Görebilen: {{ document.department if document.visibility == "department"
-            else "sen" if shared else who[document.visibility] | lower }}
-            {%- if shared %} ve paylaştığın {{ document.shared_with }} kişi{% endif %}</p>
+          <p class="note">Görebilen: {{ viewers(document) }}</p>
           {% if not document.readable %}
           <p class="unread">Hiç yazı okunamadı. Bot bu belgeden cevap veremez.</p>
           {% endif %}
