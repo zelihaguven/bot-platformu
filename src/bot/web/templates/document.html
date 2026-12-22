@@ -1,0 +1,42 @@
+{% from "icons.html" import line %}
+{% macro go(chunk, icon, label) %}
+<form class="source" action="/source" method="post">
+  <input type="hidden" name="cited" value="{{ part.cited }}">
+  {% for quote in part.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
+  <button class="icon" name="chunk" value="{{ chunk or "" }}" title="{{ label }}" aria-label="{{ label }}" {% if not chunk %}disabled{% endif %}>{{ line(icon) }}</button>
+</form>
+{% endmacro %}
+<header class="bar">
+  {{ line("file") }}<h2>{{ part.title }}</h2>
+  <div class="tools">
+    {{ go(part.previous, "left", "Önceki yer") }}
+    <span class="soft">{{ part.place }}</span>
+    {{ go(part.next, "right", "Sonraki yer") }}
+    {% if part.picture %}<button class="icon view" aria-pressed="false" title="Okunan metin" aria-label="Okunan metin">{{ line("text") }}</button>{% endif %}
+    <button class="icon close" title="Kapat (Esc)" aria-label="Belgeyi kapat">{{ line("close") }}</button>
+  </div>
+</header>
+<div class="paper" tabindex="0">
+  {% if part.picture %}
+  <button class="sheet" aria-pressed="false" aria-label="Sayfa resmini büyüt">
+    <img src="/page-image?user={{ user }}&amp;bot={{ bot }}&amp;chunk={{ part.chunk }}" width="{{ part.picture.width | round | int }}" height="{{ part.picture.height | round | int }}" alt="{{ part.title }}, {{ part.place }}">
+    <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">{% for mark in part.picture.marks %}<rect x="{{ mark.left }}" y="{{ mark.top }}" width="{{ mark.width }}" height="{{ mark.height }}"/>{% endfor %}</svg>
+  </button>
+  {% endif %}
+  <div class="reading" {% if part.picture %}hidden{% endif %}>
+  {% for passage in part.passages %}
+  {% if passage.heading %}<h3>{{ passage.heading }}</h3>{% endif %}
+  <p>{% for piece in passage.pieces %}{% if piece.marked %}<mark>{{ piece.text }}</mark>{% else %}{{ piece.text }}{% endif %}{% endfor %}</p>
+  {% endfor %}
+  {% for names, rows in part.rows | groupby("names") %}
+  <table>
+    <thead><tr><th>Satır</th>{% for name in names %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr {% if row.marked %}class="marked"{% endif %}><td>{{ row.number }}</td>{% for value in row.values %}<td>{{ value }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+  </div>
+</div>

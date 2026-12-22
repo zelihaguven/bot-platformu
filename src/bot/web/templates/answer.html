@@ -1,0 +1,26 @@
+{% from "icons.html" import line %}
+{% from "parts.html" import ask_box with context %}
+{% set kind = reply.kind.value %}
+<div class="answer is-{{ kind }}" data-speech="{{ speech | tojson | forceescape }}">
+  {% if reply.assumption %}<p class="soft">{{ reply.assumption }}</p>{% endif %}
+  <p class="text">{{ reply.text }}</p>
+  {% if kind == "general" %}
+  <p class="soft">Genel bilgi, belgeye dayanmaz</p>
+  {% elif kind == "clarify" %}
+  {% call ask_box(question_limit, "Cevabını yaz") %}
+    <input type="hidden" name="first_question" value="{{ question }}">
+    <input type="hidden" name="asked" value="{{ reply.text }}">
+  {% endcall %}
+  {% endif %}
+  {% if places %}
+  <ul class="sources" aria-label="Kaynaklar">
+    {% for place in places %}
+    <li><form class="source" action="/source" method="post">
+      <input type="hidden" name="chunk" value="{{ place.chunk_id }}">
+      {% for quote in place.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
+      <button>{{ line("file") }}{{ place.title }} <span class="place">{{ place.place }}</span></button>
+    </form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>

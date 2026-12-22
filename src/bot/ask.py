@@ -8,9 +8,9 @@ import psycopg
 
 from bot.answering import Answer, AnswerKind, Clarification, answer
 from bot.embedding import BgeM3
-from bot.model import ModelUnavailable, OpenRouter
+from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
 
-_DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
+DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
 
 
 def as_text(reply: Answer) -> str:
@@ -29,12 +29,12 @@ def main() -> None:
     parser.add_argument("question")
     parser.add_argument("--user", type=int, required=True, help="soran kişi (users.id)")
     parser.add_argument("--bot", type=int, required=True, help="bot (bots.id)")
-    parser.add_argument("--model", default=_DEFAULT_MODEL)
+    parser.add_argument("--model", default=DEFAULT_MODEL)
     options = parser.parse_args()
 
     embed = BgeM3()
     with psycopg.connect(os.environ["DATABASE_URL"]) as db, httpx.Client() as http:
-        model = OpenRouter(http, os.environ["OPENROUTER_API_KEY"], options.model)
+        model = OpenRouter(OpenRouterClient(http, os.environ["OPENROUTER_API_KEY"]), options.model)
         try:
             reply = answer(db, options.user, options.bot, options.question, embed, model)
             print(as_text(reply))

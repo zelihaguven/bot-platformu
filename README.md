@@ -10,21 +10,46 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
 - `src/bot/reading.py`: sayfa okuyucusu; görsel model okuyucusu `PageReader` olarak eklenir
+- `src/bot/locating.py`: yalnız resimde duran satırın sayfadaki yerini bulur; bilgisayarda çalışır
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
-- `tests/`: parçalama, yükleme, izin, sözlük ve arama testleri
+- `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
+- `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
+- `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
+  çağırır
+- `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; yalnız botun sahibi yapar
+- `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
+- `src/bot/demo.py`, `examples/`: uydurma kullanıcı, bot ve belgeler
+- `tests/`: parçalama, yükleme, izin, sözlük, arama ve ekran testleri
 
 ## Çalıştırma
+
+Gerekenler: [uv](https://docs.astral.sh/uv/) ve Docker. Windows'ta Docker Desktop, WSL ve kurulum için
+yönetici yetkisi ister. Komutlar bash içindir; PowerShell'de `export A=b` yerine `$env:A = "b"` yazılır.
 
 ```sh
 export POSTGRES_PASSWORD=<bir şifre seç>
 docker compose up -d
 uv sync
-DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot uv run pytest
+export DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot
+```
+
+Aşağıdaki komutların hepsi (`bot.ingest`, `bot.demo`, `bot.web`, `bot.ask`) `DATABASE_URL` ister.
+
+Testler ayrı ve boş bir veritabanında çalışır; tabloları kendileri kurar ve sonunda geri alır:
+
+```sh
+docker compose exec db createdb -U postgres bot_test   # yalnız ilk seferde
+DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot_test uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy
 ```
 
 `DATABASE_URL` yoksa veritabanı isteyen testler atlanır.
+
+Docker yerine başka bir PostgreSQL (16 ya da sonrası, pgvector eklentili) kullanılırsa `bot`
+veritabanına `db/schema.sql` ve `db/shared_glossary.sql` elle yüklenir. Veritabanı `C` yerel
+ayarıyla kurulmamalıdır: o ayarda "İ" küçük harfe çevrilmez ve büyük harfle yazılan terimler bulunmaz.
 
 Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 
@@ -51,3 +76,31 @@ Soru sorma (`OPENROUTER_API_KEY` ister):
 ```sh
 uv run python -m bot.ask "Metal dedektörünün hassasiyeti kaç mm?" --user 1 --bot 1
 ```
+
+Soru sorma ekranı:
+
+```sh
+uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında; vektör modeli iner
+uv run python -m bot.web    # http://localhost:8000
+```
+
+Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
+cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
+
+Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
+yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
+
+Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
+dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,
+bilgisayarda çalışan bir yazı tanıyıcıyla (RapidOCR) bulunur; yerinden emin olunamayan satır
+işaretlenmez. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
+aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da tablo olarak açılır.
+
+Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları
+`static/licenses.txt` içindedir.
+
+Mikrofon düğmesi dikte içindir: söylenen yazıya döner, düzeltilip gönderilir. "Sesli konuş" ise soruyu
+dinler, cevabı ekrana yazar ve yalnız ekrandaki cümleleri okur. Yalnız sayfanın resminden okunan sayı
+sesli okunmaz, "Değer ekranda gösteriliyor" denir. Söz bitince ya da bota dokununca soru gider;
+"kapat" demek, Esc ya da çarpı konuşmayı bitirir. Bot konuşurken mikrofon dinlenmez. İkisi de
+`OPENROUTER_API_KEY` ister; ses kaydı veri saklamayan sağlayıcıya gider.

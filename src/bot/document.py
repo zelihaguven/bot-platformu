@@ -59,7 +59,7 @@ class Chunk(FrozenModel):
     section: str = ""
     location: SourceLocation
     ocr_uncertain: tuple[str, ...] = ()
-    from_ocr: bool = False
+    numbers_unconfirmed: bool = False
     table_note: str = ""
     """Tablo satırının bağlı olduğu tablo notu ve bölüm etiketi (bölüm adında da geçer)."""
     document_identity: str = ""
@@ -89,7 +89,10 @@ class Element:
     kind: ElementKind
     text: str
     location: SourceLocation
-    from_ocr: bool = False
+    numbers_unconfirmed: bool = False
+    """İçindeki bir sayı sayfanın metin katmanında yok, yalnız resimden okundu. False "değer doğru"
+    demek değildir: sayı sayfanın başka yerinde geçiyorsa da doğrulanmış sayılır, kaymış satır ya da
+    sütun yakalanmaz. Yalnız sesli okunup okunmayacağına karar vermeye yeter."""
     ocr_uncertain: tuple[str, ...] = ()
     level: int | None = None
     """Başlığın düzeyi (1 en üst); biçim düzeyi bildirmiyorsa None."""

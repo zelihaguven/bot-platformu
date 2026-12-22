@@ -71,3 +71,15 @@ def guess_language(texts: Iterable[str]) -> Literal["turkish", "english"]:
         turkish += len(_TURKISH_WORD_RE.findall(text))
         english += len(_ENGLISH_WORD_RE.findall(text.lower()))
     return "turkish" if turkish > english else "english"
+
+
+def is_english(text: str) -> bool:
+    """Yalnız açıkça İngilizce olan metin; kısa ve belirsiz metin Türkçe sayılır."""
+    return bool(_ENGLISH_WORD_RE.search(text)) and not _TURKISH_WORD_RE.search(text)
+
+
+NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def numbers_in(text: str) -> set[str]:
+    return {number.replace(",", ".") for number in NUMBER_RE.findall(canon_chars(text))}

@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from bot.model import ModelUnavailable, OpenRouter
+from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
 
 KEEPS_NOTHING = {"model_id": "m", "tag": "google-vertex/global", "safety_retention": False}
 KEEPS_FOR_SAFETY = {"model_id": "m", "tag": "other", "safety_retention": True}
@@ -21,7 +21,8 @@ def _client(
             return httpx.Response(200, json={"data": endpoints})
         return reply
 
-    return OpenRouter(httpx.Client(transport=httpx.MockTransport(handle)), "anahtar", "m")
+    http = httpx.Client(transport=httpx.MockTransport(handle))
+    return OpenRouter(OpenRouterClient(http, "anahtar"), "m")
 
 
 def _reply(content: str, finish: str = "stop") -> httpx.Response:

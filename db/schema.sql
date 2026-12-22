@@ -17,6 +17,7 @@ CREATE TABLE bots (
     owner_id     bigint NOT NULL REFERENCES users,
     name         text NOT NULL,
     instructions text NOT NULL,
+    icon         text NOT NULL DEFAULT 'drop',  -- building.ICONS'taki ad
     visibility   text NOT NULL DEFAULT 'private'
                  CHECK (visibility IN ('private', 'department', 'company')),
     department   text,
@@ -27,6 +28,13 @@ CREATE TABLE bot_users (
     bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
     user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
     PRIMARY KEY (bot_id, user_id)
+);
+
+-- Kişinin sabitlediği botlar. Erişimi kalkan bot burada kalabilir; liste usable_bots'tan geçer.
+CREATE TABLE pinned_bots (
+    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
+    PRIMARY KEY (user_id, bot_id)
 );
 
 -- Kütüphane. visibility botlardakiyle aynı üç düzeydir.
@@ -86,6 +94,8 @@ CREATE TABLE chunks (
     section     text NOT NULL DEFAULT '',  -- başlık yolu; Excel'de sayfa adıyla başlar
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,
+    numbers_unconfirmed boolean NOT NULL DEFAULT false,  -- sayısı sayfanın metin katmanında yok
+    area        float8[],                  -- yalnız resimde duran parçanın yeri: sol, üst, en, boy
     embedding   vector(1024) NOT NULL,
     terms       tsvector NOT NULL
 );
@@ -256,7 +266,7 @@ $$;
 CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint, p_query vector(1024),
                               p_words text, p_limit int DEFAULT 10)
 RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int, section text,
-               sheet_row int, content text)
+               sheet_row int, content text, numbers_unconfirmed boolean)
 LANGUAGE sql STABLE AS $$
     WITH fused AS (
         SELECT chunk_id, sum(1.0 / (1 + rank)) AS score, min(meaning) AS meaning
@@ -269,7 +279,7 @@ LANGUAGE sql STABLE AS $$
         ) lists
         GROUP BY chunk_id
     )
-    SELECT c.id, d.id, d.title, c.page, c.section, c.sheet_row, c.content
+    SELECT c.id, d.id, d.title, c.page, c.section, c.sheet_row, c.content, c.numbers_unconfirmed
     FROM fused f
     JOIN chunks c ON c.id = f.chunk_id
     JOIN documents d ON d.id = c.document_id
