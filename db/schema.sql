@@ -47,6 +47,15 @@ CREATE TABLE document_permissions (
 );
 CREATE INDEX ON document_permissions (bot_id, document_id);
 
+-- Sözlük: Türkçe terimin belgelerdeki İngilizce karşılığı. bot_id boşsa terim ortaktır ve
+-- her botta geçer; doluysa yalnız o botta geçer.
+CREATE TABLE glossary_terms (
+    bot_id     bigint REFERENCES bots ON DELETE CASCADE,
+    term       text NOT NULL CHECK (term ~ '\S'),
+    equivalent text NOT NULL CHECK (equivalent ~ '\S'),
+    UNIQUE NULLS NOT DISTINCT (bot_id, term, equivalent)
+);
+
 -- Belgenin aranabilir küçük parçaları. embedding metnin anlamını sayılarla, terms ise
 -- eklerinden arındırılmış kelimelerini tutar: search_terms(belgenin dili, metin).
 CREATE TABLE chunks (
@@ -167,9 +176,45 @@ LANGUAGE sql STABLE AS $$
     LIMIT p_limit
 $$;
 
+-- Büyük İ ve I'yı Türkçeye göre küçültür.
+CREATE FUNCTION turkish_lower(p_text text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT lower(translate(p_text, 'Iİ', 'ıi'))
+$$;
+
+-- Terimi ekli halleriyle de tanıyan kalıp: "iplik", "ipliği"; "paça ağzı", "paçanın ağzı".
+-- Üç harfe kadar olan kelimede yalnız bilinen ekler kabul edilir, yoksa "bel" "belge"yi tutar.
+CREATE FUNCTION term_pattern(p_term text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT '(?<!\w)' || string_agg(
+        regexp_replace(left(word, -1), '(\W)', '\\\1', 'g')
+        || CASE right(word, 1)
+               WHEN 'k' THEN '[kğg]'
+               WHEN 'ç' THEN '[çc]'
+               WHEN 'p' THEN '[pb]'
+               WHEN 't' THEN '[td]'
+               ELSE regexp_replace(right(word, 1), '(\W)', '\\\1')
+           END
+        || CASE WHEN length(word) > 3 THEN '\w*'
+                ELSE '(l[ae]r)?(s?[ıiuü])?(n?[ıiuü]n|n?[dt][ae]n?|n?[ae]|y[ıiuüae])?(?!\w)'
+           END,
+        '\s+' ORDER BY position)
+    FROM regexp_split_to_table(turkish_lower(trim(p_term)), '\s+')
+         WITH ORDINALITY AS words(word, position)
+$$;
+
+-- Sorunun kelimelerine, içinde geçen sözlük terimlerinin karşılıklarını ekler.
+CREATE FUNCTION add_glossary(p_bot_id bigint, p_words text) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT concat_ws(' ', p_words, string_agg(DISTINCT equivalent, ' '))
+    FROM glossary_terms
+    WHERE (bot_id IS NULL OR bot_id = p_bot_id)
+      AND turkish_lower(p_words) ~ term_pattern(term)
+$$;
+
 -- İki aramanın birleşimi (RRF): parça her listede ne kadar üstteyse o kadar puan alır.
--- 30 aday ve 2 sabiti eski projeden geldi. p_words sorunun kelimeleridir; soru belgeden
--- farklı dildeyse çevirisi verilir.
+-- 30 aday ve 2 sabiti eski projeden geldi. Kelime aramasına sorunun
+-- sözlükteki karşılıkları da girer; anlam araması zaten iki dili de anlar.
 CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint, p_query vector(1024),
                               p_words text, p_limit int DEFAULT 10)
 RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int, content text)
@@ -181,7 +226,7 @@ LANGUAGE sql STABLE AS $$
             FROM search_meaning(p_user_id, p_bot_id, p_query, 30)
             UNION ALL
             SELECT chunk_id, rank, NULL
-            FROM search_words(p_user_id, p_bot_id, p_words, 30)
+            FROM search_words(p_user_id, p_bot_id, add_glossary(p_bot_id, p_words), 30)
         ) lists
         GROUP BY chunk_id
     )

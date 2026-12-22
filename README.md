@@ -6,6 +6,7 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 
 - `db/schema.sql`: botlar, ortak belge kütüphanesi, paylaşım izinleri ve izin filtreli arama
   (kelime + anlam)
+- `db/shared_glossary.sql`: bütün botların ortak tekstil sözlüğü (Türkçe terim, İngilizce karşılığı)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `tests/`: parçalama, izin ve arama testleri
 
