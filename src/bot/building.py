@@ -10,21 +10,16 @@ GlossaryTerm = tuple[str, str]
 """Terim ve belgelerdeki karşılığı."""
 
 ICONS = {
-    "": "Varsayılan",
-    "scissors": "Makas",
-    "ruler": "Cetvel",
-    "check": "Onay",
-    "shirt": "Giysi",
-    "pencil": "Kalem",
-    "box": "Kutu",
-    "truck": "Kamyon",
-    "tool": "Alet",
-    "people": "Kişiler",
-    "calendar": "Takvim",
-    "computer": "Bilgisayar",
-    "book": "Kitap",
+    "drop": "Damla",
+    "pebble": "Çakıl",
+    "leaf": "Yaprak",
+    "arch": "Kemer",
+    "cloud": "Bulut",
+    "diamond": "Elmas",
+    "clover": "Yonca",
+    "hill": "Tepe",
 }
-"""Saklanan ad ve formda görünen adı. Çizimi ekran seçer."""
+"""Saklanan ad ve ekran okuyucunun söylediği adı. Çizimler: web/templates/icons.html."""
 
 
 @dataclass(frozen=True)
@@ -33,7 +28,7 @@ class BotText:
     instructions: str
     glossary: Sequence[GlossaryTerm]
     """Yalnız bu botta geçen terimler; ortak sözlük ayrıca her botta geçer."""
-    icon: str = ""
+    icon: str
 
     def __post_init__(self) -> None:
         if not self.name.strip() or not self.instructions.strip():

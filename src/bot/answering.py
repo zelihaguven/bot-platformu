@@ -41,12 +41,14 @@ class Source:
     section: str
     sheet_row: int | None
     text: str
+    document_id: int
+    chunk_id: int
 
     @property
     def place(self) -> str:
         """Kullanıcının belgede açıp bakacağı yer."""
         if self.page is not None:
-            return f"s. {self.page}"
+            return f"sayfa {self.page}"
         if self.sheet_row is not None:
             return f"{self.section.split(SECTION_SEPARATOR)[0]} sayfası, satır {self.sheet_row}"
         return self.section
@@ -156,7 +158,8 @@ def _search(
     db: psycopg.Connection, user_id: int, bot_id: int, words: str, embed: Embed
 ) -> list[Source]:
     rows = db.execute(
-        "SELECT title, page, section, sheet_row, content FROM search_chunks(%s, %s, %s, %s, %s)",
+        "SELECT title, page, section, sheet_row, content, document_id, chunk_id "
+        "FROM search_chunks(%s, %s, %s, %s, %s)",
         (user_id, bot_id, str(embed([words])[0]), words, _SOURCE_LIMIT),
     )
     return [Source(*row) for row in rows]

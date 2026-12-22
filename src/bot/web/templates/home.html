@@ -1,0 +1,41 @@
+{% set at_home = true %}
+{% extends "layout.html" %}
+{% from "icons.html" import line, shape %}
+{% from "parts.html" import ask_box, pin, test_note with context %}
+{% block main %}
+  <main class="panel">
+    <div class="home">
+      {% if side.bots %}
+      <h1>Hangi konuda bilgi lazım?</h1>
+      {% call ask_box(question_limit, "Sorunu yaz", "start") %}
+      <label class="picker">{{ shape(side.bots[0].icon) }}
+        <select name="bot" aria-label="Bot">
+          {% for item in side.bots %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+        </select>{{ line("down") }}
+      </label>
+      {% endcall %}
+      {{ test_note() }}
+      <ul class="bots" data-fresh="bots">
+        {% for item in side.bots %}
+        <li data-bot="{{ item.id }}">
+          <a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}">{{ shape(item.icon) }}<b>{{ item.name }}</b>
+            <span>
+              {%- if not item.has_documents %}Belgesiz, genel bilgi
+              {%- elif item.documents %}{{ item.documents | join(", ") }}
+              {%- else %}Belgeleri sana açık değil{% endif -%}
+            </span>
+            <span class="audience">{{ item.audience }}</span></a>
+          {{ pin(side.user, item) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% elif side.user %}
+      <h1>Sana açık bot yok</h1>
+      <p><a href="/bots/new?user={{ side.user.id }}">Yeni bot kur</a></p>
+      {% else %}
+      <h1>Henüz kullanıcı yok</h1>
+      <p>Örnekleri yüklemek için: <code>python -m bot.demo</code></p>
+      {% endif %}
+    </div>
+  </main>
+{% endblock %}

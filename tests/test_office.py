@@ -173,7 +173,7 @@ def test_uploaded_excel_row_and_word_section_are_shown_as_the_place(
         add_document(db, path, row[0], TextLayerReader(), lambda texts: [[1.0] * 1024] * len(texts))
 
     chunks = db.execute(
-        "SELECT d.title, c.page, c.section, c.sheet_row, c.content "
+        "SELECT d.title, c.page, c.section, c.sheet_row, c.content, d.id, c.id "
         "FROM chunks c JOIN documents d ON d.id = c.document_id ORDER BY c.id"
     )
     assert [(source.title, source.place) for source in (Source(*chunk) for chunk in chunks)] == [

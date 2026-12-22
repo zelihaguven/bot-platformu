@@ -17,7 +17,7 @@ CREATE TABLE bots (
     owner_id     bigint NOT NULL REFERENCES users,
     name         text NOT NULL,
     instructions text NOT NULL,
-    icon         text NOT NULL DEFAULT '',  -- building.ICONS'taki ad; boşsa varsayılan ikon
+    icon         text NOT NULL DEFAULT 'drop',  -- building.ICONS'taki ad
     visibility   text NOT NULL DEFAULT 'private'
                  CHECK (visibility IN ('private', 'department', 'company')),
     department   text,

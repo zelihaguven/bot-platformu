@@ -67,5 +67,9 @@ uv run python -m bot.web    # http://localhost:8000
 Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
 cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
-Bot kurmak için soldan "Yeni bot" seçilir: ad, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
+Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
+
+Cevabın altındaki kaynağa basınca belgenin o sayfası sağda açılır, dayanılan cümle işaretlidir.
+Görünen, belgeden okunmuş metindir; sayfanın resmi değildir. Renk ve ölçüler `style.css` başındaki
+tek blokta durur. Yazı tipi ve ikonların lisansları `static/licenses.txt` içindedir.

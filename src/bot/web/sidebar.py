@@ -18,6 +18,8 @@ class Bot:
     id: int
     name: str
     icon: str
+    audience: str
+    """Botu kimlerin kullanabildiği."""
     owned: bool
     pinned: bool
     has_documents: bool
@@ -56,6 +58,9 @@ def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
     with db.cursor(row_factory=class_row(Bot)) as cursor:
         return cursor.execute(
             "SELECT id, name, icon, owner_id = %(user)s AS owned, "
+            "CASE WHEN visibility = 'company' THEN 'Şirket' "
+            "WHEN visibility = 'department' THEN department "
+            "WHEN owner_id = %(user)s THEN 'Yalnız sen' ELSE 'Seninle paylaşıldı' END AS audience, "
             "EXISTS (SELECT FROM pinned_bots WHERE bot_id = bots.id AND user_id = %(user)s) "
             "AS pinned, "
             "EXISTS (SELECT FROM bot_documents WHERE bot_id = bots.id) AS has_documents, "

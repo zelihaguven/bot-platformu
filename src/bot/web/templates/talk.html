@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape, line %}
+{% from "parts.html" import ask_box, pin, test_note with context %}
+{% block title %}{{ bot.name }} · {% endblock %}
+{% block main %}
+  <main class="panel">
+    <header class="bar">
+      {{ shape(bot.icon) }}<h1>{{ bot.name }}</h1>
+      <span class="soft" title="{{ bot.documents | join(", ") }}">
+        {%- if not bot.has_documents %}Belgesiz, genel bilgi
+        {%- elif bot.documents %}{{ bot.documents | length }} belge
+        {%- else %}Belgeleri sana açık değil{% endif -%}
+      </span>
+      <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
+        {%- if bot.owned %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
+    </header>
+    <div id="turns" aria-live="polite"></div>
+    <div class="foot">
+      {{ ask_box(question_limit, "Sorunu yaz", "ask") }}
+      {{ test_note() }}
+    </div>
+  </main>
+  <aside id="document" class="panel" aria-label="Kaynak belge" hidden></aside>
+  <template id="turn">
+    <article class="turn">
+      <p class="question"></p>
+      <div class="reply"><p class="waiting" aria-label="Cevap hazırlanıyor">{{ shape(bot.icon) }}</p></div>
+    </article>
+  </template>
+{% endblock %}

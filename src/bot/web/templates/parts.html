@@ -1,0 +1,19 @@
+{% from "icons.html" import line %}
+{% macro ask_box(limit, placeholder, id="") %}
+<form class="ask" {% if id %}id="{{ id }}"{% endif %} action="/ask" method="post">
+  {{ caller() if caller }}
+  <textarea name="question" rows="1" maxlength="{{ limit }}" required {% if id %}autofocus{% endif %}
+    aria-label="{{ placeholder }}" placeholder="{{ placeholder }}"></textarea>
+  <button class="send" title="Gönder" aria-label="Gönder">{{ line("up") }}</button>
+</form>
+{% endmacro %}
+{% macro pin(user, bot) %}
+<form class="pin" action="/bots/{{ bot.id }}/pin" method="post">
+  <input type="hidden" name="user" value="{{ user.id }}">
+  <button class="icon" name="pinned" value="{{ "false" if bot.pinned else "true" }}" aria-pressed="{{ bot.pinned | lower }}"
+    title="{{ "Sabitlemeyi kaldır" if bot.pinned else "Sabitle" }}" aria-label="{{ bot.name }} botunu sabitle">{{ line("pin") }}</button>
+</form>
+{% endmacro %}
+{% macro test_note() %}
+{% if test_model %}<p class="note">Deneme modeli. Cevaplar yapay zekâdan gelmiyor.</p>{% endif %}
+{% endmacro %}

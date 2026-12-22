@@ -1,5 +1,6 @@
 """Ekran gerçek DB'de, örnek belgeler ve deneme modeliyle denenir."""
 
+import re
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from typing import Any, NamedTuple
@@ -73,7 +74,7 @@ def _ask(
 @pytest.mark.parametrize(
     ("question", "text", "place"),
     [
-        ("Metal dedektörünün hassasiyeti kaç mm?", "1,0 mm", "s. 2"),
+        ("Metal dedektörünün hassasiyeti kaç mm?", "1,0 mm", "sayfa 2"),
         ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü sayfası, satır 3"),
         ("Ara kontrolde kaç parça ölçülür?", "20 parça", "Ara kontrol"),
     ],
@@ -113,6 +114,45 @@ def test_clarifying_question_is_answered_in_the_same_turn(filled: psycopg.Connec
     assert "24 saatte" in _ask(filled, "el kitabı", earlier=earlier).text
     assert "8 saatte" in _ask(filled, "kalite talimatı", earlier=earlier).text
     assert "varsaydım" in _ask(filled, "bilmiyorum", earlier=earlier).text
+
+
+def _open_source(
+    db: psycopg.Connection, asked: str, user: str = "Deneme 1", **changes: str
+) -> Reply:
+    """Cevaptaki kaynağa basılınca giden formu gönderir."""
+    fields = dict(re.findall(r'name="(chunk|quote)" value="([^"]+)"', asked)) | changes
+    ids = {"user": str(_id(db, "users", user)), "bot": str(_id(db, "bots", "Dikim botu"))}
+    response = _client(db).post("/source", data=ids | fields)
+    return Reply(response.status_code, response.text)
+
+
+def test_source_opens_its_page_with_the_sentence_marked(filled: psycopg.Connection) -> None:
+    asked = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
+
+    html = _open_source(filled, asked).text
+
+    marked = re.findall("<mark>(.*?)</mark>", html)
+    assert marked == ["Metal dedektörünün hassasiyeti 1,0 mm olarak ayarlanır."]
+    assert "Dedektör her vardiya başında" in html and "Dikiş payı" not in html
+
+    following = re.findall(r'name="chunk" value="(\d+)"', html)[-1]
+    assert "Dikiş payı" in _open_source(filled, "", chunk=following).text
+
+
+def test_excel_source_opens_as_a_table_with_the_row_marked(filled: psycopg.Connection) -> None:
+    html = _open_source(filled, _ask(filled, "M beden bel ölçüsü kaç cm?").text).text
+
+    assert "<th>Bel (cm)</th>" in html and html.count("<tr") == 5
+    assert re.search(r'class="marked"><td>3</td><td>M</td><td>78</td>', html)
+
+
+def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Connection) -> None:
+    asked = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
+    filled.execute("UPDATE documents SET visibility = 'private'")
+
+    refused = _open_source(filled, asked, "Deneme 2")
+
+    assert refused.status_code == 403 and "1,0 mm" not in refused.text
 
 
 def test_page_lists_only_what_the_chosen_user_can_use(filled: psycopg.Connection) -> None:

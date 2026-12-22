@@ -20,6 +20,7 @@ from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
 from bot.reading import PageReader
 from bot.web.building import BuildingPages
+from bot.web.document import read_part
 from bot.web.sidebar import read_sidebar
 
 HOST = "127.0.0.1"
@@ -36,6 +37,7 @@ Earlier = Annotated[str, Form(max_length=_QUESTION_LIMIT)]
 class CitedPlace:
     title: str
     place: str
+    chunk_id: int
     quotes: list[str]
 
 
@@ -70,10 +72,10 @@ def create_app(
     def page(request: Request, user: int | None = None, bot: int | None = None) -> HTMLResponse:
         with connect() as db:
             side = read_sidebar(db, user)
-        chosen = next((b for b in side.bots if b.id == bot), side.bots[0] if side.bots else None)
+        chosen = next((item for item in side.bots if item.id == bot), None)
         return templates.TemplateResponse(
             request,
-            "page.html",
+            "talk.html" if chosen else "home.html",
             {"side": side, "bot": chosen, "question_limit": _QUESTION_LIMIT},
         )
 
@@ -107,14 +109,31 @@ def create_app(
             },
         )
 
+    @app.post("/source")
+    def source(
+        request: Request,
+        user: Annotated[int, Form()],
+        bot: Annotated[int, Form()],
+        chunk: Annotated[int, Form()],
+        quote: Annotated[list[str], Form()] = [],  # noqa: B006
+    ) -> HTMLResponse:
+        # Alıntı adreste durup sunucu günlüğüne düşmesin diye POST.
+        with connect() as db:
+            part = read_part(db, user, bot, chunk, quote)
+        return templates.TemplateResponse(request, "document.html", {"part": part})
+
     return app
 
 
 def cited_places(reply: Answer) -> list[CitedPlace]:
     """Cevabın dayandığı yerler; aynı yer bir kez, bütün alıntılarıyla geçer."""
-    quotes: dict[tuple[str, str], list[str]] = {}
+    places: dict[tuple[int, str], CitedPlace] = {}
     for sentence in reply.sentences:
-        found = quotes.setdefault((sentence.source.title, sentence.source.place), [])
-        if sentence.quote not in found:
-            found.append(sentence.quote)
-    return [CitedPlace(title, place, found) for (title, place), found in quotes.items()]
+        source = sentence.source
+        place = places.setdefault(
+            (source.document_id, source.place),
+            CitedPlace(source.title, source.place, source.chunk_id, []),
+        )
+        if sentence.quote not in place.quotes:
+            place.quotes.append(sentence.quote)
+    return list(places.values())

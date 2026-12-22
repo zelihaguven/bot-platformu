@@ -86,7 +86,7 @@ class BuildingPages:
 
     def new(self, request: Request, user: int) -> HTMLResponse:
         with self.connect() as db:
-            return self.form(request, db, user, None, _fields("", "", "", ""))
+            return self.form(request, db, user, None, _fields("", "", "", _next_icon(db, user)))
 
     def create(
         self,
@@ -94,8 +94,8 @@ class BuildingPages:
         user: Person,
         name: Name,
         instructions: Text,
+        icon: Name,
         glossary: Text = "",
-        icon: Name = "",
     ) -> Response:
         with self.connect() as db:
             try:
@@ -117,8 +117,8 @@ class BuildingPages:
         user: Person,
         name: Name,
         instructions: Text,
+        icon: Name,
         glossary: Text = "",
-        icon: Name = "",
     ) -> Response:
         with self.connect() as db:
             read_bot(db, user, bot_id)
@@ -168,7 +168,7 @@ class BuildingPages:
     def pin(self, bot_id: int, user: Person, pinned: Annotated[bool, Form()]) -> Response:
         with self.connect() as db:
             set_pinned(db, user, bot_id, pinned)
-        return RedirectResponse(f"/?user={user}&bot={bot_id}", status_code=303)
+        return Response(status_code=204)
 
     def attach(self, bot_id: int, user: Person, document: Annotated[int, Form()]) -> Response:
         with self.connect() as db:
@@ -189,6 +189,11 @@ def _store(file: UploadFile, folder: Path) -> Path:
     path = folder / name
     path.write_bytes(file.file.read())
     return path
+
+
+def _next_icon(db: psycopg.Connection, user: int) -> str:
+    """Seçmeden kurulan botlar da birbirinden ayrılsın diye sıradaki şekil önerilir."""
+    return list(ICONS)[len(read_sidebar(db, user).bots) % len(ICONS)]
 
 
 def _saved(text: BotText) -> dict[str, str]:

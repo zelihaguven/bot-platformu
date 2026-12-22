@@ -1,32 +1,26 @@
+{% from "icons.html" import line %}
+{% from "parts.html" import ask_box %}
 {% set kind = reply.kind.value %}
 <div class="answer is-{{ kind }}">
-  {% if kind == "general" %}<p class="label">Genel bilgi</p>{% endif %}
-  {% if reply.assumption %}<p class="assumption">{{ reply.assumption }}</p>{% endif %}
+  {% if reply.assumption %}<p class="soft">{{ reply.assumption }}</p>{% endif %}
   <p class="text">{{ reply.text }}</p>
   {% if kind == "general" %}
-  <p class="note">Şirket belgelerine dayanmaz, kaynağı yoktur.</p>
-  {% elif kind == "unreadable" %}
-  <p class="note">Bu bota belge eklenmiş ama içinden yazı okunamamış.</p>
+  <p class="soft">Genel bilgi, belgeye dayanmaz</p>
   {% elif kind == "clarify" %}
-  <form class="ask" action="/ask" method="post">
+  {% call ask_box(question_limit, "Cevabını yaz") %}
     <input type="hidden" name="first_question" value="{{ question }}">
     <input type="hidden" name="asked" value="{{ reply.text }}">
-    <div class="field">
-      <textarea name="question" rows="1" maxlength="{{ question_limit }}" required
-        aria-label="Cevabın" placeholder="Cevabını yaz"></textarea>
-      <button>Gönder</button>
-    </div>
-  </form>
+  {% endcall %}
   {% endif %}
   {% if places %}
-  <section class="sources" aria-label="Kaynaklar">
+  <ul class="sources" aria-label="Kaynaklar">
     {% for place in places %}
-    <details>
-      <summary><span class="title">{{ place.title }}</span>
-        {%- if place.place %} <span class="place">{{ place.place }}</span>{% endif %}</summary>
-      {% for quote in place.quotes %}<blockquote>{{ quote }}</blockquote>{% endfor %}
-    </details>
+    <li><form class="source" action="/source" method="post">
+      <input type="hidden" name="chunk" value="{{ place.chunk_id }}">
+      {% for quote in place.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
+      <button>{{ line("file") }}{{ place.title }} <span class="place">{{ place.place }}</span></button>
+    </form></li>
     {% endfor %}
-  </section>
+  </ul>
   {% endif %}
 </div>

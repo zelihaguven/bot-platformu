@@ -100,7 +100,7 @@ def test_answer_carries_its_document_and_page(filled: psycopg.Connection) -> Non
 
     reply = _ask(filled, model)
 
-    assert as_text(reply) == "En geç 24 saatte bir.\nKaynak: El kitabı, s. 21"
+    assert as_text(reply) == "En geç 24 saatte bir.\nKaynak: El kitabı, sayfa 21"
 
 
 def test_bot_whose_documents_have_no_readable_text_says_so_without_the_model(
@@ -224,6 +224,6 @@ def test_a_reply_in_the_wrong_shape_is_an_error(filled: psycopg.Connection) -> N
 def test_sentence_keeps_the_value_and_unit_of_its_quote(
     text: str, quote: str, supported: bool
 ) -> None:
-    source = Source("Föy 3", 1, "", None, "The seam allowance is 15 mm, tolerance (cm): 1.5")
+    source = Source("Föy 3", 1, "", None, "The seam allowance is 15 mm, tolerance (cm): 1.5", 1, 1)
 
     assert _supported(_Statement(source=1, quote=quote, text=text), source) is supported

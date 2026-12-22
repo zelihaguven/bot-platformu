@@ -1,3 +1,4 @@
+{% from "icons.html" import shape, line with context %}
 <!doctype html>
 <html lang="tr">
 <head>
@@ -8,47 +9,36 @@
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/screen.js" defer></script>
 </head>
-<body>
-  <aside>
-    <p class="brand">Bot platformu</p>
-    <nav aria-label="Botlar">
-      <h2>Botlar</h2>
-      {% for item in side.bots %}
-      <a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}" {% if item == bot %}aria-current="page"{% endif %}>
-        {{ item.name }}
-        <small>
-          {%- if not item.has_documents %}Belgesiz, genel bilgi
-          {%- elif item.documents %}{{ item.documents | length }} belge
-          {%- else %}Sana açık belge yok{% endif -%}
-        </small>
-      </a>
-      {% else %}
-      <p class="note">Sana açık bot yok.</p>
-      {% endfor %}
+<body {% if side.user %}data-user="{{ side.user.id }}"{% endif %} {% if bot %}data-bot="{{ bot.id }}"{% endif %}>
+  <div class="side">
+    <header>
+      <b>Bot platformu</b>
       {% if side.user %}
-      <a class="new" href="/bots/new?user={{ side.user.id }}" {% if fields and not bot %}aria-current="page"{% endif %}>+ Yeni bot</a>
+      <a class="icon" href="/bots/new?user={{ side.user.id }}" title="Yeni bot" aria-label="Yeni bot">{{ line("plus") }}</a>
       {% endif %}
+    </header>
+    <nav aria-label="Botlar" data-fresh="side">
+      <a href="/{{ "?user=" ~ side.user.id if side.user }}" {% if at_home %}aria-current="page"{% endif %}>{{ line("home") }}Ana ekran</a>
+      {% for pinned, bots in side.bots | groupby("pinned") | reverse %}
+      <ul aria-label="{{ "Sabitlenenler" if pinned else "Diğer botlar" }}">
+        {% for item in bots %}
+        <li><a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}" {% if item.id == bot.id %}aria-current="page"{% endif %}>
+          {{- shape(item.icon) }}<span>{{ item.name }}</span>{{ line("pin") if pinned }}</a></li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
     </nav>
     {% if side.user %}
     <form class="who" action="/" method="get">
-      <label for="user">Deneme kullanıcısı</label>
-      <select id="user" name="user">
+      <select id="user" name="user" aria-label="Deneme kullanıcısı">
         {% for item in side.users %}
         <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
-          {{- item.name }}{{ " · " ~ item.department if item.department }}</option>
+          {{- item.name }}{{ ", " ~ item.department if item.department }}</option>
         {% endfor %}
-      </select>
+      </select>{{ line("down") }}
     </form>
     {% endif %}
-  </aside>
-
-  <main>
-    {% if test_model %}
-    <p class="test-model" role="note"><strong>Deneme modeli.</strong> Cevapları gerçek yapay zekâ
-      yazmıyor; belgeden soruya en çok benzeyen cümle gösteriliyor.</p>
-    {% endif %}
-    {% block main %}{% endblock %}
-  </main>
-{% block after %}{% endblock %}
+  </div>
+{% block main %}{% endblock %}
 </body>
 </html>

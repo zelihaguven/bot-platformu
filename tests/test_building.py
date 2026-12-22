@@ -42,7 +42,13 @@ def _user(db: psycopg.Connection, name: str) -> str:
 
 def _create(client: TestClient, user: str, glossary: str = "") -> str:
     """Kurulan botun sayfasının adresi."""
-    fields = {"user": user, "name": "Depo botu", "instructions": "Kısa yaz.", "glossary": glossary}
+    fields = {
+        "user": user,
+        "name": "Depo botu",
+        "instructions": "Kısa yaz.",
+        "icon": "leaf",
+        "glossary": glossary,
+    }
     return client.post("/bots", data=fields).url.path
 
 
@@ -63,7 +69,13 @@ def test_new_bot_is_private_and_keeps_its_own_glossary(
     html = client.get(page, params={"user": owner}).text
     assert "koli = box\nraf = shelf" in html
 
-    fields = {"user": owner, "name": "Yeni ad", "instructions": "Uzun yaz.", "glossary": ""}
+    fields = {
+        "user": owner,
+        "name": "Yeni ad",
+        "instructions": "Uzun yaz.",
+        "icon": "leaf",
+        "glossary": "",
+    }
     assert "Yeni ad" in client.post(page, data=fields).text
     assert db.execute("SELECT FROM glossary_terms").fetchone() is None
 
@@ -71,7 +83,13 @@ def test_new_bot_is_private_and_keeps_its_own_glossary(
 def test_wrong_glossary_line_is_told_and_the_text_is_kept(
     db: psycopg.Connection, client: TestClient, owner: str
 ) -> None:
-    fields = {"user": owner, "name": "Depo", "instructions": "Yaz.", "glossary": "raf shelf"}
+    fields = {
+        "user": owner,
+        "name": "Depo",
+        "instructions": "Yaz.",
+        "icon": "leaf",
+        "glossary": "raf shelf",
+    }
     reply = client.post("/bots", data=fields)
 
     assert reply.status_code == 422
@@ -132,7 +150,7 @@ def test_only_the_owner_can_change_a_bot(
     page = _create(client, owner)
     db.execute("UPDATE bots SET visibility = 'company'")
     other = _user(db, "Diğer")
-    fields = {"user": other, "name": "x", "instructions": "x", "document": "1"}
+    fields = {"user": other, "name": "x", "instructions": "x", "icon": "leaf", "document": "1"}
 
     assert client.get(page, params={"user": other}).status_code == 403
     for path in (page, f"{page}/attach", f"{page}/detach"):
@@ -159,17 +177,19 @@ def test_icon_is_kept_and_an_unknown_one_is_refused(
     db: psycopg.Connection, client: TestClient, owner: str
 ) -> None:
     page = _create(client, owner)
-    fields = {"user": owner, "name": "Depo", "instructions": "Yaz.", "icon": "truck"}
+    fields = {"user": owner, "name": "Depo", "instructions": "Yaz.", "icon": "cloud"}
 
-    assert 'value="truck" selected' in client.post(page, data=fields).text
+    client.post(page, data=fields)
     assert client.post(page, data=fields | {"icon": "roket"}).status_code == 422
-    assert db.execute("SELECT icon FROM bots").fetchall() == [("truck",)]
+    assert db.execute("SELECT icon FROM bots").fetchall() == [("cloud",)]
 
 
 def test_pinned_bot_comes_first_only_for_that_person(
     db: psycopg.Connection, client: TestClient, owner: str
 ) -> None:
-    client.post("/bots", data={"user": owner, "name": "Arşiv", "instructions": "Yaz."})
+    client.post(
+        "/bots", data={"user": owner, "name": "Arşiv", "instructions": "Yaz.", "icon": "leaf"}
+    )
     page = _create(client, owner)
     db.execute("UPDATE bots SET visibility = 'company'")
     bot, other = int(page.rsplit("/", 1)[1]), int(_user(db, "Diğer"))
@@ -203,7 +223,7 @@ def _listed(db: psycopg.Connection, user: int) -> list[tuple[str, bool]]:
 def test_another_site_cannot_send_a_form(
     db: psycopg.Connection, client: TestClient, owner: str
 ) -> None:
-    fields = {"user": owner, "name": "x", "instructions": "x"}
+    fields = {"user": owner, "name": "x", "instructions": "x", "icon": "leaf"}
     reply = client.post("/bots", data=fields, headers={"sec-fetch-site": "cross-site"})
 
     assert reply.status_code == 403
