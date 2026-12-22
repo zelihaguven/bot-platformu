@@ -10,29 +10,19 @@
   <script src="/static/screen.js" type="module"></script>
 </head>
 <body {% if side.user %}data-user="{{ side.user.id }}"{% endif %} {% if bot %}data-bot="{{ bot.id }}"{% endif %}>
-  <div class="side">
+  <button class="icon menu" popovertarget="side" title="Botlar" aria-label="Botlar">{{ line("menu") }}
+    {%- if side.waiting or side.bots | selectattr("unopened") | list %}<i class="new" role="img" aria-label="Yeni var"></i>{% endif %}</button>
+  <div class="side" id="side" popover>
     <header>
       <b>Bot platformu</b>
       {% if side.user %}
       <a class="icon" href="/bots/new?user={{ side.user.id }}" title="Yeni bot" aria-label="Yeni bot">{{ line("plus") }}</a>
       {% endif %}
+      <button class="icon shut" popovertarget="side" popovertargetaction="hide" title="Kapat" aria-label="Kapat">{{ line("close") }}</button>
     </header>
-    {% if side.user %}
-    <form class="who" action="/" method="get">{{ line("person") }}
-      <select id="user" name="user" aria-label="Deneme kullanıcısı">
-        {% for item in side.users %}
-        <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
-          {{- item.name }}{{ ", " ~ item.department if item.department }}</option>
-        {% endfor %}
-      </select>{{ line("down") }}
-    </form>
-    {% endif %}
     <nav aria-label="Botlar" data-fresh="side">
+      <div class="list">
       <a href="/{{ "?user=" ~ side.user.id if side.user }}" {% if at_home %}aria-current="page"{% endif %}>{{ line("home") }}Ana ekran</a>
-      {% if side.user %}
-      <a href="/marketplace?user={{ side.user.id }}" {% if in_market %}aria-current="page"{% endif %}>{{ line("store") }}<span>{{ market.name }}</span>
-        {%- if side.waiting %}<em aria-label="{{ side.waiting }} öneri onay bekliyor">{{ side.waiting }}</em>{% endif %}</a>
-      {% endif %}
       {% set rest = side.bots | rejectattr("pinned") | list %}
       {% for label, bots in [
         ("Sabitlenenler", side.bots | selectattr("pinned") | list),
@@ -49,7 +39,22 @@
         {% endfor %}
       </ul>
       {% endfor %}
+      </div>
+      {% if side.user %}
+      <a href="/marketplace?user={{ side.user.id }}" {% if in_market %}aria-current="page"{% endif %}>{{ line("store") }}<span>{{ market.name }}</span>
+        {%- if side.waiting %}<em aria-label="{{ side.waiting }} öneri onay bekliyor">{{ side.waiting }}</em>{% endif %}</a>
+      {% endif %}
     </nav>
+    {% if side.user %}
+    <form class="who" action="/" method="get">{{ line("person") }}
+      <select id="user" name="user" aria-label="Deneme kullanıcısı">
+        {% for item in side.users %}
+        <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
+          {{- item.name }}{{ ", " ~ item.department if item.department }}</option>
+        {% endfor %}
+      </select>{{ line("down") }}
+    </form>
+    {% endif %}
   </div>
 {% block main %}{% endblock %}
 </body>
