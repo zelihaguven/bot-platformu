@@ -19,6 +19,7 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 | Soru ekranı, bot kurma ve paylaşma, kaynağı sayfa resminde gösterme | Çalışıyor |
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Marketplace | Testlerle denendi |
+| Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta henüz çalıştırılmadı |
 | Cevap akışı, resim sayfası okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 

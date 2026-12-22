@@ -1,5 +1,5 @@
--- Marketplace tabloları. Bir kez, 2026-12-22-paylasan-kisi.sql'den sonra çalıştırılır.
-BEGIN;
+-- Uygulandıysa: to_regclass('bot_listings') IS NOT NULL
+-- Marketplace tabloları.
 ALTER TABLE bots ADD COLUMN description text NOT NULL DEFAULT '';
 
 -- Marketplace: botun önerildiği andaki halinin ayrı kaydı. Sahibi botunu değiştirince onaylı hali
@@ -30,5 +30,3 @@ CREATE TABLE listing_documents (
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
     PRIMARY KEY (listing_id, document_id)
 );
-
-COMMIT;
