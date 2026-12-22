@@ -8,6 +8,7 @@ import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
+from bot.cell_bond import quotes_row
 from bot.reading import Area, open_page
 
 _ROWS_AROUND = 20
@@ -168,7 +169,10 @@ def _passages(sources: Sequence[Source], quotes: Sequence[str]) -> list[Passage]
 
 
 def _mark(text: str, quotes: Sequence[str]) -> list[Piece]:
-    patterns = [r"\s+".join(map(re.escape, quote.split())) for quote in quotes if quote.strip()]
+    # Ara hücreleri atlayan alıntının hücreleri, yalnız geldiği satırda ayrı ayrı işaretlenir.
+    row = [quote for quote in quotes if any(quotes_row(quote, line) for line in text.splitlines())]
+    marked = [*quotes, *(cell for quote in row for cell in quote.split(" | "))]
+    patterns = [r"\s+".join(map(re.escape, quote.split())) for quote in marked if quote.strip()]
     if not patterns:
         return [Piece(text, False)]
     # Yakalama grubuyla bölünen metinde eşleşmeler tek sıralara düşer.

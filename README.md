@@ -17,6 +17,8 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
+- `src/bot/verifying.py`, `src/bot/cell_bond.py`: cümlenin kaynağıyla denetimi; ikincisi değerin doğru
+  satır, beden ve renkten geldiğine bakar
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler

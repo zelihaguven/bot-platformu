@@ -14,13 +14,12 @@ from bot.answering import (
     Answer,
     AnswerKind,
     Earlier,
-    Source,
-    _Statement,
-    _supported,
     answer,
 )
 from bot.ask import as_text
+from bot.cell_bond import names_in
 from bot.model import ModelUnavailable
+from bot.verifying import problems
 
 TEXT = "Needles must be changed once every 24 hours. Sensitivity is set at 1.0 mm."
 SECRET = "Secret needle price is 99 USD."
@@ -244,11 +243,9 @@ def test_a_reply_in_the_wrong_shape_is_an_error(filled: psycopg.Connection) -> N
 def test_sentence_keeps_the_value_and_unit_of_its_quote(
     text: str, quote: str, supported: bool
 ) -> None:
-    source = Source(
-        "Föy 3", 1, "", None, "The seam allowance is 15 mm, tolerance (cm): 1.5", 1, 1, False
-    )
+    source = "The seam allowance is 15 mm, tolerance (cm): 1.5"
 
-    assert _supported(_Statement(source=1, quote=quote, text=text), source) is supported
+    assert (not problems(text, quote, source, "Föy 3", "", names_in([source], ""), {})) is supported
 
 
 FOLLOW_UP = Earlier("İğne ne zaman değişir?", "En geç 24 saatte bir.")
