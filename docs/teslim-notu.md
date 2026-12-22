@@ -18,6 +18,10 @@ Yalnız gösterilir, yeni soruyla gitmez. Bilgisayar hesabını paylaşan kişil
 görebilir. Bota erişim bitince sohbeti sonraki açılışta silinir; belgeye erişim bitince eski cevap
 kalır ama kaynağı açılmaz.
 
+Ana ekranda bot seçmeden sorulan sorunun botunu arama bulur (`routing.py`): kişinin kullanabildiği
+botların, görebildiği belgelerinde aranır, en yakın parçanın botu seçilir, iki bot yakınsa kişiye sorulur.
+Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenecek.
+
 ## Durum
 
 | Parça | Ne kadar kanıtlandı |
