@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from bot.building import (
+    ICONS,
     BotText,
     GlossaryTerm,
     addable_documents,
@@ -27,7 +28,7 @@ from bot.building import (
 from bot.embedding import Embed
 from bot.ingest import add_document
 from bot.reading import PageReader
-from bot.web.sidebar import read_sidebar
+from bot.web.sidebar import read_sidebar, set_pinned
 
 _NAME_BYTES = 200
 _NAME_LIMIT = 80
@@ -51,6 +52,7 @@ class BuildingPages:
         routes.post("")(self.create)
         routes.get("/{bot_id}")(self.edit)
         routes.post("/{bot_id}")(self.save)
+        routes.post("/{bot_id}/pin")(self.pin)
         routes.post("/{bot_id}/upload")(self.upload)
         routes.post("/{bot_id}/attach")(self.attach)
         routes.post("/{bot_id}/detach")(self.detach)
@@ -71,6 +73,7 @@ class BuildingPages:
             "bot": next((bot for bot in side.bots if bot.id == bot_id), None),
             "fields": fields,
             "errors": errors,
+            "icons": ICONS,
             "name_limit": _NAME_LIMIT,
             "text_limit": _TEXT_LIMIT,
         }
@@ -83,16 +86,22 @@ class BuildingPages:
 
     def new(self, request: Request, user: int) -> HTMLResponse:
         with self.connect() as db:
-            return self.form(request, db, user, None, _fields("", "", ""))
+            return self.form(request, db, user, None, _fields("", "", "", ""))
 
     def create(
-        self, request: Request, user: Person, name: Name, instructions: Text, glossary: Text = ""
+        self,
+        request: Request,
+        user: Person,
+        name: Name,
+        instructions: Text,
+        glossary: Text = "",
+        icon: Name = "",
     ) -> Response:
         with self.connect() as db:
             try:
-                text = BotText(name, instructions, parse_glossary(glossary))
+                text = BotText(name, instructions, parse_glossary(glossary), icon)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary)
+                fields = _fields(name, instructions, glossary, icon)
                 return self.form(request, db, user, None, fields, [str(error)])
             bot_id = create_bot(db, user, text)
         return _to_bot(user, bot_id)
@@ -109,13 +118,14 @@ class BuildingPages:
         name: Name,
         instructions: Text,
         glossary: Text = "",
+        icon: Name = "",
     ) -> Response:
         with self.connect() as db:
             read_bot(db, user, bot_id)
             try:
-                text = BotText(name, instructions, parse_glossary(glossary))
+                text = BotText(name, instructions, parse_glossary(glossary), icon)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary)
+                fields = _fields(name, instructions, glossary, icon)
                 return self.form(request, db, user, bot_id, fields, [str(error)])
             save_bot(db, user, bot_id, text)
         return _to_bot(user, bot_id)
@@ -155,6 +165,11 @@ class BuildingPages:
                 return self.form(request, db, user, bot_id, _saved(text), errors)
         return _to_bot(user, bot_id)
 
+    def pin(self, bot_id: int, user: Person, pinned: Annotated[bool, Form()]) -> Response:
+        with self.connect() as db:
+            set_pinned(db, user, bot_id, pinned)
+        return RedirectResponse(f"/?user={user}&bot={bot_id}", status_code=303)
+
     def attach(self, bot_id: int, user: Person, document: Annotated[int, Form()]) -> Response:
         with self.connect() as db:
             attach_document(db, user, bot_id, document)
@@ -177,11 +192,11 @@ def _store(file: UploadFile, folder: Path) -> Path:
 
 
 def _saved(text: BotText) -> dict[str, str]:
-    return _fields(text.name, text.instructions, _as_lines(text.glossary))
+    return _fields(text.name, text.instructions, _as_lines(text.glossary), text.icon)
 
 
-def _fields(name: str, instructions: str, glossary: str) -> dict[str, str]:
-    return {"name": name, "instructions": instructions, "glossary": glossary}
+def _fields(name: str, instructions: str, glossary: str, icon: str) -> dict[str, str]:
+    return {"name": name, "instructions": instructions, "glossary": glossary, "icon": icon}
 
 
 def _as_lines(glossary: Sequence[GlossaryTerm]) -> str:

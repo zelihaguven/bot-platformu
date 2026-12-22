@@ -13,6 +13,7 @@ from bot.building import parse_glossary
 from bot.reading import TextLayerReader
 from bot.stand_in import StandInModel
 from bot.web.app import create_app
+from bot.web.sidebar import read_sidebar
 
 
 def fake_embed(texts: Sequence[str]) -> list[list[float]]:
@@ -152,6 +153,51 @@ def test_a_hidden_document_is_neither_listed_nor_added(
     assert "Gizli" not in client.get(page, params={"user": owner}).text
     client.post(f"{page}/attach", data={"user": owner, "document": str(document)})
     assert db.execute("SELECT FROM bot_documents").fetchone() is None
+
+
+def test_icon_is_kept_and_an_unknown_one_is_refused(
+    db: psycopg.Connection, client: TestClient, owner: str
+) -> None:
+    page = _create(client, owner)
+    fields = {"user": owner, "name": "Depo", "instructions": "Yaz.", "icon": "truck"}
+
+    assert 'value="truck" selected' in client.post(page, data=fields).text
+    assert client.post(page, data=fields | {"icon": "roket"}).status_code == 422
+    assert db.execute("SELECT icon FROM bots").fetchall() == [("truck",)]
+
+
+def test_pinned_bot_comes_first_only_for_that_person(
+    db: psycopg.Connection, client: TestClient, owner: str
+) -> None:
+    client.post("/bots", data={"user": owner, "name": "Arşiv", "instructions": "Yaz."})
+    page = _create(client, owner)
+    db.execute("UPDATE bots SET visibility = 'company'")
+    bot, other = int(page.rsplit("/", 1)[1]), int(_user(db, "Diğer"))
+
+    client.post(f"{page}/pin", data={"user": owner, "pinned": "true"})
+    client.post(f"{page}/pin", data={"user": owner, "pinned": "true"})
+
+    assert _listed(db, int(owner)) == [("Depo botu", True), ("Arşiv", False)]
+    assert _listed(db, other) == [("Arşiv", False), ("Depo botu", False)]
+
+    client.post(f"{page}/pin", data={"user": owner, "pinned": "false"})
+    assert _listed(db, int(owner)) == [("Arşiv", False), ("Depo botu", False)]
+
+    client.post(f"{page}/pin", data={"user": str(other), "pinned": "true"})
+    db.execute("UPDATE bots SET visibility = 'private' WHERE id = %s", (bot,))
+    assert _listed(db, other) == [("Arşiv", False)]
+
+
+def test_a_bot_one_cannot_use_is_not_pinned(
+    db: psycopg.Connection, client: TestClient, owner: str
+) -> None:
+    page = _create(client, owner)
+    client.post(f"{page}/pin", data={"user": _user(db, "Diğer"), "pinned": "true"})
+    assert db.execute("SELECT FROM pinned_bots").fetchone() is None
+
+
+def _listed(db: psycopg.Connection, user: int) -> list[tuple[str, bool]]:
+    return [(bot.name, bot.pinned) for bot in read_sidebar(db, user).bots]
 
 
 def test_another_site_cannot_send_a_form(

@@ -17,6 +17,7 @@ CREATE TABLE bots (
     owner_id     bigint NOT NULL REFERENCES users,
     name         text NOT NULL,
     instructions text NOT NULL,
+    icon         text NOT NULL DEFAULT '',  -- building.ICONS'taki ad; boşsa varsayılan ikon
     visibility   text NOT NULL DEFAULT 'private'
                  CHECK (visibility IN ('private', 'department', 'company')),
     department   text,
@@ -27,6 +28,13 @@ CREATE TABLE bot_users (
     bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
     user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
     PRIMARY KEY (bot_id, user_id)
+);
+
+-- Kişinin sabitlediği botlar. Erişimi kalkan bot burada kalabilir; liste usable_bots'tan geçer.
+CREATE TABLE pinned_bots (
+    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
+    PRIMARY KEY (user_id, bot_id)
 );
 
 -- Kütüphane. visibility botlardakiyle aynı üç düzeydir.

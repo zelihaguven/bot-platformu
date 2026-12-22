@@ -17,6 +17,13 @@
     <label for="name">Ad</label>
     <input id="name" name="name" maxlength="{{ name_limit }}" required value="{{ fields.name }}">
 
+    <label for="icon">İkon</label>
+    <select id="icon" name="icon">
+      {% for value, label in icons.items() %}
+      <option value="{{ value }}" {% if value == fields.icon %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+
     <label for="instructions">Talimat</label>
     <p class="note" id="instructions-note">Bot kime, nasıl cevap versin? Kendi cümlelerinle yaz.</p>
     <textarea id="instructions" name="instructions" rows="5" maxlength="{{ text_limit }}" required

@@ -17,7 +17,9 @@ class User:
 class Bot:
     id: int
     name: str
+    icon: str
     owned: bool
+    pinned: bool
     has_documents: bool
     documents: list[str]
     """Seçili kişinin görebildiği belgeler; göremedikleri sayılmaz ve adları yazılmaz."""
@@ -38,14 +40,29 @@ def read_sidebar(db: psycopg.Connection, user_id: int | None) -> Sidebar:
     return Sidebar(users, user, _bots(db, user.id) if user else [])
 
 
+def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) -> None:
+    """Sabitleme kişiye özeldir; botun sahibi olmak gerekmez, kullanabilmek yeter."""
+    if pinned:
+        db.execute(
+            "INSERT INTO pinned_bots SELECT %(user)s, id FROM bots "
+            "WHERE id = %(bot)s AND id IN (SELECT usable_bots(%(user)s)) ON CONFLICT DO NOTHING",
+            {"user": user_id, "bot": bot_id},
+        )
+    else:
+        db.execute("DELETE FROM pinned_bots WHERE user_id = %s AND bot_id = %s", (user_id, bot_id))
+
+
 def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
     with db.cursor(row_factory=class_row(Bot)) as cursor:
         return cursor.execute(
-            "SELECT id, name, owner_id = %(user)s AS owned, "
+            "SELECT id, name, icon, owner_id = %(user)s AS owned, "
+            "EXISTS (SELECT FROM pinned_bots WHERE bot_id = bots.id AND user_id = %(user)s) "
+            "AS pinned, "
             "EXISTS (SELECT FROM bot_documents WHERE bot_id = bots.id) AS has_documents, "
             "ARRAY(SELECT title FROM documents "
             "WHERE id IN (SELECT searchable_documents(%(user)s, bots.id)) ORDER BY title) "
             "AS documents "
-            "FROM bots WHERE id IN (SELECT usable_bots(%(user)s)) ORDER BY name, id",
+            "FROM bots WHERE id IN (SELECT usable_bots(%(user)s)) "
+            "ORDER BY pinned DESC, name, id",
             {"user": user_id},
         ).fetchall()
