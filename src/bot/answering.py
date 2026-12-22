@@ -44,7 +44,7 @@ class Source:
     document_id: int
     chunk_id: int
     numbers_unconfirmed: bool
-    """Değer yalnız sayfanın resminden okundu; sesli okunmaz, ekranda gösterilir."""
+    """Değer yalnız sayfanın resminden okundu; sesli okunmaz, ekranda uyarıyla gösterilir."""
 
     @property
     def place(self) -> str:
@@ -61,6 +61,11 @@ class Sentence:
     text: str
     source: Source
     quote: str
+
+    @property
+    def unconfirmed(self) -> bool:
+        """Sayısı yalnız sayfanın resminden okundu: yanlış okunmuş olabilir, ekranda uyarı taşır."""
+        return self.source.numbers_unconfirmed and bool(numbers_in(f"{self.text} {self.quote}"))
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,10 @@ class ModelBusy(ModelUnavailable):
         self.retry_after = retry_after
 
 
+class NoInternet(ModelBusy):
+    """Servisin adresine hiç bağlanılamadı."""
+
+
 class ImageModel(Protocol):
     def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
         """Resme bakar, şemaya uyan JSON metni döndürür."""
@@ -94,6 +98,8 @@ class OpenRouterClient:
         except httpx.ReadTimeout as error:
             # Sürenin tamamı zaten beklendi; yeniden denemek yüklemeyi dakikalarca uzatır.
             raise ModelUnavailable("Model servisi süresinde cevap vermedi") from error
+        except httpx.ConnectError as error:
+            raise NoInternet("İnternet bağlantısı yok") from error
         except httpx.HTTPError as error:
             raise ModelBusy(f"Model servisine ulaşılamadı: {error}") from error
         return response

@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from bot.answering import Answer, Earlier, answer
 from bot.embedding import Embed
-from bot.model import Model, ModelUnavailable
+from bot.model import Model, ModelUnavailable, NoInternet
 from bot.photo import PhotoModel
 from bot.reading import PageReader
 from bot.sharing import mark_opened
@@ -125,7 +125,11 @@ def create_app(
                 reply = answer(db, user, bot, question, embed, model, earlier)
         except ModelUnavailable as error:
             _log.warning("Model cevap vermedi: %s", error)
-            message = "Şu an cevap veremiyorum. Biraz sonra yeniden dene."
+            message = (
+                "İnternet bağlantısı yok. Bağlanınca yeniden sor."
+                if isinstance(error, NoInternet)
+                else "Model servisi cevap vermiyor. Biraz sonra yeniden dene."
+            )
             return templates.TemplateResponse(
                 request, "error.html", {"message": message}, status_code=503
             )

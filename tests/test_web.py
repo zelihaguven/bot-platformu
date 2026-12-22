@@ -8,6 +8,7 @@ from html import unescape
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +16,7 @@ from test_vision import ScriptedEyes
 
 from bot.demo import load
 from bot.ingest import read_again
-from bot.model import Model, ModelUnavailable
+from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.photo import PhotoModel
 from bot.reading import TextLayerReader, open_page
 from bot.stand_in import StandInModel
@@ -294,6 +295,7 @@ class BrokenVoice(FakeVoice):
 def test_answer_carries_the_sentences_to_read_aloud(filled: psycopg.Connection) -> None:
     html = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
 
+    assert "Doğrulanamadı" not in html
     found = re.search(r'data-speech="([^"]*)"', html)
     assert found is not None
     assert json.loads(unescape(found[1])) == [
@@ -311,6 +313,7 @@ def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Conn
     html = _ask(filled, "M beden bel kaç cm?", "Taranmış föy botu").text
 
     assert "is-answer" in html and "42" in html
+    assert "Doğrulanamadı, kaynaktan kontrol et" in html
     assert json.loads(unescape(html.split('data-speech="')[1].split('"')[0])) == [
         "Değer ekranda gösteriliyor."
     ]
@@ -451,7 +454,19 @@ def test_model_failure_is_told_without_its_detail(filled: psycopg.Connection) ->
     reply = _ask(filled, NEEDLE, model=BrokenModel())
 
     assert reply.status_code == 503
-    assert "Şu an cevap veremiyorum" in reply.text and "gizli ayrıntı" not in reply.text
+    assert "Model servisi cevap vermiyor" in reply.text and "gizli ayrıntı" not in reply.text
+
+
+def test_missing_internet_is_told_apart_from_a_failing_service(
+    filled: psycopg.Connection,
+) -> None:
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("adres bulunamadı")
+
+    http = httpx.Client(transport=httpx.MockTransport(unreachable))
+    reply = _ask(filled, NEEDLE, model=OpenRouter(OpenRouterClient(http, "anahtar"), "m"))
+
+    assert (reply.status_code, "İnternet bağlantısı yok" in reply.text) == (503, True)
 
 
 def test_question_is_not_run_as_html(filled: psycopg.Connection) -> None:

@@ -20,11 +20,13 @@ _DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
 
 
 def page_reader() -> PageReader:
-    """Anahtar varsa görsel model, yoksa yalnız metin katmanı."""
+    """Anahtar varsa resimli ve tablolu sayfayı görsel model okur, yoksa yalnız metin katmanı."""
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         return TextLayerReader()
-    return VisionReader(OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL))
+    return SparingReader(
+        VisionReader(OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL))
+    )
 
 
 class _Block(BaseModel):
@@ -66,6 +68,17 @@ class VisionReader:
         ]
         unread = any(_UNREAD_MARK in element.text for element in elements)
         return ReadPage(page.number, elements, complete=reply.fully_read and not unread)
+
+
+class SparingReader:
+    """Metin katmanı yeten sayfa modele gitmez."""
+
+    def __init__(self, eyes: PageReader) -> None:
+        self._eyes = eyes
+        self._text = TextLayerReader()
+
+    def read(self, page: Page) -> ReadPage:
+        return (self._eyes if page.needs_model() else self._text).read(page)
 
 
 def _lines(block: _Block) -> Iterator[tuple[ElementKind, str]]:

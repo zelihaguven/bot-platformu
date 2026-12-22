@@ -22,7 +22,7 @@ soruyla birlikte gider; sayfa yenilenince unutulur. Önceki cevap kaynak sayılm
 | Soru ekranı, bot kurma ve paylaşma, kaynağı sayfa resminde gösterme | Çalışıyor |
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Marketplace | Testlerle denendi |
-| Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta henüz çalıştırılmadı |
+| Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta iki kez çalıştı |
 | Cevap akışı, resim sayfası okuma, fotoğraftan yazı okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 
@@ -97,6 +97,7 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
 
 ## Bilinen sınırlar
 
+- PDF'te çizgisiz tablo fark edilmez; o sayfa düz metin gibi okunur ve sütunları karışabilir.
 - Word ve Excel içine yapıştırılmış resimler okunmaz, yalnız yüklemede haber verilir.
 - Aynı anda okunan sayfa sayısı (6) tahmindir, servisin sınırına göre ayarlanmalıdır.
 - Vektör indeksi yoktur. 100 bin parçada 20 belgeli bot 0,03 saniyede, bütün belgelere bağlı bot

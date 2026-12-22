@@ -4,7 +4,12 @@
 {% set earlier_question, earlier_reply = reply.question[:question_limit], reply.text[:question_limit] %}
 <div class="answer is-{{ kind }}" data-question="{{ earlier_question }}" data-reply="{{ earlier_reply }}" data-speech="{{ speech | tojson | forceescape }}">
   {% if reply.assumption %}<p class="soft">{{ reply.assumption }}</p>{% endif %}
+  {% if reply.sentences | selectattr("unconfirmed") | list %}
+  <p class="text">{% for sentence in reply.sentences %}<span {% if sentence.unconfirmed %}class="unsure"{% endif %}>{{ sentence.text }}</span> {% endfor %}</p>
+  <p class="unread">Doğrulanamadı, kaynaktan kontrol et</p>
+  {% else %}
   <p class="text">{{ reply.text }}</p>
+  {% endif %}
   {% if kind == "general" %}
   <p class="soft">Genel bilgi, belgeye dayanmaz</p>
   {% elif kind == "clarify" %}

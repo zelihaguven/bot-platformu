@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_ingest import make_pdf
+from test_ingest import LONG, make_pdf
 
 from bot.model import ModelUnavailable, ReplyIncomplete
 from bot.reading import ReadPage, read_pdf
-from bot.vision import VisionReader
+from bot.vision import SparingReader, VisionReader
 
 
 class ScriptedEyes:
@@ -97,3 +97,36 @@ def test_a_broken_reply_leaves_the_page_unread(
 def test_an_unreachable_service_stops_the_upload(tmp_path: Path) -> None:
     with pytest.raises(ModelUnavailable):
         _read(tmp_path, ModelUnavailable("anahtar geçersiz"))
+
+
+_COLUMNS = "0 G " + " ".join(f"{x} 300 m {x} 500 l S" for x in (60, 200, 340))
+_HEADER_BOX = "0 G " + " ".join(f"{x} 760 m {x} 830 l S" for x in (60, 200, 340))
+_NOTE_BOX = "0 G 60 300 400 60 re S"
+
+
+def _picture(width: int, height: int, bottom: int) -> str:
+    return f"q {width} 0 0 {height} 40 {bottom} cm BI /W 1 /H 1 /BPC 8 /CS /G ID x EI Q"
+
+
+@pytest.mark.parametrize(
+    ("drawing", "lines", "seen_by_model"),
+    [
+        ("", 4, False),
+        (_NOTE_BOX, 4, False),
+        (_HEADER_BOX, 4, False),
+        (_picture(90, 60, 770), 4, False),  # antetteki logo
+        ("", 0, True),
+        (_COLUMNS, 4, True),
+        (_picture(500, 700, 60), 4, True),  # üstünde dijital yazı da olan tarama
+    ],
+)
+def test_only_pages_the_text_layer_cannot_carry_go_to_the_model(
+    tmp_path: Path, drawing: str, lines: int, seen_by_model: bool
+) -> None:
+    reply = json.dumps({"blocks": [_block("text", "Modelin okuduğu")], "fully_read": True})
+    pdf = make_pdf(tmp_path / "a.pdf", [[LONG] * lines], drawing)
+
+    (page,) = read_pdf(pdf, SparingReader(VisionReader(ScriptedEyes(reply))))
+
+    assert (page.elements[0].text == "Modelin okuduğu") is seen_by_model
+    assert page.complete
