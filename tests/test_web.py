@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from bot.demo import load
 from bot.model import Model, ModelUnavailable
+from bot.reading import TextLayerReader
 from bot.stand_in import StandInModel
 from bot.web.app import create_app
 
@@ -40,7 +41,11 @@ def _client(
     db: psycopg.Connection, model: Model | None = None, *, test_model: bool = True
 ) -> TestClient:
     app = create_app(
-        lambda: nullcontext(db), fake_embed, model or StandInModel(), test_model=test_model
+        lambda: nullcontext(db),
+        fake_embed,
+        model or StandInModel(),
+        TextLayerReader(),
+        test_model=test_model,
     )
     return TestClient(app, base_url="http://localhost")
 

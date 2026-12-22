@@ -144,6 +144,53 @@ main > .ask .note { padding-top: 6px; }
 .field button:hover { background: #0e4253; }
 body[data-waiting] .field button { opacity: .5; cursor: default; }
 
+/* Bot kurma sayfası */
+.page {
+  flex: 1;
+  width: 100%;
+  overflow-y: auto;
+  padding: 32px max(24px, (100% - 720px) / 2) 48px;
+}
+.page h2 { margin: 40px 0 12px; font-size: 20px; }
+.page h3 { font-size: 16px; }
+.edit { color: var(--accent); }
+.fields { display: grid; gap: 8px; margin-top: 24px; }
+.fields > label { margin-top: 12px; font-weight: 600; }
+.fields label .note { font-weight: 400; }
+.page input:not([type]), .page textarea, .page select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #9aa6b2;
+  border-radius: 6px;
+  background: var(--paper);
+}
+.page textarea { resize: vertical; }
+.page ::placeholder { color: var(--soft-ink); opacity: 1; }
+.page fieldset { display: grid; gap: 4px; padding: 0; border: 0; }
+.page legend { margin-bottom: 4px; }
+.page button {
+  padding: 7px 16px;
+  border: 1px solid #9aa6b2;
+  border-radius: 6px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.page button.main { border-color: var(--accent); background: var(--accent); color: #fff; }
+.page button:disabled { opacity: .7; cursor: default; }
+.row { display: flex; gap: 8px; }
+.documents { padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.documents li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.unread { color: var(--warning); font-size: 14px; }
+.errors { margin-top: 16px; padding: 10px 14px; border-radius: 6px; background: #fdecec; color: #9b1c1c; }
+
 @media (max-width: 720px) {
   body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   aside { gap: 8px; max-height: 40dvh; padding: 12px; border: 0; border-bottom: 1px solid var(--line); }

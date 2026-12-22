@@ -48,3 +48,10 @@ document.addEventListener("submit", async (event) => {
   turn.scrollIntoView({ block: "end" });
   (reply.querySelector("textarea") ?? mainForm.elements.question).focus();
 });
+
+// Yükleme uzun sürebilir; düğme bekletildiğini söyler ve ikinci kez basılamaz.
+document.querySelector("form[data-busy]")?.addEventListener("submit", (event) => {
+  const button = event.target.querySelector("button.main");
+  button.disabled = true;
+  button.textContent = event.target.dataset.busy;
+});

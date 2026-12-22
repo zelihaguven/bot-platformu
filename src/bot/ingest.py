@@ -9,6 +9,7 @@ from zipfile import BadZipFile
 
 import psycopg
 from docx.opc.exceptions import PackageNotFoundError
+from pypdfium2 import PdfiumError
 
 from bot.chunking import build_chunks
 from bot.document import Chunk, DocumentMeta, Element
@@ -17,6 +18,8 @@ from bot.excel import parse_workbook
 from bot.reading import PageReader, TextLayerReader, read_pdf
 from bot.text import guess_language
 from bot.word import parse_word
+
+_BROKEN = "Dosya bozuk ya da şifreli, açılamadı: {}"
 
 
 @dataclass(frozen=True)
@@ -130,7 +133,10 @@ def _write_chunks(cursor: psycopg.Cursor, document_id: int, content: _Content) -
 def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
     kind = path.suffix.lower()
     if kind == ".pdf":
-        pages = list(read_pdf(path, reader))
+        try:
+            pages = list(read_pdf(path, reader))
+        except PdfiumError as error:
+            raise ValueError(_BROKEN.format(path.name)) from error
         missing = ", ".join(str(page.number) for page in pages if not page.complete)
         warnings = [f"Resim olabilir, tam okunamadı: sayfa {missing}"] if missing else []
         return [element for page in pages for element in page.elements], warnings
@@ -140,7 +146,7 @@ def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
     try:
         return office(path)
     except (BadZipFile, KeyError, PackageNotFoundError) as error:
-        raise ValueError(f"Dosya bozuk ya da şifreli, açılamadı: {path.name}") from error
+        raise ValueError(_BROKEN.format(path.name)) from error
 
 
 def main() -> None:

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}Bot platformu</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/screen.js" defer></script>
+</head>
+<body>
+  <aside>
+    <p class="brand">Bot platformu</p>
+    <nav aria-label="Botlar">
+      <h2>Botlar</h2>
+      {% for item in side.bots %}
+      <a href="/?user={{ side.user.id }}&amp;bot={{ item.id }}" {% if item == bot %}aria-current="page"{% endif %}>
+        {{ item.name }}
+        <small>
+          {%- if not item.has_documents %}Belgesiz, genel bilgi
+          {%- elif item.documents %}{{ item.documents | length }} belge
+          {%- else %}Sana açık belge yok{% endif -%}
+        </small>
+      </a>
+      {% else %}
+      <p class="note">Sana açık bot yok.</p>
+      {% endfor %}
+      {% if side.user %}
+      <a class="new" href="/bots/new?user={{ side.user.id }}" {% if fields and not bot %}aria-current="page"{% endif %}>+ Yeni bot</a>
+      {% endif %}
+    </nav>
+    {% if side.user %}
+    <form class="who" action="/" method="get">
+      <label for="user">Deneme kullanıcısı</label>
+      <select id="user" name="user">
+        {% for item in side.users %}
+        <option value="{{ item.id }}" {% if item == side.user %}selected{% endif %}>
+          {{- item.name }}{{ " · " ~ item.department if item.department }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+  </aside>
+
+  <main>
+    {% if test_model %}
+    <p class="test-model" role="note"><strong>Deneme modeli.</strong> Cevapları gerçek yapay zekâ
+      yazmıyor; belgeden soruya en çok benzeyen cümle gösteriliyor.</p>
+    {% endif %}
+    {% block main %}{% endblock %}
+  </main>
+{% block after %}{% endblock %}
+</body>
+</html>

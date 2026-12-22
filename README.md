@@ -15,6 +15,7 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
+- `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; yalnız botun sahibi yapar
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
 - `src/bot/demo.py`, `examples/`: uydurma kullanıcı, bot ve belgeler
 - `tests/`: parçalama, yükleme, izin, sözlük, arama ve ekran testleri
@@ -62,3 +63,6 @@ uv run python -m bot.web    # http://localhost:8000
 
 Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
 cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
+
+Bot kurmak için soldan "Yeni bot" seçilir: ad, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
+yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.

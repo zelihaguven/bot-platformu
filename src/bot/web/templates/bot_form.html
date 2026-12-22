@@ -1,0 +1,103 @@
+{% extends "layout.html" %}
+{% set who = {"private": "Yalnız ben", "department": "Departmanım", "company": "Şirketteki herkes"} %}
+{% block title %}{{ bot.name if bot else "Yeni bot" }} · {% endblock %}
+{% block main %}
+<div class="page">
+  <header>
+    <h1>{{ bot.name if bot else "Yeni bot" }}</h1>
+    {% if bot %}<a class="edit" href="/?user={{ side.user.id }}&amp;bot={{ bot.id }}">Bota soru sor</a>{% endif %}
+  </header>
+
+  {% if errors %}
+  <div class="errors" role="alert">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <form class="fields" action="/bots{{ "/" ~ bot.id if bot }}" method="post">
+    <input type="hidden" name="user" value="{{ side.user.id }}">
+    <label for="name">Ad</label>
+    <input id="name" name="name" maxlength="{{ name_limit }}" required value="{{ fields.name }}">
+
+    <label for="instructions">Talimat</label>
+    <p class="note" id="instructions-note">Bot kime, nasıl cevap versin? Kendi cümlelerinle yaz.</p>
+    <textarea id="instructions" name="instructions" rows="5" maxlength="{{ text_limit }}" required
+      aria-describedby="instructions-note"
+      placeholder="Dikim hattındaki çalışanların sorularını kısa ve sade cevapla.">
+{{ fields.instructions }}</textarea>
+
+    <label for="glossary">Sözlük <span class="note">(isteğe bağlı)</span></label>
+    <p class="note" id="glossary-note">Belgelerde başka adla geçen terimler, her satıra bir tane. Ortak
+      tekstil sözlüğü her botta zaten var.</p>
+    <textarea id="glossary" name="glossary" rows="3" maxlength="{{ text_limit }}"
+      aria-describedby="glossary-note" placeholder="paça ağzı = leg opening">
+{{ fields.glossary }}</textarea>
+
+    <div><button class="main">{{ "Kaydet" if bot else "Botu kur" }}</button></div>
+    {% if not bot %}
+    <p class="note">Belgeleri bot kurulunca eklersin. Bot şimdilik yalnız sana açık olur.</p>
+    {% endif %}
+  </form>
+
+  {% if bot %}
+  <section>
+    <h2>Belgeler</h2>
+    {% if documents %}
+    <ul class="documents">
+      {% for document in documents %}
+      <li>
+        <div>
+          <p>{{ document.title }}</p>
+          <p class="note">Görebilen: {{ document.department if document.visibility == "department"
+            else who[document.visibility] | lower }}</p>
+          {% if not document.readable %}
+          <p class="unread">Hiç yazı okunamadı. Bot bu belgeden cevap veremez.</p>
+          {% endif %}
+          {% for place in document.unread %}<p class="unread">{{ place }}</p>{% endfor %}
+        </div>
+        <form action="/bots/{{ bot.id }}/detach" method="post">
+          <input type="hidden" name="user" value="{{ side.user.id }}">
+          <button name="document" value="{{ document.id }}"
+            aria-label="{{ document.title }} belgesini bottan çıkar">Çıkar</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif bot.has_documents %}
+    <p class="note">Bu botun belgeleri sana açık değil.</p>
+    {% else %}
+    <p class="note">Belge yok. Bot genel bilgiyle cevap verir ve kaynak gösteremez.</p>
+    {% endif %}
+
+    <form class="fields" action="/bots/{{ bot.id }}/upload" method="post"
+      enctype="multipart/form-data" data-busy="Okunuyor, büyük belge birkaç dakika sürer…">
+      <h3>Dosya yükle</h3>
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.xlsm"
+        aria-label="Dosyalar">
+      <p class="note">PDF, Word ya da Excel. Kod listesi gibi listeleri Excel olarak yükle.</p>
+      <fieldset>
+        <legend>Bu dosyaları kim görebilsin?</legend>
+        {% for value, label in who.items() if value != "department" or side.user.department %}
+        <label><input type="radio" name="visibility" value="{{ value }}"
+          {% if loop.first %}checked{% endif %}> {{ label }}
+          {{- " (" ~ side.user.department ~ ")" if value == "department" }}</label>
+        {% endfor %}
+      </fieldset>
+      <div><button class="main">Yükle</button></div>
+    </form>
+
+    {% if addable %}
+    <form class="fields" action="/bots/{{ bot.id }}/attach" method="post">
+      <h3><label for="document">Kütüphaneden ekle</label></h3>
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <div class="row">
+        <select id="document" name="document">
+          {% for id, title in addable %}<option value="{{ id }}">{{ title }}</option>{% endfor %}
+        </select>
+        <button>Ekle</button>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
