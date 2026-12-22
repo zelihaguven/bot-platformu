@@ -57,6 +57,23 @@ def test_bot_is_shared_after_the_documents_are_shown_and_confirmed(
     assert copy.editable and copy.documents == arrived
 
 
+def test_a_document_the_share_opens_says_who_sees_it_today(
+    db: psycopg.Connection, client: TestClient, tmp_path: Path
+) -> None:
+    sender, other, colleague = (_user(db, name) for name in ("Ayşe", "Bora", "Yönetici"))
+    page = _create(client, sender)
+    for name, visibility in (("Kendi", "private"), ("Dikim", "department"), ("Herkes", "company")):
+        _upload(client, page, sender, _pdf(tmp_path, name), visibility=visibility)
+
+    def opened(to: str) -> list[tuple[str, str]]:
+        confirmation = client.get(f"{page}/share", params={"user": sender, "to": to}).text
+        marks = r'<li>(\S+)<p class="unread">Şu an görebilen: (.*?)\. Paylaşınca'
+        return re.findall(marks, confirmation)
+
+    assert opened(other) == [("Dikim", "Dikim departmanı"), ("Kendi", "yalnız sen")]
+    assert opened(colleague) == [("Kendi", "yalnız sen")]
+
+
 def test_shared_bot_shows_its_sender_and_is_new_until_opened(
     db: psycopg.Connection, client: TestClient
 ) -> None:

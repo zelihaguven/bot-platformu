@@ -32,6 +32,10 @@ def test_the_preview_names_what_goes_and_what_stays(db: psycopg.Connection, peop
 
     assert preview.going == [(people.own, "Ayşe"), (people.of_company, "Şirket")]
     assert preview.staying == [(people.of_can, "Can")]
+    assert preview.opening == {people.own}
+
+    share_bot(db, people.ayse, people.bot, people.bora, [people.own])
+    assert preview_share(db, people.ayse, people.bot, people.bora).opening == set()
 
 
 def test_the_copy_is_the_recipients_own_and_changes_apart(
