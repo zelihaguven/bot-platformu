@@ -21,6 +21,20 @@
     title="{{ "Sabitlemeyi kaldır" if bot.pinned else "Sabitle" }}" aria-label="{{ bot.name }} botunu sabitle">{{ line("pin") }}</button>
 </form>
 {% endmacro %}
+{# Geri alınmayan iş: düğme pencereyi açar, form ancak pencerede onaylanınca gider. #}
+{% macro confirmed(id, label, title, action, user, yes, document="") %}
+<button type="button" class="quiet" command="show-modal" commandfor="{{ id }}">{{ label }}</button>
+<dialog id="{{ id }}" aria-labelledby="{{ id }}-title">
+  <h2 id="{{ id }}-title">{{ title }}</h2>
+  <p>{{ caller() }}</p>
+  <form action="{{ action }}" method="post">
+    <input type="hidden" name="user" value="{{ user }}">
+    {% if document %}<input type="hidden" name="document" value="{{ document }}">{% endif %}
+    <button type="button" command="close" commandfor="{{ id }}" autofocus>Vazgeç</button>
+    <button class="danger">{{ yes }}</button>
+  </form>
+</dialog>
+{% endmacro %}
 {% macro test_note() %}
 {% if test_model %}<p class="note">Deneme modeli. Cevaplar yapay zekâdan gelmiyor.</p>{% endif %}
 {% endmacro %}
