@@ -13,6 +13,10 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 Bot bir önceki soruyu hatırlar ("peki 40 beden?"). Önceki soru ve cevap yalnız açık sayfada durur, yeni
 soruyla birlikte gider; sayfa yenilenince unutulur. Önceki cevap kaynak sayılmaz.
 
+Ana ekranda bot seçmeden sorulan sorunun botunu arama bulur (`routing.py`): kişinin kullanabildiği
+botların, görebildiği belgelerinde aranır, en yakın parçanın botu seçilir, iki bot yakınsa kişiye sorulur.
+Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenecek.
+
 ## Durum
 
 | Parça | Ne kadar kanıtlandı |
