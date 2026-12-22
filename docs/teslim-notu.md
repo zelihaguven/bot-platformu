@@ -32,7 +32,7 @@ durduruyorsa çıkarılır.
 - **İzin aramada uygulanır.** Kişinin göremediği parça modele hiç gitmez. Arama, kaynak paneli ve
   sayfa resmi aynı SQL işlevinden geçer: `searchable_documents(kişi, bot)`.
 - **Değiştirme yetkisi tek yerdedir:** `manages(kişi, sahip)`. Sahibi boş olan bot ve belge şirketindir,
-  onu yönetici değiştirir.
+  onu yönetici görür ve değiştirir. Kişilerin belgeleri, izni yoksa yöneticiye de kapalıdır.
 - **Belge kopyalanmaz.** Bot kopyaları aynı belgeye bağlanır; belge yenilenir, kapatılır ya da
   silinirse hepsinde değişir.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;

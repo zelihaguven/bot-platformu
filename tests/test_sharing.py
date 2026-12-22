@@ -213,3 +213,18 @@ def test_deleting_the_original_keeps_the_copy_and_the_documents(
     delete_bot(db, people.ayse, people.bot)
 
     assert _titles(db, people.bora, copy) == ["Ayşe"]
+
+
+def test_the_admin_sees_every_company_document_but_not_peoples_own(
+    db: psycopg.Connection, people: People, folder: Path
+) -> None:
+    bot = create_bot(db, people.admin, TEXT, company=True, department="Satış")
+    of_sales = upload(db, folder, "Satış", people.admin, bot, "department", "Satış")
+
+    def seen(user: int) -> set[int]:
+        return {row[0] for row in db.execute("SELECT visible_documents(%s)", (user,))}
+
+    assert seen(people.admin) == {people.of_company, of_sales}  # Yönetici'nin departmanı yok
+    assert [document.id for document in bot_documents(db, people.admin, bot)] == [of_sales]
+    assert of_sales in seen(people.bora)
+    assert of_sales not in seen(people.can)

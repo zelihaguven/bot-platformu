@@ -160,7 +160,7 @@ LANGUAGE sql STABLE AS $$
     SELECT d.id
     FROM documents d JOIN users u ON u.id = p_user_id
     WHERE d.visibility = 'company'
-       OR d.owner_id = u.id
+       OR manages(u.id, d.owner_id)
        OR (d.visibility = 'department' AND d.department = u.department)
        OR EXISTS (SELECT FROM document_permissions p
                   WHERE p.document_id = d.id AND p.user_id = u.id)
