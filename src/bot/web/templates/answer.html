@@ -1,5 +1,4 @@
-{% from "icons.html" import line %}
-{% from "parts.html" import ask_box with context %}
+{% from "parts.html" import ask_box, sources with context %}
 {% set kind = reply.kind.value %}
 {% set earlier_question, earlier_reply = reply.question[:question_limit], reply.text[:question_limit] %}
 <div class="answer is-{{ kind }}" data-question="{{ earlier_question }}" data-reply="{{ earlier_reply }}" data-speech="{{ speech | tojson | forceescape }}">
@@ -19,15 +18,8 @@
     <input type="hidden" name="clarifying" value="true">
   {% endcall %}
   {% endif %}
-  {% if places %}
-  <ul class="sources" aria-label="Kaynaklar">
-    {% for place in places %}
-    <li><form class="source" action="/source" method="post">
-      <input type="hidden" name="chunk" value="{{ place.chunk_id }}">
-      {% for quote in place.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
-      <button>{{ line("file") }}{{ place.title }} <span class="place">{{ place.place }}</span></button>
-    </form></li>
-    {% endfor %}
-  </ul>
+  {% if kind == "answer" and reply.removed %}
+  <p class="unread">{{ reply.removed | length }} cümle doğrulanamadığı için gösterilmedi</p>
   {% endif %}
+  {{ sources(places) }}
 </div>

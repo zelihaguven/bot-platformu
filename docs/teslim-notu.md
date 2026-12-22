@@ -41,7 +41,9 @@ durduruyorsa çıkarılır.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;
   uygun sağlayıcı yoksa istek gönderilmez.
 - **Kaynakta olmayan cümle gösterilmez.** Alıntısı kaynakta ya da sayısı alıntıda bulunmayan cümle
-  gizlenir.
+  gizlenir ve kaç cümlenin gizlendiği yazar. Cevabın kendisi gizlendiyse bot "Doğrulayamadım" der ve
+  kaynağı açar.
+- **Modele ulaşılamazsa bulunan yerler yine gösterilir.** Arama bu bilgisayarda çalışır.
 
 ## Sunucuya almadan önce
 

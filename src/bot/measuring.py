@@ -94,6 +94,7 @@ def measure(question: Question, ask: Ask, model: Model, judge: Model | None) -> 
         verdict,
         reason,
         seconds,
+        reply.removed,
     )
 
 
@@ -122,6 +123,10 @@ def summary(results: Sequence[Result]) -> list[str]:
         f"Beklenen değeri olmayan, puanlanmayan: {counts[Outcome.NO_EXPECTED]}",
         f"Cevap süresi, ortanca: {median(result.seconds for result in results):.1f} sn",
     ]
+    lines += [
+        f"Denetimin cümle gizlediği cevap: {sum(bool(r.hidden) for r in results)}",
+        f"  Doğru cevabı gizlediği: {sum(r.hid_correct for r in results)}",
+    ]
     effect = judged(results)
     if effect.asked:
         lines += [
@@ -142,15 +147,15 @@ def write_results(path: Path, by_model: Mapping[str, Sequence[Result]]) -> None:
         sheet = book.create_sheet(model.split("/")[-1][:31])
         sheet.append(
             [*_COLUMNS[:3], "Cevap", "Sonuç", "Kaynak", "Doğru sayfa", "Başka sayı"]
-            + ["Hakem", "Hakemin gerekçesi", "Süre (sn)"]
+            + ["Hakem", "Hakemin gerekçesi", "Gizlenen cümleler", "Süre (sn)"]
         )
         for r in results:
             row = [r.question.number, r.question.text, r.question.expected, r.answer, r.outcome]
             row += ["; ".join(r.places), _yes_no(r.right_source), ", ".join(r.other_numbers)]
-            row += [_yes_no(r.vetoed, "gizler", "geçirir"), r.veto_reason]
+            row += [_yes_no(r.vetoed, "gizler", "geçirir"), r.veto_reason, " / ".join(r.hidden)]
             sheet.append([_as_text(cell) for cell in row] + [round(r.seconds, 1)])
         for column, width in zip(
-            "ABCDEFGHIJK", (6, 45, 18, 60, 12, 40, 12, 14, 10, 40, 10), strict=True
+            "ABCDEFGHIJKL", (6, 45, 18, 60, 15, 40, 12, 14, 10, 40, 40, 10), strict=True
         ):
             sheet.column_dimensions[column].width = width
         sheet.freeze_panes = "A2"

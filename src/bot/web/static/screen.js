@@ -6,6 +6,8 @@ const turns = document.querySelector("#turns");
 const turnTemplate = document.querySelector("#turn");
 const paper = document.querySelector("#document");
 const { user, bot } = document.body.dataset;
+// Dar ekranda belge sohbetin üstünü örter, kendiliğinden açılmaz.
+const wide = matchMedia("(width > 1080px)");
 const WAITING_QUESTION = "waiting-question";
 const WAITING_TALK = "waiting-talk";
 
@@ -50,6 +52,7 @@ async function ask(form) {
   } finally {
     delete document.body.dataset.waiting;
   }
+  if (wide.matches) reply.querySelector(".is-unconfirmed .source button")?.click();
   turn.scrollIntoView({ block: "end" });
   if (!conversation?.running) (reply.querySelector("textarea") ?? mainForm.elements.question).focus();
   return reply;

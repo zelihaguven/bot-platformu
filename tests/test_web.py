@@ -26,6 +26,7 @@ from bot.web.app import create_app
 
 NEEDLE = "İğne kaç saatte bir değiştirilir?"
 METAL = "Metal dedektörünün hassasiyeti kaç mm?"
+METAL_SENTENCE = {"quote": "1,0 mm", "text": "Hassasiyet 1,0 mm."}
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
@@ -37,6 +38,21 @@ class Reply(NamedTuple):
 class BrokenModel:
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         raise ModelUnavailable("gizli ayrıntı")
+
+
+class Says:
+    """Verilen cümleleri söyler; "source" her zaman alıntının geçtiği kaynaktır."""
+
+    def __init__(self, *statements: Mapping[str, Any]) -> None:
+        self.statements = statements
+
+    def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
+        sources = user.split("\n\n")
+        said = [
+            {**s, "source": next((n for n, t in enumerate(sources, 1) if s["quote"] in t), 1)}
+            for s in self.statements
+        ]
+        return json.dumps({"kind": "answer", "question": "", "statements": said})
 
 
 def fake_embed(texts: Sequence[str]) -> list[list[float]]:
@@ -455,6 +471,30 @@ def test_model_failure_is_told_without_its_detail(filled: psycopg.Connection) ->
 
     assert reply.status_code == 503
     assert "Model servisi cevap vermiyor" in reply.text and "gizli ayrıntı" not in reply.text
+
+
+def test_found_places_are_shown_when_the_model_cannot_answer(filled: psycopg.Connection) -> None:
+    html = _ask(filled, NEEDLE, model=BrokenModel()).text
+
+    chunks = re.findall(r'name="chunk" value="(\d+)"', html)
+    assert 1 <= len(chunks) <= 3 and "Soruna en yakın yerler" in html
+    ids = {"user": _id(filled, "users", "Deneme 1"), "bot": _id(filled, "bots", "Dikim botu")}
+    opened = _client(filled).post("/source", data=ids | {"chunk": chunks[0]})
+    assert opened.status_code == 200
+
+    general = _ask(filled, NEEDLE, "Yazım yardımcısı", model=BrokenModel())
+    assert general.status_code == 503 and "en yakın yerler" not in general.text
+
+
+def test_an_unconfirmed_answer_shows_its_source_not_its_text(filled: psycopg.Connection) -> None:
+    wrong = {"quote": "uydurma", "text": "İğne 99 saatte değişir."}
+
+    alone = _ask(filled, NEEDLE, model=Says(wrong)).text
+    second = _ask(filled, NEEDLE, model=Says(METAL_SENTENCE, wrong)).text
+
+    assert "is-unconfirmed" in alone and "doğrulayamadım" in alone and "99" not in alone
+    assert 'name="chunk"' in alone and "uydurma" not in alone
+    assert "is-answer" in second and "1 cümle doğrulanamadığı için gösterilmedi" in second
 
 
 def test_missing_internet_is_told_apart_from_a_failing_service(

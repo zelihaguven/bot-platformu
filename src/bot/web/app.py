@@ -2,7 +2,7 @@
 yinelenmez; veritabanındaki fonksiyonlar ve `answer` çağrılır. Soru ve cevap kaydedilmez."""
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,9 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bot.answering import Answer, Earlier, answer
+from bot.answering import Earlier, Source, Unanswered, answer
 from bot.embedding import Embed
-from bot.model import Model, ModelUnavailable, NoInternet
+from bot.model import Model
 from bot.photo import PhotoModel
 from bot.reading import PageReader
 from bot.sharing import mark_opened
@@ -123,22 +123,26 @@ def create_app(
         try:
             with connect() as db:
                 reply = answer(db, user, bot, question, embed, model, earlier)
-        except ModelUnavailable as error:
+        except Unanswered as error:
             _log.warning("Model cevap vermedi: %s", error)
             message = (
                 "İnternet bağlantısı yok. Bağlanınca yeniden sor."
-                if isinstance(error, NoInternet)
+                if error.no_internet
                 else "Model servisi cevap vermiyor. Biraz sonra yeniden dene."
             )
             return templates.TemplateResponse(
-                request, "error.html", {"message": message}, status_code=503
+                request,
+                "error.html",
+                {"message": message, "places": cited_places(error.look_at)},
+                status_code=503,
             )
+        shown = reply.look_at or [(s.source, s.quote) for s in reply.sentences]
         return templates.TemplateResponse(
             request,
             "answer.html",
             {
                 "reply": reply,
-                "places": cited_places(reply),
+                "places": cited_places(shown),
                 "speech": speech(reply),
                 "question_limit": _QUESTION_LIMIT,
             },
@@ -170,15 +174,14 @@ def create_app(
     return app
 
 
-def cited_places(reply: Answer) -> list[CitedPlace]:
+def cited_places(cited: Iterable[tuple[Source, str]]) -> list[CitedPlace]:
     """Cevabın dayandığı yerler; aynı yer bir kez, bütün alıntılarıyla geçer."""
     places: dict[tuple[int, str], CitedPlace] = {}
-    for sentence in reply.sentences:
-        source = sentence.source
+    for source, quote in cited:
         place = places.setdefault(
             (source.document_id, source.place),
             CitedPlace(source.title, source.place, source.chunk_id, []),
         )
-        if sentence.quote not in place.quotes:
-            place.quotes.append(sentence.quote)
+        if quote and quote not in place.quotes:
+            place.quotes.append(quote)
     return list(places.values())

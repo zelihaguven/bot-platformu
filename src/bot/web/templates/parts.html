@@ -21,6 +21,19 @@
   <button class="send" title="Gönder" aria-label="Gönder">{{ line("up") }}</button>
 </form>
 {% endmacro %}
+{% macro sources(places) %}
+{% if places %}
+<ul class="sources" aria-label="Kaynaklar">
+  {% for place in places %}
+  <li><form class="source" action="/source" method="post">
+    <input type="hidden" name="chunk" value="{{ place.chunk_id }}">
+    {% for quote in place.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
+    <button>{{ line("file") }}{{ place.title }} <span class="place">{{ place.place }}</span></button>
+  </form></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
 {% macro pin(user, bot) %}
 <form class="pin" action="/bots/{{ bot.id }}/pin" method="post">
   <input type="hidden" name="user" value="{{ user.id }}">

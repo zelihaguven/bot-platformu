@@ -13,12 +13,15 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed
-from bot.model import Model, ModelUnavailable
+from bot.model import Model, ModelUnavailable, NoInternet
 from bot.text import NUMBER_RE, canon_chars, numbers_in
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
+UNCONFIRMED_TEXT = "Bir cevap buldum ama doğrulayamadım. Kaynaktan bak."
 _SOURCE_LIMIT = 8
+_SHOWN_WITHOUT_ANSWER = 3
+"""Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
 _PROMPTS = Path(__file__).parent / "prompts"
 _UNIT_RE = re.compile(rf"({NUMBER_RE.pattern})\s*(mm|cm|m|µm|mg|g|kg|nm|bar|kpa|psi|°c|°f)(?!\w)")
 """İki dilde aynı yazılan birimler; "saat" ile "hours" gibi çevrilenler karşılaştırılmaz."""
@@ -28,6 +31,8 @@ class AnswerKind(StrEnum):
     ANSWER = "answer"
     CLARIFY = "clarify"
     NOT_FOUND = "not_found"
+    UNCONFIRMED = "unconfirmed"
+    """Model cevap verdi ama cevabı kaynağıyla tutmadı; yerine kaynağın kendisi gösterilir."""
     UNREADABLE = "unreadable"
     """Kişinin görebildiği belgelerin hiçbirinden metin okunamamış."""
     GENERAL = "general"
@@ -75,7 +80,9 @@ class Answer:
     sentences: tuple[Sentence, ...] = ()
     assumption: str = ""
     removed: tuple[str, ...] = ()
-    """Kaynağında bulunmadığı için gösterilmeyen cümleler; ölçümde sayılır."""
+    """Kaynağıyla tutmadığı için gösterilmeyen cümleler; ekranda yalnız sayısı yazar."""
+    look_at: tuple[tuple[Source, str], ...] = ()
+    """Cevap doğrulanamadıysa kişinin bakacağı kaynaklar ve varsa oradaki alıntı."""
     question: str = ""
     """Sorunun tek başına anlaşılan hali; sonraki soruda `Earlier.question` olur."""
 
@@ -88,6 +95,15 @@ class Earlier:
     reply: str
     clarifying: bool = False
     """`reply` botun netleştirme sorusudur, yeni soru onun cevabıdır. Bot yeniden soramaz."""
+
+
+class Unanswered(ModelUnavailable):
+    """Modele ulaşılamadı; arama bu bilgisayarda çalıştığı için bulunan yerler yine gösterilir."""
+
+    def __init__(self, cause: ModelUnavailable, found: Sequence[Source]) -> None:
+        super().__init__(str(cause))
+        self.no_internet = isinstance(cause, NoInternet)
+        self.look_at = tuple((source, "") for source in found[:_SHOWN_WITHOUT_ANSWER])
 
 
 class _Reply(BaseModel):
@@ -148,18 +164,23 @@ def answer(
         raise PermissionError("Bu bot yok ya da sana açık değil")
     instructions, uses_documents = bot
     joined = f"{earlier.question} {question}" if earlier else question
-    if not uses_documents:
-        reply = _general(model, instructions, _asked_text(question, earlier), earlier)
-    else:
+    sources: list[Source] = []
+    if uses_documents:
         # Devam sorusu iki türlü aranır: önceki soruyla birlikte ("peki 40 beden?") ve tek başına
         # (konu değişmiş olabilir).
         texts = [joined] if earlier is None or earlier.clarifying else [joined, question]
         sources = _search(db, user_id, bot_id, texts, embed)
-        if sources:
-            user = _source_text(sources) + _asked_text(question, earlier)
+        if not sources:
+            return replace(_without_sources(db, user_id, bot_id), question=joined)
+    asked = _asked_text(question, earlier)
+    try:
+        if uses_documents:
+            user = _source_text(sources) + asked
             reply = _from_sources(model, instructions, user, sources, earlier)
         else:
-            reply = _without_sources(db, user_id, bot_id)
+            reply = _general(model, instructions, asked, earlier)
+    except ModelUnavailable as error:
+        raise Unanswered(error, sources) from error
     return reply if reply.question else replace(reply, question=joined)
 
 
@@ -263,17 +284,26 @@ def _checked(
     statements: Sequence[_Statement], sources: Sequence[Source], assumption: str = ""
 ) -> Answer:
     """Alıntısı kaynağında, sayıları alıntısında geçmeyen cümle gösterilmez. İlk cümle cevabın
-    kendisidir; o düşerse kalanlar tek başına yanıltacağı için hiçbiri gösterilmez."""
+    kendisidir; o düşerse kalanlar tek başına yanıltacağı için hiçbiri gösterilmez, kişi kaynağa
+    yönlendirilir."""
+    if not statements:
+        return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
     kept: list[Sentence] = []
     removed: list[str] = []
+    look_at: dict[tuple[Source, str], None] = {}
     for statement in statements:
         source = sources[statement.source - 1] if 0 < statement.source <= len(sources) else None
+        if source:
+            look_at[source, statement.quote if _quoted(statement.quote, source) else ""] = None
         if source and _supported(statement, source):
             kept.append(Sentence(statement.text.strip(), source, statement.quote))
         else:
             removed.append(statement.text)
     if not kept or kept[0].text != statements[0].text.strip():
-        return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT, removed=tuple(removed))
+        found = tuple(look_at) or tuple((s, "") for s in sources[:_SHOWN_WITHOUT_ANSWER])
+        return Answer(
+            AnswerKind.UNCONFIRMED, UNCONFIRMED_TEXT, removed=tuple(removed), look_at=found
+        )
     return Answer(
         AnswerKind.ANSWER,
         " ".join(sentence.text for sentence in kept),
@@ -283,14 +313,17 @@ def _checked(
     )
 
 
+def _quoted(quote: str, source: Source) -> bool:
+    return bool(_plain(quote)) and _contains_whole(_plain(source.text), _plain(quote))
+
+
 def _supported(statement: _Statement, source: Source) -> bool:
     quote = _plain(statement.quote)
     # Cümle belgeyi adıyla anabilir; adın dışında kalan her sayı alıntıda geçmelidir.
     text = _plain(statement.text).replace(_plain(source.title), " ")
     return (
-        bool(quote)
+        _quoted(statement.quote, source)
         and bool(text.strip())
-        and _contains_whole(_plain(source.text), quote)
         and numbers_in(text) <= numbers_in(quote)
         and not _changes_unit(text, quote)
     )

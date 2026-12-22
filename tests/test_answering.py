@@ -9,6 +9,7 @@ import pytest
 
 from bot.answering import (
     NOT_FOUND_TEXT,
+    UNCONFIRMED_TEXT,
     UNREADABLE_TEXT,
     Answer,
     AnswerKind,
@@ -162,13 +163,22 @@ def test_bot_with_only_hidden_documents_says_not_found_without_the_model(
     ],
     ids=["sayı alıntıda yok", "alıntı kaynakta yok", "kaynak yok", "alıntı boş"],
 )
-def test_unsupported_answer_is_not_shown(
+def test_unsupported_answer_gives_way_to_its_source(
     filled: psycopg.Connection, statement: tuple[int, str, str]
 ) -> None:
     reply = _ask(filled, ScriptedModel(said(statement)))
 
-    assert reply.kind is AnswerKind.NOT_FOUND
+    assert (reply.kind, reply.text) == (AnswerKind.UNCONFIRMED, UNCONFIRMED_TEXT)
     assert reply.removed == (statement[2],)
+    # Yalnız gerçekten kaynakta geçen alıntı işaretlenebilir.
+    quote = statement[1] if statement[:2] == (1, "once every 24 hours") else ""
+    assert [(source.title, marked) for source, marked in reply.look_at] == [("El kitabı", quote)]
+
+
+def test_an_answer_without_sentences_is_not_called_unconfirmed(
+    filled: psycopg.Connection,
+) -> None:
+    assert _ask(filled, ScriptedModel(said())).kind is AnswerKind.NOT_FOUND
 
 
 def test_only_the_unsupported_extra_sentence_is_dropped(filled: psycopg.Connection) -> None:
@@ -176,7 +186,7 @@ def test_only_the_unsupported_extra_sentence_is_dropped(filled: psycopg.Connecti
     bad = (1, "set at 1.0 mm", "En fazla 1,2 mm.")
 
     assert _ask(filled, ScriptedModel(said(good, bad))).text == "Hassasiyet 1,0 mm."
-    assert _ask(filled, ScriptedModel(said(bad, good))).kind is AnswerKind.NOT_FOUND
+    assert _ask(filled, ScriptedModel(said(bad, good))).kind is AnswerKind.UNCONFIRMED
 
 
 def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
@@ -259,7 +269,7 @@ def test_the_previous_answer_is_not_a_source(filled: psycopg.Connection) -> None
     earlier = Earlier("Fiyat ne?", "İğne 99 USD.")
     model = ScriptedModel(said((1, "İğne 99 USD", "İğne 99 USD."), full_question="Fiyat ne?"))
 
-    assert _ask(filled, model, "emin misin?", earlier=earlier).kind is AnswerKind.NOT_FOUND
+    assert _ask(filled, model, "emin misin?", earlier=earlier).kind is AnswerKind.UNCONFIRMED
 
 
 def test_a_follow_up_searches_with_and_without_the_question_before_it(
