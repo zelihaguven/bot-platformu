@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bot.answering import Answer, Clarification, answer
+from bot.answering import Answer, Earlier, answer
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
 from bot.photo import PhotoModel
@@ -39,7 +39,7 @@ _log = logging.getLogger(__name__)
 
 Connect = Callable[[], AbstractContextManager[psycopg.Connection]]
 Question = Annotated[str, Form(min_length=1, max_length=_QUESTION_LIMIT)]
-Earlier = Annotated[str, Form(max_length=_QUESTION_LIMIT)]
+EarlierText = Annotated[str, Form(max_length=_QUESTION_LIMIT)]
 
 
 @dataclass(frozen=True)
@@ -111,13 +111,18 @@ def create_app(
         user: Annotated[int, Form()],
         bot: Annotated[int, Form()],
         question: Question,
-        first_question: Earlier = "",
-        asked: Earlier = "",
+        earlier_question: EarlierText = "",
+        earlier_reply: EarlierText = "",
+        clarifying: Annotated[bool, Form()] = False,
     ) -> HTMLResponse:
-        clarification = Clarification(first_question, asked) if first_question and asked else None
+        earlier = (
+            Earlier(earlier_question, earlier_reply, clarifying)
+            if earlier_question and earlier_reply
+            else None
+        )
         try:
             with connect() as db:
-                reply = answer(db, user, bot, question, embed, model, clarification)
+                reply = answer(db, user, bot, question, embed, model, earlier)
         except ModelUnavailable as error:
             _log.warning("Model cevap vermedi: %s", error)
             message = "Şu an cevap veremiyorum. Biraz sonra yeniden dene."
@@ -131,7 +136,6 @@ def create_app(
                 "reply": reply,
                 "places": cited_places(reply),
                 "speech": speech(reply),
-                "question": question,
                 "question_limit": _QUESTION_LIMIT,
             },
         )

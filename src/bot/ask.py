@@ -6,7 +6,7 @@ import os
 import httpx
 import psycopg
 
-from bot.answering import Answer, AnswerKind, Clarification, answer
+from bot.answering import Answer, AnswerKind, Earlier, answer
 from bot.embedding import BgeM3
 from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
 
@@ -39,7 +39,7 @@ def main() -> None:
             reply = answer(db, options.user, options.bot, options.question, embed, model)
             print(as_text(reply))
             if reply.kind is AnswerKind.CLARIFY:
-                asked = Clarification(options.question, reply.text)
+                asked = Earlier(options.question, reply.text, clarifying=True)
                 reply = answer(db, options.user, options.bot, input("> "), embed, model, asked)
                 print(as_text(reply))
         except PermissionError as error:

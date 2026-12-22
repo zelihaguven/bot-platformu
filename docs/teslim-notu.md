@@ -10,6 +10,9 @@ kaynağıyla. Belgede cevap yoksa "Belgelerde bulamadım" der. Hiç belge bağla
 cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ekip `answering.answer`
 çağrısının çevresine ekler.
 
+Bot bir önceki soruyu hatırlar ("peki 40 beden?"). Önceki soru ve cevap yalnız açık sayfada durur, yeni
+soruyla birlikte gider; sayfa yenilenince unutulur. Önceki cevap kaynak sayılmaz.
+
 ## Durum
 
 | Parça | Ne kadar kanıtlandı |

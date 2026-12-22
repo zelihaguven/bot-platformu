@@ -141,6 +141,23 @@ def test_deleting_a_company_bot_warns_that_everyone_loses_it(
     assert warned == [True, False]
 
 
+def test_only_the_admin_can_delete_a_company_bot_even_by_a_direct_request(
+    db: psycopg.Connection, client: TestClient
+) -> None:
+    admin = _user(db, "Yönetici")
+    text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
+    company = create_bot(db, int(admin), text, company=True)
+    left = "SELECT count(*) FROM bots WHERE id = %s"
+
+    for name in ("Ayşe", "Bora"):
+        reply = client.post(f"/bots/{company}/delete", data={"user": _user(db, name)})
+        assert reply.status_code == 403
+        assert db.execute(left, (company,)).fetchone() == (1,)
+
+    client.post(f"/bots/{company}/delete", data={"user": admin})
+    assert db.execute(left, (company,)).fetchone() == (0,)
+
+
 def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department(
     db: psycopg.Connection, client: TestClient, tmp_path: Path
 ) -> None:

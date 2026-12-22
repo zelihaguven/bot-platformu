@@ -17,7 +17,13 @@ async function send(action, fields) {
   return response.text();
 }
 
-// Kişi ve bot sayfadan gelir; form yalnız soruyu, netleştirmede bir de önceki soruyu taşır.
+// Bot konuşmayı kaydetmez: önceki soru ve cevap yalnız bu sayfada durur, yeni soruyla gider.
+function earlierTurn() {
+  const last = [...turns.querySelectorAll(".answer[data-question]")].at(-1);
+  return last ? [["earlier_question", last.dataset.question], ["earlier_reply", last.dataset.reply]] : [];
+}
+
+// Kişi ve bot sayfadan gelir. Netleştirme kutusu önceki soruyu kendi alanlarında taşır.
 // Cevabın ekrandaki yerini döndürür.
 async function ask(form) {
   const box = form.elements.question;
@@ -25,7 +31,7 @@ async function ask(form) {
   if (!question || document.body.dataset.waiting) return;
   tell(form, "");
   box.value = question;
-  const fields = [...new FormData(form)];
+  const fields = [...new FormData(form), ...(form.id ? earlierTurn() : [])];
 
   const turn = turnTemplate.content.cloneNode(true).firstElementChild;
   turn.querySelector(".question").textContent = question;
