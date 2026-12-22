@@ -4,11 +4,13 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
+import PIL.Image
 import psycopg
 import pytest
 from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+from openpyxl.drawing.image import Image
 
 from bot.answering import Source
 from bot.document import Element, ElementKind
@@ -85,6 +87,17 @@ def test_excel_formula_without_a_saved_value_is_reported(tmp_path: Path) -> None
     _, warnings = parse_workbook(path)
 
     assert warnings == ["Tork sayfası B2: formülün kayıtlı değeri yok, okunamadı."]
+
+
+def test_excel_pictures_are_reported(tmp_path: Path) -> None:
+    PIL.Image.new("RGB", (8, 8)).save(tmp_path / "a.png")
+    workbook = openpyxl.load_workbook(_workbook(tmp_path / "a.xlsx", [["Kod"]]))
+    workbook["Tork"].add_image(Image(tmp_path / "a.png"), "B2")
+    workbook.save(tmp_path / "a.xlsx")
+
+    _, warnings = parse_workbook(tmp_path / "a.xlsx")
+
+    assert warnings == ["Tork sayfası: 1 resim okunamadı."]
 
 
 def test_word_headings_tables_and_header_text(tmp_path: Path) -> None:

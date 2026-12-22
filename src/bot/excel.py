@@ -222,6 +222,11 @@ def parse_workbook(path: Path) -> tuple[list[Element], list[str]]:
     workbook = load_workbook(path, data_only=True)
     try:
         elements = [element for sheet in workbook.worksheets for element in _parse_sheet(sheet)]
-        return elements, _formulas_without_value(path, workbook)
+        images = [
+            f"{sheet.title} sayfası: {len(found)} resim okunamadı."
+            for sheet in workbook.worksheets
+            if (found := getattr(sheet, "_images", []))
+        ]
+        return elements, _formulas_without_value(path, workbook) + images
     finally:
         workbook.close()
