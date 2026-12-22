@@ -52,6 +52,15 @@
     <textarea id="instructions" name="instructions" rows="5" maxlength="{{ text_limit }}" required
       placeholder="Dikim hattındaki çalışanların sorularını kısa ve sade cevapla.">
 {{ fields.instructions }}</textarea>
+    {% if old_instructions %}
+    <details class="old">
+      <summary>Önceki halleri</summary>
+      {% for version in old_instructions %}
+      <p>{{ version.instructions }}</p>
+      <p class="note">{{ version.replaced_at.astimezone().strftime("%d.%m.%Y %H:%M") }} tarihine kadar · <a href="/bots/{{ bot.id }}?user={{ side.user.id }}&amp;old={{ version.id }}#instructions">Kutuya getir</a></p>
+      {% endfor %}
+    </details>
+    {% endif %}
 
     <label for="glossary">Sözlük <span class="note">(isteğe bağlı)</span></label>
     <textarea id="glossary" name="glossary" rows="3" maxlength="{{ text_limit }}" placeholder="paça ağzı = leg opening">

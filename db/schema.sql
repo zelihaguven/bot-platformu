@@ -29,6 +29,15 @@ CREATE TABLE bots (
     CHECK (owner_id IS NULL OR department IS NULL)
 );
 
+-- Talimatın değiştirilmeden önceki halleri. Yalnız botu düzenleyebilen görür, kopyaya geçmez.
+CREATE TABLE old_instructions (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    bot_id       bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
+    instructions text NOT NULL,
+    replaced_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON old_instructions (bot_id);
+
 -- Kişinin sabitlediği botlar. Erişimi kalkan bot burada kalabilir; liste usable_bots'tan geçer.
 CREATE TABLE pinned_bots (
     user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,

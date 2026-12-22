@@ -21,6 +21,7 @@ from bot.building import (
     bot_documents,
     create_bot,
     detach_document,
+    old_instructions,
     parse_glossary,
     read_bot,
     save_bot,
@@ -100,6 +101,7 @@ class BuildingPages:
         if bot_id is not None:
             context["upload_department"] = _upload_department(side, bot_id)
             context["listings"] = bot_listings(db, user, bot_id)
+            context["old_instructions"] = old_instructions(db, user, bot_id)
             context["documents"] = bot_documents(db, user, bot_id)
             context["addable"] = addable_documents(db, user, bot_id)
         return self.templates.TemplateResponse(
@@ -139,10 +141,17 @@ class BuildingPages:
             bot_id = create_bot(db, user, text, company=company, department=only)
         return _to_bot(user, bot_id)
 
-    def edit(self, request: Request, bot_id: int, user: int) -> HTMLResponse:
+    def edit(
+        self, request: Request, bot_id: int, user: int, old: int | None = None
+    ) -> HTMLResponse:
+        """`old` verilirse talimatın o eski hali kutuya gelir; kaydedilene kadar bot değişmez."""
         with self.connect() as db:
             mark_opened(db, user, bot_id)
-            return self.form(request, db, user, bot_id, _saved(read_bot(db, user, bot_id)))
+            fields = _saved(read_bot(db, user, bot_id))
+            for version in old_instructions(db, user, bot_id):
+                if version.id == old:
+                    fields["instructions"] = version.instructions
+            return self.form(request, db, user, bot_id, fields)
 
     def save(
         self,

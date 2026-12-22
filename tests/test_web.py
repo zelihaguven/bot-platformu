@@ -462,8 +462,8 @@ def test_documents_closed_to_the_user_are_not_named(filled: psycopg.Connection) 
 
 
 def test_test_model_is_announced_only_when_it_is_used(filled: psycopg.Connection) -> None:
-    assert "Deneme modeli." in _client(filled).get("/").text
-    assert "Deneme modeli." not in _client(filled, test_model=False).get("/").text
+    assert "Model anahtarı yok." in _client(filled).get("/").text
+    assert "Model anahtarı yok." not in _client(filled, test_model=False).get("/").text
 
 
 def test_model_failure_is_told_without_its_detail(filled: psycopg.Connection) -> None:
