@@ -1,6 +1,7 @@
 # Bot platformu
 
 Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tarayıcıdan kullanılır.
+Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 
 ## Neler var
 
@@ -18,7 +19,7 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
-- `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; yalnız botun sahibi yapar
+- `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
 - `src/bot/demo.py`, `examples/`: uydurma kullanıcı, bot ve belgeler
 - `tests/`: parçalama, yükleme, izin, sözlük, arama ve ekran testleri
