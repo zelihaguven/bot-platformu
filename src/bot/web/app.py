@@ -22,7 +22,7 @@ from bot.reading import PageReader
 from bot.spoken import speech
 from bot.voice import Voice
 from bot.web.building import BuildingPages
-from bot.web.document import read_part
+from bot.web.document import read_page_image, read_part
 from bot.web.sidebar import read_sidebar
 from bot.web.voice import voice_routes
 
@@ -68,9 +68,11 @@ def create_app(
     async def refuse_other_sites(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        # Giriş olmadığı için, açık duran başka bir site bu ekrana gizlice form gönderebilirdi.
+        # Giriş olmadığı için, açık duran başka bir site bu ekrana gizlice form gönderebilir ya
+        # da sayfa resmini kendi sayfasına koyabilirdi.
         site = request.headers.get("sec-fetch-site", "same-origin")
-        if request.method == "POST" and site != "same-origin":
+        guarded = request.method == "POST" or request.url.path == "/page-image"
+        if guarded and site != "same-origin":
             return Response(status_code=403)
         return await call_next(request)
 
@@ -133,7 +135,16 @@ def create_app(
         # Alıntı adreste durup sunucu günlüğüne düşmesin diye POST.
         with connect() as db:
             part = read_part(db, user, bot, chunk, quote)
-        return templates.TemplateResponse(request, "document.html", {"part": part})
+        return templates.TemplateResponse(
+            request, "document.html", {"part": part, "user": user, "bot": bot}
+        )
+
+    @app.get("/page-image")
+    def page_image(user: int, bot: int, chunk: int) -> Response:
+        # Adreste yalnız numaralar durur; soru ve alıntı yoktur. Resim tarayıcıda saklanmaz.
+        with connect() as db:
+            image = read_page_image(db, user, bot, chunk)
+        return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     return app
 

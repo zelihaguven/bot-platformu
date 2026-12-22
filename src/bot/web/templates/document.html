@@ -10,10 +10,15 @@
     {{ go(part.previous, "left", "Önceki yer") }}
     <span class="soft">{{ part.place }}</span>
     {{ go(part.next, "right", "Sonraki yer") }}
+    {% if part.pictured %}<button class="icon view" aria-pressed="false" title="Okunan metin" aria-label="Okunan metin">{{ line("text") }}</button>{% endif %}
     <button class="icon close" title="Kapat (Esc)" aria-label="Belgeyi kapat">{{ line("close") }}</button>
   </div>
 </header>
 <div class="paper" tabindex="0">
+  {% if part.pictured %}
+  <button class="sheet" aria-pressed="false" aria-label="Sayfa resmini büyüt"><img src="/page-image?user={{ user }}&amp;bot={{ bot }}&amp;chunk={{ part.pictured }}" alt="{{ part.title }}, {{ part.place }}"></button>
+  {% endif %}
+  <div class="reading" {% if part.pictured %}hidden{% endif %}>
   {% for passage in part.passages %}
   {% if passage.heading %}<h3>{{ passage.heading }}</h3>{% endif %}
   <p>{% for piece in passage.pieces %}{% if piece.marked %}<mark>{{ piece.text }}</mark>{% else %}{{ piece.text }}{% endif %}{% endfor %}</p>
@@ -28,4 +33,5 @@
     </tbody>
   </table>
   {% endfor %}
+  </div>
 </div>

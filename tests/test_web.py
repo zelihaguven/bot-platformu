@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from html import unescape
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import psycopg
@@ -15,13 +16,15 @@ from test_vision import ScriptedEyes
 from bot.demo import load
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable
-from bot.reading import TextLayerReader
+from bot.reading import TextLayerReader, page_image
 from bot.stand_in import StandInModel
 from bot.vision import VisionReader
 from bot.voice import Voice
 from bot.web.app import create_app
 
 NEEDLE = "İğne kaç saatte bir değiştirilir?"
+METAL = "Metal dedektörünün hassasiyeti kaç mm?"
+EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
 class Reply(NamedTuple):
@@ -164,6 +167,73 @@ def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Conn
     refused = _open_source(filled, asked, "Deneme 2")
 
     assert refused.status_code == 403 and "1,0 mm" not in refused.text
+
+
+def _page_image(
+    db: psycopg.Connection, address: str, user: str = "Deneme 1", **headers: str
+) -> Any:
+    """Paneldeki resim adresini, kişiyi değiştirerek ister."""
+    fields = dict(re.findall(r"(\w+)=(\d+)", unescape(address)))
+    fields["user"] = str(_id(db, "users", user))
+    return _client(db).get("/page-image", params=fields, headers=headers)
+
+
+def _image_address(html: str) -> str:
+    found = re.search(r'<img src="(/page-image\?[^"]+)"', html)
+    assert found is not None
+    return found.group(1)
+
+
+def test_pdf_source_shows_its_page_image_first_and_keeps_the_text(
+    filled: psycopg.Connection,
+) -> None:
+    asked = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
+    html = _open_source(filled, asked).text
+    pdf = (EXAMPLES / "Dikim el kitabı.pdf").read_bytes()
+
+    address = _image_address(html)
+    assert re.fullmatch(r"/page-image\?user=\d+&amp;bot=\d+&amp;chunk=\d+", address)
+    assert re.search(r'<div class="reading" hidden>.*<mark>', html, re.DOTALL)
+    image = _page_image(filled, address)
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    assert image.headers["cache-control"] == "no-store"
+    assert image.content == page_image(pdf, 2) != page_image(pdf, 3)
+
+    following = re.findall(r'name="chunk" value="(\d+)"', html)[-1]
+    next_html = _open_source(filled, "", chunk=following).text
+    assert _page_image(filled, _image_address(next_html)).content == page_image(pdf, 3)
+
+
+def test_page_image_of_a_document_closed_to_the_user_is_refused(
+    filled: psycopg.Connection,
+) -> None:
+    address = _image_address(_open_source(filled, _ask(filled, METAL).text).text)
+    filled.execute("UPDATE documents SET visibility = 'private'")
+
+    refused = _page_image(filled, address, "Deneme 2")
+
+    assert refused.status_code == 403 and refused.headers["content-type"].startswith("text/html")
+
+
+def test_page_image_is_not_given_to_other_sites(filled: psycopg.Connection) -> None:
+    address = _image_address(_open_source(filled, _ask(filled, METAL).text).text)
+
+    assert _page_image(filled, address, **{"sec-fetch-site": "cross-site"}).status_code == 403
+
+
+@pytest.mark.parametrize("title", ["Ölçü tablosu", "Kalite talimatı"])
+def test_excel_and_word_sources_have_no_page_image(filled: psycopg.Connection, title: str) -> None:
+    row = filled.execute(
+        "SELECT c.id FROM chunks c JOIN documents d ON d.id = document_id "
+        "WHERE d.title = %s ORDER BY c.id DESC LIMIT 1",
+        (title,),
+    ).fetchone()
+    assert row is not None
+    html = _open_source(filled, "", chunk=str(row[0])).text
+
+    assert "<img" not in html and 'class="view"' not in html and '<div class="reading" >' in html
+    asked = f"/page-image?bot={_id(filled, 'bots', 'Dikim botu')}&chunk={row[0]}"
+    assert _page_image(filled, asked).status_code == 403
 
 
 class FakeVoice:

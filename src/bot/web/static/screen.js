@@ -63,6 +63,20 @@ function markSource(button) {
   button?.setAttribute("aria-current", "true");
 }
 
+// PDF kaynağında önce sayfanın resmi görünür. Önceki ve sonraki yere geçerken seçilen görünüm kalır.
+let showingText = false;
+
+function showText(on) {
+  showingText = on;
+  const view = paper.querySelector(".view");
+  if (view) {
+    view.setAttribute("aria-pressed", String(on));
+    paper.querySelector(".sheet").hidden = on;
+    paper.querySelector(".reading").hidden = !on;
+  }
+  paper.querySelector(".reading:not([hidden]) :is(mark, .marked)")?.scrollIntoView({ block: "center" });
+}
+
 async function openSource(form, button) {
   const fields = [...new FormData(form, button)];
   const moving = paper.contains(form);
@@ -74,7 +88,13 @@ async function openSource(form, button) {
   }
   paper.hidden = false;
   markSource(moving ? null : button);
-  paper.querySelector("mark, .marked")?.scrollIntoView({ block: "center" });
+  showText(moving && showingText);
+}
+
+function toggle(button) {
+  const on = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(on));
+  return on;
 }
 
 function closeSource() {
@@ -118,6 +138,10 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("click", (event) => {
   if (event.target.closest(".close")) closeSource();
+  const view = event.target.closest(".view");
+  if (view) showText(toggle(view));
+  const sheet = event.target.closest(".sheet");
+  if (sheet) toggle(sheet);
 });
 
 document.querySelector("#user")?.addEventListener("change", (event) => event.target.form.submit());

@@ -76,6 +76,12 @@ class TextLayerReader:
         return ReadPage(page.number, elements, complete=letters >= _MIN_PAGE_LETTERS)
 
 
+def page_image(pdf: bytes, number: int) -> bytes:
+    """PDF dosyasının bir sayfasının PNG resmi; sayfalar 1'den sayılır."""
+    with pypdfium2.PdfDocument(pdf) as document:
+        return Page(document[number - 1], number).image()
+
+
 def read_pdf(path: Path, reader: PageReader) -> Iterator[ReadPage]:
     with pypdfium2.PdfDocument(path) as pdf:
         for number in range(1, len(pdf) + 1):

@@ -8,6 +8,7 @@ import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
+from bot.reading import page_image
 
 _ROWS_AROUND = 20
 """Excel sayfası çok uzun olabilir; kaynak satırın yalnız çevresi açılır."""
@@ -44,6 +45,8 @@ class Part:
     previous: int | None
     next: int | None
     """Komşu yerlerden birer parça; ikisi de `read_part`a verilebilir."""
+    pictured: int | None
+    """PDF sayfasıysa resmi bu parçayla `read_page_image`dan istenir."""
 
 
 def read_part(
@@ -77,7 +80,30 @@ def read_part(
         [_row(source, source is here and bool(quotes)) for source in sources] if in_sheet else [],
         previous,
         following,
+        chunk_id if here.page is not None and _has_pdf(db, here.document_id) else None,
     )
+
+
+def read_page_image(db: psycopg.Connection, user_id: int, bot_id: int, chunk_id: int) -> bytes:
+    """Parçanın durduğu PDF sayfasının resmi; kişiye bu botta açık olmayan belgeninki verilmez."""
+    row = db.execute(
+        """SELECT f.content, c.page
+           FROM chunks c JOIN document_files f USING (document_id)
+           WHERE c.id = %(chunk)s AND c.page IS NOT NULL AND lower(f.name) LIKE '%%.pdf'
+             AND document_id IN (SELECT searchable_documents(%(user)s, %(bot)s))""",
+        {"chunk": chunk_id, "user": user_id, "bot": bot_id},
+    ).fetchone()
+    if row is None:
+        raise PermissionError("Bu sayfanın resmi yok ya da sana açık değil")
+    return page_image(row[0], row[1])
+
+
+def _has_pdf(db: psycopg.Connection, document_id: int) -> bool:
+    found = db.execute(
+        "SELECT FROM document_files WHERE document_id = %s AND lower(name) LIKE '%%.pdf'",
+        (document_id,),
+    ).fetchone()
+    return found is not None
 
 
 def _neighbours(db: psycopg.Connection, here: Source) -> tuple[int | None, int | None]:
