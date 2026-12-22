@@ -5,10 +5,14 @@ bağlanır; belge yenilenince bütün kopyalarda yenilenir."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import count
 
 import psycopg
 
 from bot.building import read_bot
+
+_NAME_ROOM = 65
+"""Kopyanın adı formdaki 80 harf sınırını aşmasın diye asıl addan alınan en uzun parça."""
 
 Titled = tuple[int, str]
 """Belgenin numarası ve adı."""
@@ -70,7 +74,9 @@ def take_copy(db: psycopg.Connection, user_id: int, bot_id: int) -> int:
         if usable.rowcount == 0:
             raise PermissionError("Bu bot yok ya da sana açık değil")
         visible = db.execute("SELECT searchable_documents(%s, %s)", (user_id, bot_id)).fetchall()
-        return _copy(db, bot_id, user_id, [document for (document,) in visible])
+        copy = _copy(db, bot_id, user_id, [document for (document,) in visible])
+        _rename_copy(db, user_id, copy)
+        return copy
 
 
 def delete_bot(db: psycopg.Connection, user_id: int, bot_id: int) -> None:
@@ -110,6 +116,19 @@ def _check_share(db: psycopg.Connection, sender_id: int, bot_id: int, recipient_
         raise PermissionError("Bir botu yalnız sahibi paylaşabilir")
     if db.execute("SELECT FROM users WHERE id = %s", (recipient_id,)).rowcount == 0:
         raise ValueError("Böyle bir kişi yok.")
+
+
+def _rename_copy(db: psycopg.Connection, user_id: int, copy_id: int) -> None:
+    """Kopya asıl botla aynı listede durur; aynı adla hangisinin kişinin kendi botu olduğu
+    anlaşılmaz."""
+    rows = db.execute(
+        "SELECT id, name FROM bots WHERE id IN (SELECT usable_bots(%s))", (user_id,)
+    ).fetchall()
+    names: dict[int, str] = dict(rows)
+    base = f"{names.pop(copy_id)[:_NAME_ROOM]} kopyası"
+    taken = set(names.values())
+    name = next(name for n in count(1) if (name := base if n == 1 else f"{base} {n}") not in taken)
+    db.execute("UPDATE bots SET name = %s WHERE id = %s", (name, copy_id))
 
 
 def _copy(db: psycopg.Connection, bot_id: int, owner_id: int, documents: Sequence[int]) -> int:

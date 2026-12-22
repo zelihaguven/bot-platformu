@@ -72,14 +72,21 @@ def test_company_bot_is_offered_as_a_copy_and_the_copy_opens_for_editing(
 ) -> None:
     text = BotText("Şirket botu", "Kısa yaz.", [], "drop")
     bot = create_bot(db, int(_user(db, "Yönetici")), text, company=True)
-    user = _user(db, "Bora")
+    user = _user(db, "Yönetici")
 
     talk = client.get("/", params={"user": user, "bot": bot}).text
-    assert f'action="/bots/{bot}/copy"' in talk and f"/bots/{bot}?user" not in talk
+    assert f'action="/bots/{bot}/copy"' in talk and "/share?" not in talk
+    assert (
+        f"/bots/{bot}?user"
+        not in client.get("/", params={"user": _user(db, "Bora"), "bot": bot}).text
+    )
 
     opened = client.post(f"/bots/{bot}/copy", data={"user": user})
     assert opened.status_code == 200 and opened.url.path != f"/bots/{bot}"
-    assert "Kısa yaz." in opened.text
+    assert "Kısa yaz." in opened.text and "Şirket botu kopyası" in opened.text
+    assert opened.text.count(f'href="{opened.url.path}/share?user={user}"') == 2
+    kept = client.get("/", params={"user": user, "bot": opened.url.path.split("/")[-1]}).text
+    assert "/share?" in kept and "/copy" not in kept
 
 
 def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department(

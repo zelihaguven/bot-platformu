@@ -227,7 +227,7 @@ class BuildingPages:
     def copy(self, bot_id: int, user: Person) -> Response:
         with self.connect() as db:
             copy = take_copy(db, user, bot_id)
-        return _to_bot(user, copy)
+        return RedirectResponse(f"/bots/{copy}?user={user}&copied=1", status_code=303)
 
     def choose_recipient(
         self,

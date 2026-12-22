@@ -1,6 +1,6 @@
 """Paylaşma ve kopya alma: kopya ayrı bottur, belge tek kalır, izni olmayan belgeyi göremez."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import psycopg
@@ -174,7 +174,10 @@ def test_anyone_may_copy_a_company_bot_but_only_an_admin_changes_it(
 
     copy = take_copy(db, people.bora, company)
 
-    assert read_bot(db, people.bora, copy) == TEXT
+    name = f"{TEXT.name} kopyası"
+    assert read_bot(db, people.bora, copy) == replace(TEXT, name=name)
+    second = take_copy(db, people.bora, company)
+    assert read_bot(db, people.bora, second).name == f"{name} 2"
     assert _titles(db, people.bora, copy) == ["Şirket"]
     with pytest.raises(PermissionError):
         save_bot(db, people.bora, company, TEXT)
