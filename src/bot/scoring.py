@@ -138,7 +138,7 @@ def _states(text: str, expected: str) -> bool:
 
 
 def _contains_whole(text: str, value: str) -> bool:
-    """"7", "17" ya da "7 1/2" içinde; "3/4", "1 3/4" içinde bulunmuş sayılmaz."""
+    """ "7", "17" ya da "7 1/2" içinde; "3/4", "1 3/4" içinde bulunmuş sayılmaz."""
     start, end = r"(?<!\w)(?<!\d[.,/])", r"(?!\w)(?![.,/]\d)"
     if value[-1:].isdigit() and "/" not in value:
         end += r"(?!\s\d+/\d)"
