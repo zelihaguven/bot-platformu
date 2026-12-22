@@ -43,6 +43,7 @@ durduruyorsa çıkarılır.
 - **Kaynakta olmayan cümle gösterilmez.** Alıntısı kaynakta ya da sayısı alıntıda bulunmayan, birimi
   ya da toleransı değişen, değeri başka satırın ya da bedenin olan cümle gizlenir. Kaç cümlenin
   gizlendiği yazar; cevabın kendisi gizlendiyse bot "Doğrulayamadım" der ve kaynağı açar.
+- **Sorulan ürün kodu kaynakta yazmıyorsa cevap uyarıyla gösterilir.**
 - **Modele ulaşılamazsa bulunan yerler yine gösterilir.** Arama bu bilgisayarda çalışır.
 
 ## Sunucuya almadan önce

@@ -190,3 +190,19 @@ def codes_in(text: str) -> set[str]:
     """Harfle başlayıp rakam içeren kodlar; tire ve boşluk farkı yok."""
     codes = _LETTER_PREFIXED_CODE_RE.findall(canon_chars(text))
     return {fold_identifier(code).replace("-", "") for code in codes}
+
+
+_PRODUCT_CODE_RE = re.compile(
+    rf"{_IDENTIFIER_RE.pattern}|{_LETTER_PREFIXED_CODE_RE.pattern}|(?<![\d.,])\d{{5,}}(?!\d|[.,]\d)"
+)
+
+
+def product_codes(text: str) -> dict[str, str]:
+    """Ürün, sürüm ve hata kodları: karşılaştırma biçimi ve yazılışı. Rakamsız kısaltma kod
+    sayılmaz ("T-SHIRT"); yalnız rakamsa en az beş hanelidir."""
+    found = (match[0] for match in _PRODUCT_CODE_RE.finditer(canon_chars(text)))
+    return {
+        re.sub(r"[-_]", "", fold_identifier(code)): code
+        for code in found
+        if any(character.isdigit() for character in code)
+    }

@@ -14,7 +14,7 @@ from bot.cell_bond import Names, names_in, table_labels
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable, NoInternet
-from bot.text import numbers_in
+from bot.text import numbers_in, product_codes
 from bot.verifying import is_quoted, problems
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
@@ -82,6 +82,8 @@ class Answer:
     """Kaynağıyla tutmadığı için gösterilmeyen cümleler; ekranda yalnız sayısı yazar."""
     look_at: tuple[tuple[Source, str], ...] = ()
     """Cevap doğrulanamadıysa kişinin bakacağı kaynaklar ve varsa oradaki alıntı."""
+    absent_codes: tuple[str, ...] = ()
+    """Sorulan ama gösterilen bir cümlenin kaynağında yazmayan kodlar; ekranda uyarı olur."""
     question: str = ""
     """Sorunun tek başına anlaşılan hali; sonraki soruda `Earlier.question` olur."""
 
@@ -206,7 +208,7 @@ def answer(
             # Netleştirmenin cevabı ilk soruyla birlikte okunur ("bel kaç?", "M").
             words = joined if earlier and earlier.clarifying else question
             check = _Check(db, names_in((s.text for s in sources), words, joined))
-            reply = _from_sources(model, instructions, user, sources, check, earlier)
+            reply = _from_sources(model, instructions, user, sources, check, words, earlier)
         else:
             reply = _general(model, instructions, asked, earlier)
     except ModelUnavailable as error:
@@ -228,12 +230,13 @@ def _from_sources(
     user: str,
     sources: Sequence[Source],
     check: _Check,
+    user_words: str,
     earlier: Earlier | None,
 ) -> Answer:
     if earlier and earlier.clarifying:
         final = _ask(model, "answer", instructions, user, _FinalReply)
         checked = _checked(final.statements, sources, check, final.assumption)
-        return replace(checked, question=final.full_question.strip())
+        return _with_absent_codes(checked, user_words, final.full_question.strip())
     full_question = ""
     reply: _FirstReply | _FollowUpReply
     if earlier:
@@ -244,7 +247,19 @@ def _from_sources(
     if reply.kind == "clarify" and reply.question.strip():
         return Answer(AnswerKind.CLARIFY, reply.question.strip(), question=full_question)
     checked = _checked(reply.statements if reply.kind == "answer" else [], sources, check)
-    return replace(checked, question=full_question)
+    return _with_absent_codes(checked, user_words, full_question)
+
+
+def _with_absent_codes(reply: Answer, words: str, full_question: str) -> Answer:
+    """Modelin tamamladığı soruya da bakılır: "peki 40 beden?" sorusunda kod önceki sorudadır."""
+    asked = product_codes(f"{full_question} {words}")
+    absent = {
+        code
+        for source in {sentence.source for sentence in reply.sentences}
+        for code in asked.keys() - product_codes(f"{source.title} {source.section} {source.text}")
+    }
+    spellings = tuple(spelling for code, spelling in asked.items() if code in absent)
+    return replace(reply, question=full_question, absent_codes=spellings)
 
 
 def _without_sources(db: psycopg.Connection, user_id: int, bot_id: int) -> Answer:

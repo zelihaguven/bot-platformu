@@ -486,6 +486,13 @@ def test_found_places_are_shown_when_the_model_cannot_answer(filled: psycopg.Con
     assert general.status_code == 503 and "en yakın yerler" not in general.text
 
 
+def test_a_code_missing_from_the_source_is_told_on_screen(filled: psycopg.Connection) -> None:
+    html = _ask(filled, f"KX-450 {METAL}", model=Says(METAL_SENTENCE)).text
+
+    assert "Sorduğun KX-450 bu kaynakta yazmıyor" in html
+    assert "ekrandan kontrol et" in html  # sesli okunan cümleler arasında
+
+
 def test_an_unconfirmed_answer_shows_its_source_not_its_text(filled: psycopg.Connection) -> None:
     wrong = {"quote": "uydurma", "text": "İğne 99 saatte değişir."}
 
