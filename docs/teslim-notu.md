@@ -88,13 +88,20 @@ talimatı değiştirebilir ve onaylanmamış metin yayılır.
 ```sql
 bot_templates(id, name, instructions, icon, glossary, description,
               submitted_by, approved_by, approved_at)   -- approved_at boşsa onay bekliyor
+template_documents(template_id, document_id)            -- boşsa belgesiz önerilmiştir
 ```
 
-İşlevler: `submit(kişi, bot)`, `approve(yönetici, şablon)`, `take_template(kişi, şablon)`. Sonuncusu
-`take_copy` gibi kişiye ait yeni bir bot açar.
+İşlevler: `submit(kişi, bot, belgeler)`, `approve(yönetici, şablon)`, `take_template(kişi, şablon)`.
+Sonuncusu `take_copy` gibi kişiye ait yeni bir bot açar.
 
-**Karar bekliyor:** önerilen bot belgeleriyle mi gelsin? Öneri: kişisel belge gelmesin, yalnız talimat,
-ikon ve sözlük gelsin. Belgeli bot isteyen, onu şirket botu olarak kurdurur.
+**Belgeler (karar, 22 Aralık):** öneren, belgeler de gelsin mi diye seçer. Gelsin derse belgeyi yalnız
+yetkisi olanlar görür.
+
+- Marketplace kimseye yeni belge izni vermez. Botu alanın kopyasına yalnız zaten görebildiği belgeler
+  bağlanır. Bu, bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+- Öneri ekranı her belgenin adını ve kimin görebildiğini yazar. Sahibi isterse belgeyi önce şirkete
+  açar.
+- Botu alan, göremediği belgelerin adını ya da sayısını görmez.
 
 ## Bilinen sınırlar
 
