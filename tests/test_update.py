@@ -64,6 +64,11 @@ def test_every_older_state_ends_like_a_new_database(old: psycopg.Connection, don
     assert apply_updates(old) == [path.name for path in ALL[done:]]
 
     assert is_current(old)
+    assert old.execute("SELECT name, is_admin FROM users ORDER BY id").fetchall() == [
+        ("Deneme 1", False),
+        ("Deneme 2", False),
+        ("Yönetici", True),
+    ]
     assert old.execute(
         "SELECT name, owner_id, uses_documents FROM bots ORDER BY id"
     ).fetchall() == [
