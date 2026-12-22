@@ -1,4 +1,5 @@
 import { Conversation } from "./conversation.js";
+import { NotAPhoto, readPhoto } from "./photo.js";
 import { NoMicrophone, startDictation, transcribe } from "./voice.js";
 
 const turns = document.querySelector("#turns");
@@ -28,6 +29,7 @@ async function ask(form) {
   const box = form.elements.question;
   const question = box.value.trim();
   if (!question || document.body.dataset.waiting) return;
+  tell(form, "");
   box.value = question;
   const fields = [...new FormData(form), ...(form.id ? earlierTurn() : [])];
 
@@ -189,12 +191,53 @@ document.querySelector("form[data-busy]")?.addEventListener("submit", (event) =>
   button.textContent = event.target.dataset.busy;
 });
 
-function tell(form, message) {
-  form.querySelector(".problem")?.remove();
+function tell(form, message, { hint = false } = {}) {
+  form.querySelector(".problem, .hint")?.remove();
   if (!message) return;
-  const line = Object.assign(document.createElement("p"), { className: "problem", textContent: message });
-  line.setAttribute("role", "alert");
+  const line = Object.assign(document.createElement("p"), { className: hint ? "hint" : "problem", textContent: message });
+  line.setAttribute("role", hint ? "status" : "alert");
   form.append(line);
+}
+
+// Fotoğraftaki yazı da dikte gibi kutuya eklenir, gönderilmez: yanlış okunan değer düzeltilebilsin.
+function setUpPhotos(button) {
+  const form = button.form;
+  const box = form.elements.question;
+  const others = form.querySelectorAll(".voices button, .send");
+  const menu = form.querySelector(".photos");
+  const [, gallery] = menu.querySelectorAll("input");
+
+  // Bilgisayarda "çek" de dosya penceresi açar; orada seçenek sorulmaz.
+  button.addEventListener("click", () => {
+    if (matchMedia("(pointer: coarse)").matches) menu.showPopover();
+    else gallery.click();
+  });
+
+  async function add(file) {
+    const text = await readPhoto(file);
+    if (!text) return tell(form, "Fotoğrafta okunur yazı bulamadım.");
+    const all = [box.value.trim(), text].filter(Boolean).join("\n");
+    box.value = all.slice(0, box.maxLength);
+    if (all.length > box.maxLength) tell(form, "Yazı sığmadı, sonu eksik. Gerekmeyeni sil.");
+    else tell(form, "Yazıyı fotoğrafla karşılaştır, sorunu ekleyip gönder.", { hint: true });
+  }
+
+  menu.addEventListener("change", async ({ target }) => {
+    const [file] = target.files;
+    target.value = ""; // Aynı fotoğraf yeniden seçilebilsin.
+    menu.hidePopover();
+    if (!file) return;
+    tell(form, "Fotoğraf okunuyor…", { hint: true });
+    const usable = [...others].filter((other) => !other.disabled);
+    usable.forEach((other) => (other.disabled = true));
+    try {
+      await add(file);
+    } catch (error) {
+      tell(form, error instanceof NotAPhoto ? "Bu dosya fotoğraf olarak açılamadı." : "Fotoğraf okunamadı.");
+    }
+    usable.forEach((other) => (other.disabled = false));
+    box.focus();
+  });
 }
 
 // Dikte yazıyı kutuya ekler, göndermez: yanlış duyulan söz düzeltilebilsin.
@@ -266,6 +309,8 @@ const section = document.querySelector("#conversation");
 const conversation = section && setUpConversation(section);
 const dictate = document.querySelector(".dictate");
 if (dictate) setUpDictation(dictate);
+const photo = document.querySelector(".photo");
+if (photo) setUpPhotos(photo);
 document.querySelector(".converse")?.addEventListener("click", ({ currentTarget }) => {
   if (conversation) talk();
   else openTalk(currentTarget.form, WAITING_TALK, "true");

@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from bot.answering import Answer, Earlier, answer
 from bot.embedding import Embed
 from bot.model import Model, ModelUnavailable
+from bot.photo import PhotoModel
 from bot.reading import PageReader
 from bot.sharing import mark_opened
 from bot.spoken import speech
@@ -25,6 +26,7 @@ from bot.voice import Voice
 from bot.web.building import BuildingPages
 from bot.web.document import read_page_image, read_part
 from bot.web.marketplace import MarketplacePages
+from bot.web.photo import photo_routes
 from bot.web.sidebar import read_sidebar
 from bot.web.voice import voice_routes
 
@@ -54,6 +56,7 @@ def create_app(
     model: Model,
     reader: PageReader,
     voice: Voice | None,
+    photos: PhotoModel | None = None,
     *,
     test_model: bool,
 ) -> FastAPI:
@@ -65,6 +68,8 @@ def create_app(
     templates.env.globals["test_model"] = test_model
     templates.env.globals["market"] = MARKET
     templates.env.globals["has_voice"] = voice is not None
+    templates.env.globals["has_photos"] = photos is not None
+    app.include_router(photo_routes(photos))
     if voice:
         app.include_router(voice_routes(voice))
     app.include_router(BuildingPages(connect, embed, reader, templates).routes())

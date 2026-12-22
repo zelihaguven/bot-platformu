@@ -77,6 +77,18 @@ def test_a_page_image_goes_only_to_providers_that_keep_nothing() -> None:
     ]
 
 
+def test_a_photo_is_not_retried_while_someone_waits() -> None:
+    sent: list[httpx.Request] = []
+
+    assert _client([KEEPS_NOTHING, KEEPS_FOR_SAFETY], _reply("{}"), sent).read_photo("k", b"p", {})
+    body = json.loads(sent[-1].content)
+    assert body["provider"]["only"] == ["google-vertex"]
+    assert body["messages"][1]["content"][0]["image_url"]["url"] == "data:image/jpeg;base64,cA=="
+
+    with pytest.raises(ModelUnavailable):
+        _in_turn([_busy(503), _reply("{}")]).read_photo("k", b"p", {})
+
+
 def _busy(status: int, **headers: str) -> httpx.Response:
     named = {name.replace("_", "-"): value for name, value in headers.items()}
     return httpx.Response(status, headers=named, json={"error": {"code": status}})

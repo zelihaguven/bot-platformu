@@ -7,8 +7,15 @@
     aria-label="{{ placeholder }}" placeholder="{{ placeholder }}"></textarea>
   {% if id %}
   <div class="voices">
+    <button type="button" class="icon photo" {% if has_photos %}title="Fotoğraftaki yazıyı ekle"{% else %}title="Fotoğraf için model anahtarı gerekiyor" disabled{% endif %} aria-label="Fotoğraf">{{ line("camera") }}</button>
     <button type="button" class="icon dictate" {{ voice_state("Dikte") }} aria-label="Dikte" aria-pressed="false">{{ line("mic") }}</button>
     <button type="button" class="converse" {{ voice_state("Konuşarak sor, cevabı dinle") }}>{{ line("talk") }}Sesli konuş</button>
+  </div>
+  {% endif %}
+  {% if id %}
+  <div class="photos" popover>
+    <label>Fotoğraf çek<input type="file" accept="image/*" capture="environment"></label>
+    <label>Galeriden seç<input type="file" accept="image/*"></label>
   </div>
   {% endif %}
   <button class="send" title="Gönder" aria-label="Gönder">{{ line("up") }}</button>

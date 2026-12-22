@@ -26,12 +26,19 @@ def main() -> None:
     key = os.environ.get("OPENROUTER_API_KEY")
     with httpx.Client() as http:
         model: Model = StandInModel()
-        voice = None
+        voice = photos = None
         if key:
             client = OpenRouterClient(http, key)
-            model, voice = OpenRouter(client, options.model), OpenRouterVoice(client)
+            model = photos = OpenRouter(client, options.model)
+            voice = OpenRouterVoice(client)
         app = create_app(
-            lambda: psycopg.connect(url), BgeM3(), model, page_reader(), voice, test_model=not key
+            lambda: psycopg.connect(url),
+            BgeM3(),
+            model,
+            page_reader(),
+            voice,
+            photos,
+            test_model=not key,
         )
         uvicorn.run(app, host=HOST, port=options.port)
 
