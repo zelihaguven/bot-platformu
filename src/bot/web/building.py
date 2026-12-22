@@ -27,6 +27,7 @@ from bot.building import (
 )
 from bot.embedding import Embed
 from bot.ingest import add_document
+from bot.marketplace import DESCRIPTION_LIMIT, bot_listings
 from bot.model import ModelUnavailable
 from bot.reading import PageReader
 from bot.sharing import (
@@ -44,6 +45,7 @@ _NAME_BYTES = 200
 _NAME_LIMIT = 80
 _TEXT_LIMIT = 20_000
 
+Description = Annotated[str, Form(max_length=DESCRIPTION_LIMIT)]
 Person = Annotated[int, Form()]
 Name = Annotated[str, Form(max_length=_NAME_LIMIT)]
 Text = Annotated[str, Form(max_length=_TEXT_LIMIT)]
@@ -93,9 +95,11 @@ class BuildingPages:
             "icons": ICONS,
             "name_limit": _NAME_LIMIT,
             "text_limit": _TEXT_LIMIT,
+            "description_limit": DESCRIPTION_LIMIT,
         }
         if bot_id is not None:
             context["upload_department"] = _upload_department(side, bot_id)
+            context["listings"] = bot_listings(db, user, bot_id)
             context["documents"] = bot_documents(db, user, bot_id)
             context["addable"] = addable_documents(db, user, bot_id)
         return self.templates.TemplateResponse(
@@ -104,7 +108,7 @@ class BuildingPages:
 
     def new(self, request: Request, user: int) -> HTMLResponse:
         with self.connect() as db:
-            return self.form(request, db, user, None, _fields("", "", "", _next_icon(db, user)))
+            return self.form(request, db, user, None, _fields("", "", "", _next_icon(db, user), ""))
 
     def create(
         self,
@@ -114,6 +118,7 @@ class BuildingPages:
         instructions: Text,
         icon: Name,
         glossary: Text = "",
+        description: Description = "",
         company: Annotated[bool, Form()] = False,
         department: Name = "",
     ) -> Response:
@@ -125,9 +130,9 @@ class BuildingPages:
                     and department not in _departments(read_sidebar(db, user))
                 ):
                     raise ValueError("Böyle bir departman yok.")
-                text = BotText(name, instructions, parse_glossary(glossary), icon)
+                text = BotText(name, instructions, parse_glossary(glossary), icon, description)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary, icon)
+                fields = _fields(name, instructions, glossary, icon, description)
                 fields |= {"company": "1" if company else "", "department": department}
                 return self.form(request, db, user, None, fields, [str(error)])
             only = department if company and department else None
@@ -148,13 +153,14 @@ class BuildingPages:
         instructions: Text,
         icon: Name,
         glossary: Text = "",
+        description: Description = "",
     ) -> Response:
         with self.connect() as db:
             read_bot(db, user, bot_id)
             try:
-                text = BotText(name, instructions, parse_glossary(glossary), icon)
+                text = BotText(name, instructions, parse_glossary(glossary), icon, description)
             except ValueError as error:
-                fields = _fields(name, instructions, glossary, icon)
+                fields = _fields(name, instructions, glossary, icon, description)
                 return self.form(request, db, user, bot_id, fields, [str(error)])
             save_bot(db, user, bot_id, text)
         return _to_bot(user, bot_id)
@@ -300,11 +306,21 @@ def _next_icon(db: psycopg.Connection, user: int) -> str:
 
 
 def _saved(text: BotText) -> dict[str, str]:
-    return _fields(text.name, text.instructions, _as_lines(text.glossary), text.icon)
+    return _fields(
+        text.name, text.instructions, _as_lines(text.glossary), text.icon, text.description
+    )
 
 
-def _fields(name: str, instructions: str, glossary: str, icon: str) -> dict[str, str]:
-    return {"name": name, "instructions": instructions, "glossary": glossary, "icon": icon}
+def _fields(
+    name: str, instructions: str, glossary: str, icon: str, description: str
+) -> dict[str, str]:
+    return {
+        "name": name,
+        "instructions": instructions,
+        "glossary": glossary,
+        "icon": icon,
+        "description": description,
+    }
 
 
 def _as_lines(glossary: Sequence[GlossaryTerm]) -> str:

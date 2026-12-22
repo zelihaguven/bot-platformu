@@ -1,15 +1,13 @@
 """Paylaşma ve kopya alma: kopya ayrı bottur, belge tek kalır, izni olmayan belgeyi göremez."""
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 import psycopg
 import pytest
-from test_ingest import LONG, fake_embed, make_pdf
+from people import TEXT, People, row_id, upload
 
 from bot.building import BotText, bot_documents, create_bot, read_bot, save_bot
-from bot.ingest import add_document
-from bot.reading import TextLayerReader
 from bot.sharing import (
     close_document,
     delete_bot,
@@ -20,89 +18,13 @@ from bot.sharing import (
 )
 from bot.web.document import read_page_image, read_part
 
-TEXT = BotText("Dikim botu", "Kısa yaz.", [("paça", "leg")], "leaf")
-
-
-@dataclass(frozen=True)
-class People:
-    """Ayşe'nin botunda kendi belgesi, Can'ın departmana açık belgesi ve şirket belgesi var."""
-
-    ayse: int
-    bora: int
-    can: int
-    admin: int
-    bot: int
-    own: int
-    of_can: int
-    of_company: int
-
-
-@pytest.fixture
-def folder(tmp_path: Path) -> Path:
-    return tmp_path
-
-
-@pytest.fixture
-def people(db: psycopg.Connection, folder: Path) -> People:
-    ayse, bora, can, admin = (
-        _id(
-            db,
-            "INSERT INTO users (name, department, is_admin) VALUES (%s, %s, %s) RETURNING id",
-            *row,
-        )
-        for row in (
-            ("Ayşe", "Dikim", False),
-            ("Bora", "Satış", False),
-            ("Can", "Dikim", False),
-            ("Yönetici", None, True),
-        )
-    )
-    bot = create_bot(db, ayse, TEXT)
-    own = _upload(db, folder, "Ayşe", ayse, bot)
-    of_can = _upload(db, folder, "Can", can, None, "department", "Dikim")
-    company_bot = create_bot(db, admin, TEXT, company=True)
-    of_company = _upload(db, folder, "Şirket", admin, company_bot, "company")
-    db.execute(
-        "INSERT INTO bot_documents VALUES (%s, %s), (%s, %s)", (bot, of_can, bot, of_company)
-    )
-    return People(ayse, bora, can, admin, bot, own, of_can, of_company)
-
-
-def _id(db: psycopg.Connection, query: str, *values: object) -> int:
-    row = db.execute(query.encode(), values).fetchone()
-    assert row is not None
-    return int(row[0])
-
-
-def _upload(
-    db: psycopg.Connection,
-    folder: Path,
-    name: str,
-    user: int,
-    bot: int | None,
-    visibility: str = "private",
-    department: str | None = None,
-    text: str = LONG,
-) -> int:
-    path = make_pdf(folder / f"{name}.pdf", [[text] * 4])
-    return add_document(
-        db,
-        path,
-        user,
-        TextLayerReader(),
-        fake_embed,
-        bot_id=bot,
-        visibility=visibility,
-        department=department,
-    ).document_id
-
 
 def _titles(db: psycopg.Connection, user: int, bot: int) -> list[str]:
     return [document.title for document in bot_documents(db, user, bot)]
 
 
 def _chunk(db: psycopg.Connection, document: int) -> int:
-    return _id(db, "SELECT min(id) FROM chunks WHERE document_id = %s", document)
+    return row_id(db, "SELECT min(id) FROM chunks WHERE document_id = %s", document)
 
 
 def test_the_preview_names_what_goes_and_what_stays(db: psycopg.Connection, people: People) -> None:
@@ -151,7 +73,7 @@ def test_someone_elses_document_does_not_go_even_if_asked(
 def test_an_own_document_outside_the_bot_does_not_go(
     db: psycopg.Connection, people: People, folder: Path
 ) -> None:
-    other = _upload(db, folder, "Başka", people.ayse, None)
+    other = upload(db, folder, "Başka", people.ayse, None)
 
     share_bot(db, people.ayse, people.bot, people.bora, [other])
 
@@ -170,7 +92,7 @@ def test_only_the_owner_shares_and_not_with_oneself(db: psycopg.Connection, peop
 def test_anyone_may_copy_a_company_bot_but_only_an_admin_changes_it(
     db: psycopg.Connection, people: People
 ) -> None:
-    company = _id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
+    company = row_id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
 
     copy = take_copy(db, people.bora, company)
 
@@ -191,8 +113,8 @@ def test_anyone_may_copy_a_company_bot_but_only_an_admin_changes_it(
 def test_a_copy_does_not_link_a_document_its_taker_cannot_see(
     db: psycopg.Connection, people: People, folder: Path
 ) -> None:
-    company = _id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
-    _upload(db, folder, "Dikim", people.admin, company, "department", "Dikim")
+    company = row_id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
+    upload(db, folder, "Dikim", people.admin, company, "department", "Dikim")
 
     copy = take_copy(db, people.bora, company)
 
@@ -205,9 +127,7 @@ def test_a_replaced_document_is_current_in_every_copy(
 ) -> None:
     copy = share_bot(db, people.ayse, people.bot, people.bora, [people.own])
 
-    again = _upload(
-        db, folder, "Ayşe", people.ayse, people.bot, text="Fabric is kept in a dry room"
-    )
+    again = upload(db, folder, "Ayşe", people.ayse, people.bot, text="Fabric is kept in a dry room")
 
     assert again == people.own
     part = read_part(db, people.bora, copy, _chunk(db, people.own), [])
@@ -217,19 +137,19 @@ def test_a_replaced_document_is_current_in_every_copy(
 def test_another_admin_replaces_the_same_company_document(
     db: psycopg.Connection, people: People, folder: Path
 ) -> None:
-    company = _id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
+    company = row_id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
     db.execute("UPDATE users SET is_admin = true WHERE id = %s", (people.can,))
 
-    assert _upload(db, folder, "Şirket", people.can, company, "company") == people.of_company
+    assert upload(db, folder, "Şirket", people.can, company, "company") == people.of_company
 
 
 def test_a_company_bot_takes_no_private_document(
     db: psycopg.Connection, people: People, folder: Path
 ) -> None:
-    company = _id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
+    company = row_id(db, "SELECT id FROM bots WHERE owner_id IS NULL")
 
     with pytest.raises(ValueError, match="Şirket botunun"):
-        _upload(db, folder, "Gizli", people.admin, company)
+        upload(db, folder, "Gizli", people.admin, company)
 
 
 @pytest.mark.parametrize("remove", [close_document, delete_document])
@@ -242,13 +162,13 @@ def test_a_withdrawn_document_is_gone_from_search_source_and_picture(
         "SELECT count(*) FROM search_chunks(%s, %s, %s::vector, 'needle') WHERE document_id = %s"
     )
     asked = (people.bora, copy, str([1.0] * 1024), people.own)
-    assert _id(db, found, *asked) > 0
+    assert row_id(db, found, *asked) > 0
     assert read_page_image(db, people.bora, copy, chunk)
 
     assert callable(remove)
     remove(db, people.ayse, people.own)
 
-    assert _id(db, found, *asked) == 0
+    assert row_id(db, found, *asked) == 0
     assert _titles(db, people.bora, copy) == []
     with pytest.raises(PermissionError):
         read_part(db, people.bora, copy, chunk, [])

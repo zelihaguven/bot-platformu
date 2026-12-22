@@ -127,6 +127,7 @@ nav h2 { margin: 18px 8px 4px; color: var(--side-soft); font-size: var(--small);
 nav h2 + ul { margin-top: 0; }
 nav small { display: block; overflow: hidden; color: var(--side-soft); font-size: 12px; font-weight: 450; line-height: 1.2; text-overflow: ellipsis; }
 nav a:has(small) { height: 42px; line-height: 1.3; }
+nav em { color: var(--side-strong); font-size: 12px; font-style: normal; }
 .new { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shape-2); }
 nav a:has(.new) { color: var(--side-strong); }
 nav .line:last-child:not(:first-child) { width: 13px; height: 13px; fill: currentColor; }
@@ -194,6 +195,17 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .bots b, .bots span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bots span { color: var(--soft); font-size: var(--small); }
 
+.market h1 { display: flex; align-items: center; justify-content: space-between; }
+.market h1 a { color: var(--accent); font-size: var(--small); font-weight: 500; letter-spacing: 0; }
+.market .bots { margin-top: 20px; }
+.market .bots a { grid-template-columns: 20px 190px minmax(0, 1fr) 120px; }
+.market #none { margin-top: 20px; }
+.search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--radius-large); }
+.search:focus-within { border-color: var(--accent); }
+.search .line { color: var(--soft); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: var(--read); }
+.search ::placeholder { color: var(--soft); opacity: 1; }
+
 /* Konuşma */
 #turns { flex: 1; width: min(100%, 808px); margin: 0 auto; padding: 24px 24px 0; overflow-y: auto; font-size: var(--read); overflow-wrap: anywhere; }
 .question { width: fit-content; max-width: 85%; margin-left: auto; padding: 7px 12px; border-radius: var(--radius-large); background: var(--fill); font-size: var(--text); white-space: pre-wrap; }
@@ -233,6 +245,7 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 /* Bot kurma sayfası */
 .page { flex: 1; padding: 24px max(24px, (100% - 640px) / 2) 48px; overflow-y: auto; }
 .page h2 { margin: 40px 0 8px; font-size: 17px; }
+.page > .fields:first-child h2:first-child { margin-top: 0; }
 .fields { display: grid; gap: 6px; }
 .fields > label, .fields > fieldset, .fields > div { margin-top: 14px; }
 .fields > label, legend { font-weight: 600; }
@@ -269,8 +282,28 @@ dialog { width: min(420px, 100% - 32px); margin: auto; padding: 20px; border: 0;
 dialog::backdrop { background: rgb(0 0 0 / .35); }
 .page dialog h2 { margin: 0 0 8px; }
 dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
+dialog form:has(h2) { flex-wrap: wrap; margin: 0; }
+dialog form h2, dialog form input { flex: 0 0 100%; }
+.offer > .shape { width: 56px; height: 56px; }
+.offer h2 { margin: 14px 0 2px; font-size: 23px; letter-spacing: -.015em; }
+.offer .lead { margin-top: 14px; font-size: var(--read); }
+.offer > form { margin-top: 20px; }
+.plain li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; overflow-wrap: anywhere; }
+.plain span { color: var(--soft); font-size: var(--small); text-align: right; }
+fieldset .plain { padding: 4px 0 8px 22px; }
+.queue li + li { padding-top: 14px; border-top: 1px solid var(--line); }
+.queue > li { padding-bottom: 14px; }
+.queue .head { display: flex; align-items: center; gap: 12px; }
+.queue .head p { flex: 1; }
+.queue .head .note { display: block; }
+.queue .open { padding: 4px 0 6px 32px; overflow-wrap: anywhere; }
+.queue h3 { margin-top: 16px; }
+.queue .text { white-space: pre-line; }
+.queue .row { margin-top: 20px; }
+.queue .plain li { padding: 5px 0; border: 0; }
 .unread { color: var(--caution); font-size: var(--small); }
 .errors { margin-bottom: 16px; padding: 8px 12px; border-radius: var(--radius); background: var(--alert-tint); color: var(--alert); }
+.errors a { color: inherit; }
 
 /* Hareket: göz kırpma sürekli ve seyrek; bot düşünürken yerinde seker, seçilen bot yerine oturur. */
 @media (prefers-reduced-motion: no-preference) {
@@ -304,4 +337,6 @@ dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
   .home { padding: 32px 16px; }
   .bots a { grid-template-columns: 20px minmax(0, 1fr); }
   .bots a span { display: none; }
+  .market .bots a { grid-template-columns: 20px minmax(0, 1fr); row-gap: 0; height: auto; padding-block: 8px; }
+  .market .bots span:first-of-type { display: block; grid-column: 2; white-space: normal; }
 }

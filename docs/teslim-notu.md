@@ -1,6 +1,6 @@
 # Teslim notu
 
-Bu platformu devralacak ekip için: ne çalışıyor, ne denenmedi, girişle marketplace nasıl eklenir.
+Bu platformu devralacak ekip için: ne çalışıyor, ne denenmedi, Entra ile giriş nasıl eklenir.
 Kurulum ve komutlar [README](../README.md) içindedir, burada tekrarlanmaz.
 
 ## Ne yapar
@@ -18,6 +18,7 @@ cevap verir ve bunu yazar. Bot soru ve cevapları kaydetmez; kayıt istenirse ek
 | PDF, Excel, Word yükleme | Gerçek PDF'lerle, örnek Excel ve Word dosyalarıyla denendi |
 | Soru ekranı, bot kurma ve paylaşma, kaynağı sayfa resminde gösterme | Çalışıyor |
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
+| Marketplace | Testlerle denendi |
 | Cevap akışı, resim sayfası okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
 | `compose.yml` | Hiç çalıştırılmadı |
 
@@ -75,33 +76,20 @@ kullanılırsa Microsoft'tan dönüş de böyle bir istektir; yalnız dönüş a
 
 Ekipten gerekenler: uygulama kaydı, dönüş adresi, yönetici rolüne atanacak kişiler, departman bilgisi.
 
-## Tasarım: marketplace
+## Marketplace
 
-Yazılmadı. Kişinin kendine bot aldığı sayfadır ve iki tür bot gösterir:
+Kişinin kendine bot aldığı yerdir ve iki tür bot gösterir: kullanabildiği şirket botları ve
+kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alınır. Kod:
+`src/bot/marketplace.py`.
 
-- **Şirket botları.** Zaten var: kişi doğrudan kullanır ya da `sharing.take_copy` ile kopyasını alır.
-- **Kişilerin önerdiği botlar.** Sahibi önerir, yönetici onaylar, isteyen kopyasını alır.
-
-Öneri, botun o anki halinin ayrı bir kaydı olmalıdır. Canlı bota bağlanırsa sahibi onaydan sonra
-talimatı değiştirebilir ve onaylanmamış metin yayılır.
-
-```sql
-bot_templates(id, name, instructions, icon, glossary, description,
-              submitted_by, approved_by, approved_at)   -- approved_at boşsa onay bekliyor
-template_documents(template_id, document_id)            -- boşsa belgesiz önerilmiştir
-```
-
-İşlevler: `submit(kişi, bot, belgeler)`, `approve(yönetici, şablon)`, `take_template(kişi, şablon)`.
-Sonuncusu `take_copy` gibi kişiye ait yeni bir bot açar.
-
-**Belgeler (karar, 22 Aralık):** öneren, belgeler de gelsin mi diye seçer. Gelsin derse belgeyi yalnız
-yetkisi olanlar görür.
-
-- Marketplace kimseye yeni belge izni vermez. Botu alanın kopyasına yalnız zaten görebildiği belgeler
-  bağlanır. Bu, bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
-- Öneri ekranı her belgenin adını ve kimin görebildiğini yazar. Sahibi isterse belgeyi önce şirkete
-  açar.
-- Botu alan, göremediği belgelerin adını ya da sayısını görmez.
+- **İlan, botun önerildiği andaki halidir.** Sahibi botunu değiştirince ilan değişmez; yeniden önerir,
+  onaylanınca eskisinin yerine geçer. Böylece onaylanmamış metin yayılmaz.
+- **Yeniden öneri yeni kayıttır.** Yönetici bir öneriyi incelerken sahibi yenisini yollarsa eski
+  sayfadan verilen onay geçmez.
+- **İlan kimseye belge izni vermez.** Öneren, belgeler de gelsin mi diye seçer. Bakan da alan da yalnız
+  zaten görebildiği belgeleri görür; başka belge olduğu ona söylenmez. Yönetici için de böyledir. Bu,
+  bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+- **Kaldırma:** öneren ya da yönetici kaldırır, alınmış kopyalar kalır.
 
 ## Bilinen sınırlar
 

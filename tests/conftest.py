@@ -4,6 +4,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from people import People, make_people
 
 SCHEMA = Path(__file__).parent.parent / "db" / "schema.sql"
 
@@ -20,3 +21,13 @@ def db() -> Iterator[psycopg.Connection]:
         connection.execute(SCHEMA.read_text(encoding="utf-8"))
         yield connection
         connection.rollback()
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    return tmp_path
+
+
+@pytest.fixture
+def people(db: psycopg.Connection, folder: Path) -> People:
+    return make_people(db, folder)
