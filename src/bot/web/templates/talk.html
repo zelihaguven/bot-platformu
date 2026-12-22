@@ -12,7 +12,7 @@
         {%- else %}Görebildiğin belge yok{% endif -%}
       </span>
       <div class="tools" data-fresh="tools">{{ pin(side.user, bot) }}
-        {%- if bot.owned %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
+        {%- if bot.editable %}<a class="icon" href="/bots/{{ bot.id }}?user={{ side.user.id }}" title="Botu düzenle" aria-label="Botu düzenle">{{ line("edit") }}</a>{% endif %}</div>
     </header>
     <div id="turns" aria-live="polite"></div>
     <div class="foot">

@@ -51,6 +51,9 @@ Docker yerine başka bir PostgreSQL (16 ya da sonrası, pgvector eklentili) kull
 veritabanına `db/schema.sql` ve `db/shared_glossary.sql` elle yüklenir. Veritabanı `C` yerel
 ayarıyla kurulmamalıdır: o ayarda "İ" küçük harfe çevrilmez ve büyük harfle yazılan terimler bulunmaz.
 
+Tablolar değişince veriyi silmeden güncellemek için `db/updates/` içindeki yeni betikler tarih
+sırasıyla birer kez çalıştırılır.
+
 Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 
 ```sh
@@ -89,6 +92,11 @@ cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve 
 
 Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Belgeler bot kurulunca
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.
+
+Botlar iki türlüdür. Kişisel botu yalnız sahibi kullanır ve düzenler; paylaşınca alıcıya ayrı bir
+kopyası gider ve sonraki değişiklikler ona ulaşmaz. Şirket botunu herkes kullanır, yalnız yönetici
+(`users.is_admin`) düzenler. Belgeler kopyalanmaz: yenilenen ya da silinen belge bütün kopyalarda
+değişir. Kod: `src/bot/sharing.py`.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
 dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,

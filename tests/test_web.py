@@ -166,7 +166,9 @@ def test_excel_source_opens_as_a_table_with_the_row_marked(filled: psycopg.Conne
 
 def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Connection) -> None:
     asked = _ask(filled, "Metal dedektörünün hassasiyeti kaç mm?").text
-    filled.execute("UPDATE documents SET visibility = 'private'")
+    filled.execute(
+        "UPDATE documents SET visibility = 'private', owner_id = (SELECT min(id) FROM users)"
+    )
 
     refused = _open_source(filled, asked, "Deneme 2")
 
@@ -229,7 +231,9 @@ def test_page_image_of_a_document_closed_to_the_user_is_refused(
     filled: psycopg.Connection,
 ) -> None:
     address = _image_address(_open_source(filled, _ask(filled, METAL).text).text)
-    filled.execute("UPDATE documents SET visibility = 'private'")
+    filled.execute(
+        "UPDATE documents SET visibility = 'private', owner_id = (SELECT min(id) FROM users)"
+    )
 
     refused = _page_image(filled, address, "Deneme 2")
 
@@ -371,7 +375,10 @@ def test_page_lists_only_what_the_chosen_user_can_use(filled: psycopg.Connection
 
 
 def test_documents_closed_to_the_user_are_not_named(filled: psycopg.Connection) -> None:
-    filled.execute("UPDATE documents SET visibility = 'private' WHERE title = 'Ölçü tablosu'")
+    filled.execute(
+        "UPDATE documents SET visibility = 'private', "
+        "owner_id = (SELECT min(id) FROM users) WHERE title = 'Ölçü tablosu'"
+    )
     ids = {"user": _id(filled, "users", "Deneme 2"), "bot": _id(filled, "bots", "Dikim botu")}
 
     html = _client(filled).get("/", params=ids).text

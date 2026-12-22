@@ -7,30 +7,23 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE users (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name       text NOT NULL,
-    department text
+    department text,
+    is_admin   boolean NOT NULL DEFAULT false  -- şirket botlarını ve belgelerini düzenler
 );
 
--- Botu kim kullanır? visibility: private = yalnız sahibi, department = o departman,
--- company = herkes. bot_users ise tek tek seçilen kişilerdir.
+-- owner_id dolu: kişinin kendi botu, yalnız o kullanır ve düzenler. Paylaşınca alıcıya kopyası gider.
+-- owner_id boş: şirket botu. Herkes, department doluysa o departman kullanır; yönetici düzenler.
 CREATE TABLE bots (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    owner_id     bigint NOT NULL REFERENCES users,
+    owner_id     bigint REFERENCES users,
     name         text NOT NULL,
     instructions text NOT NULL,
     icon         text NOT NULL DEFAULT 'drop',  -- building.ICONS'taki ad
-    visibility   text NOT NULL DEFAULT 'private'
-                 CHECK (visibility IN ('private', 'department', 'company')),
     department   text,
     -- Bir kez belge bağlanınca doğru olur ve öyle kalır: son belgesi çıkarılan ya da silinen bot
-    -- genel bilgiyle cevap vermeye başlamasın.
+    -- genel bilgiyle cevap vermeye başlamasın. Kopyaya da geçer.
     uses_documents boolean NOT NULL DEFAULT false,
-    CHECK (visibility <> 'department' OR department IS NOT NULL)
-);
-
-CREATE TABLE bot_users (
-    bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
-    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
-    PRIMARY KEY (bot_id, user_id)
+    CHECK (owner_id IS NULL OR department IS NULL)
 );
 
 -- Kişinin sabitlediği botlar. Erişimi kalkan bot burada kalabilir; liste usable_bots'tan geçer.
@@ -40,17 +33,19 @@ CREATE TABLE pinned_bots (
     PRIMARY KEY (user_id, bot_id)
 );
 
--- Kütüphane. visibility botlardakiyle aynı üç düzeydir.
+-- Kütüphane. owner_id boşsa belge şirketindir. visibility: private = sahibi ve belgeyi paylaştığı
+-- kişiler, department = o departman, company = herkes.
 CREATE TABLE documents (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    owner_id   bigint NOT NULL REFERENCES users,
+    owner_id   bigint REFERENCES users,
     title      text NOT NULL,
     visibility text NOT NULL DEFAULT 'private'
                CHECK (visibility IN ('private', 'department', 'company')),
     department text,
     language   regconfig NOT NULL DEFAULT 'turkish',  -- kelime araması ekleri buna göre atar
     unread     text[] NOT NULL DEFAULT '{}',          -- yüklemede okunamayan yerler
-    CHECK (visibility <> 'department' OR department IS NOT NULL)
+    CHECK (visibility <> 'department' OR department IS NOT NULL),
+    CHECK (visibility <> 'private' OR owner_id IS NOT NULL)
 );
 
 -- Yüklenen dosyanın aslı: okuyucu değişince belge yeniden yüklenmeden okunur.
@@ -77,17 +72,14 @@ END $$;
 CREATE TRIGGER uses_documents AFTER INSERT ON bot_documents
 FOR EACH ROW EXECUTE FUNCTION mark_uses_documents();
 
--- Bot belgeleriyle paylaşılınca kişilere verilen belge izni.
--- Belge ya da kişi bottan çıkarılırsa veya bot silinirse o paylaşımın izni de düşer.
+-- Botu belgeleriyle paylaşan kişinin alıcıya verdiği izin. Bota değil belgeye bağlıdır:
+-- alıcının kopyası ayrı bir bottur.
 CREATE TABLE document_permissions (
-    bot_id      bigint NOT NULL,
-    document_id bigint NOT NULL,
-    user_id     bigint NOT NULL,
-    PRIMARY KEY (user_id, document_id, bot_id),
-    FOREIGN KEY (bot_id, user_id) REFERENCES bot_users ON DELETE CASCADE,
-    FOREIGN KEY (bot_id, document_id) REFERENCES bot_documents ON DELETE CASCADE
+    document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
+    user_id     bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (user_id, document_id)
 );
-CREATE INDEX ON document_permissions (bot_id, document_id);
+CREATE INDEX ON document_permissions (document_id);
 
 -- Sözlük: Türkçe terimin belgelerdeki İngilizce karşılığı. bot_id boşsa terim ortaktır ve
 -- her botta geçer; doluysa yalnız o botta geçer.
@@ -114,15 +106,20 @@ CREATE TABLE chunks (
 );
 CREATE INDEX ON chunks (document_id);
 
+-- Bot ya da belgenin yönetimi: kendisininkini kişi, şirketinkini (sahibi boş) yönetici değiştirir.
+CREATE FUNCTION manages(p_user_id bigint, p_owner_id bigint) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (SELECT FROM users
+                   WHERE id = p_user_id AND (id = p_owner_id OR (p_owner_id IS NULL AND is_admin)))
+$$;
+
 -- Bir kişinin kullanabildiği botlar. Tanınmayan kişi hiçbirini kullanamaz.
 CREATE FUNCTION usable_bots(p_user_id bigint) RETURNS SETOF bigint
 LANGUAGE sql STABLE AS $$
     SELECT b.id
     FROM bots b JOIN users u ON u.id = p_user_id
-    WHERE b.visibility = 'company'
-       OR b.owner_id = u.id
-       OR (b.visibility = 'department' AND b.department = u.department)
-       OR EXISTS (SELECT FROM bot_users s WHERE s.bot_id = b.id AND s.user_id = u.id)
+    WHERE manages(u.id, b.owner_id)
+       OR (b.owner_id IS NULL AND (b.department IS NULL OR b.department = u.department))
 $$;
 
 -- Bir kişinin görebildiği belgeler. Tanınmayan kişi hiçbir şey görmez.
@@ -135,32 +132,6 @@ LANGUAGE sql STABLE AS $$
        OR (d.visibility = 'department' AND d.department = u.department)
        OR EXISTS (SELECT FROM document_permissions p
                   WHERE p.document_id = d.id AND p.user_id = u.id)
-$$;
-
--- Botu belgeleriyle birlikte bir kişiye açar. Bot sahibi yalnız kendi belgesini açabilir;
--- kişinin göremediği, geride kalan belgelerin adı döner.
-CREATE FUNCTION share_bot_documents(p_owner_id bigint, p_bot_id bigint, p_user_id bigint)
-RETURNS TABLE (left_behind text)
-LANGUAGE sql VOLATILE AS $$
-    INSERT INTO bot_users
-    SELECT id, p_user_id FROM bots WHERE id = p_bot_id AND owner_id = p_owner_id
-    ON CONFLICT DO NOTHING;
-
-    INSERT INTO document_permissions (bot_id, document_id, user_id)
-    SELECT b.id, d.id, p_user_id
-    FROM bots b
-    JOIN bot_documents bd ON bd.bot_id = b.id
-    JOIN documents d ON d.id = bd.document_id
-    WHERE b.id = p_bot_id AND b.owner_id = p_owner_id AND d.owner_id = p_owner_id
-    ON CONFLICT DO NOTHING;
-
-    SELECT d.title
-    FROM bots b
-    JOIN bot_documents bd ON bd.bot_id = b.id
-    JOIN documents d ON d.id = bd.document_id
-    WHERE b.id = p_bot_id AND b.owner_id = p_owner_id
-      AND d.id NOT IN (SELECT visible_documents(p_user_id))
-    ORDER BY d.title
 $$;
 
 -- Bir kişinin bu botta arayabildiği belgeler. İki arama da yalnız buradan geçer.

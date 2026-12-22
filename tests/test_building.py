@@ -75,7 +75,7 @@ def test_new_bot_is_private_and_keeps_its_own_glossary(
 ) -> None:
     page = _create(client, owner, "raf = shelf\n\n koli=box ")
 
-    assert db.execute("SELECT name, visibility FROM bots").fetchall() == [("Depo botu", "private")]
+    assert db.execute("SELECT name, owner_id FROM bots").fetchall() == [("Depo botu", int(owner))]
     html = client.get(page, params={"user": owner}).text
     assert "koli = box\nraf = shelf" in html
 
@@ -174,7 +174,7 @@ def test_only_the_owner_can_change_a_bot(
     db: psycopg.Connection, client: TestClient, owner: str, tmp_path: Path
 ) -> None:
     page = _create(client, owner)
-    db.execute("UPDATE bots SET visibility = 'company'")
+    db.execute("UPDATE bots SET owner_id = NULL")
     other = _user(db, "Diğer")
     fields = {"user": other, "name": "x", "instructions": "x", "icon": "leaf", "document": "1"}
 
@@ -217,7 +217,7 @@ def test_pinned_bot_comes_first_only_for_that_person(
         "/bots", data={"user": owner, "name": "Arşiv", "instructions": "Yaz.", "icon": "leaf"}
     )
     page = _create(client, owner)
-    db.execute("UPDATE bots SET visibility = 'company'")
+    db.execute("UPDATE bots SET owner_id = NULL")
     bot, other = int(page.rsplit("/", 1)[1]), int(_user(db, "Diğer"))
 
     client.post(f"{page}/pin", data={"user": owner, "pinned": "true"})
@@ -230,7 +230,7 @@ def test_pinned_bot_comes_first_only_for_that_person(
     assert _listed(db, int(owner)) == [("Arşiv", False), ("Depo botu", False)]
 
     client.post(f"{page}/pin", data={"user": str(other), "pinned": "true"})
-    db.execute("UPDATE bots SET visibility = 'private' WHERE id = %s", (bot,))
+    db.execute("UPDATE bots SET owner_id = %s WHERE id = %s", (owner, bot))
     assert _listed(db, other) == [("Arşiv", False)]
 
 
