@@ -18,6 +18,7 @@ from bot.marketplace import (
     State,
     approve_listing,
     bot_listings,
+    listing_documents,
     listing_text,
     listings,
     read_listing,
@@ -188,6 +189,7 @@ class MarketplacePages:
             waiting=[(item, days_ago(item.submitted_at)) for item in waiting],
             chosen=chosen,
             text=listing_text(db, user, chosen.id) if chosen else None,
+            documents=listing_documents(db, user, chosen.id) if chosen else [],
             reason_limit=_REASON_LIMIT,
             error=error,
         )

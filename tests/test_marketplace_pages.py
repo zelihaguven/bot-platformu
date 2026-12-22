@@ -10,7 +10,7 @@ from people import People
 from test_building import _client
 
 from bot.building import read_bot
-from bot.marketplace import bot_listings, submit_listing, waiting_listings
+from bot.marketplace import bot_listings, listing_documents, submit_listing, waiting_listings
 from bot.reading import TextLayerReader
 from bot.web.marketplace import days_ago
 from bot.web.sidebar import read_sidebar
@@ -110,6 +110,29 @@ def test_the_queue_and_its_count_are_only_for_admins(
         client.get(f"/marketplace/submit/{people.bot}", params={"user": people.bora}).status_code
         == 403
     )
+
+
+def test_the_admin_sees_who_can_see_each_document_but_not_the_hidden_ones(
+    db: psycopg.Connection, client: TestClient, people: People
+) -> None:
+    _offer(client, people)
+
+    def shown() -> list[tuple[str, str]]:
+        queue = _get(client, "/marketplace/waiting", people.admin)
+        return re.findall(r"<li>(\S+) <span>(.*?)</span></li>", queue)
+
+    assert shown() == [("Şirket", "şirketteki herkes")]
+
+    db.execute("UPDATE users SET department = 'Dikim' WHERE id = %s", (people.admin,))
+    db.execute("INSERT INTO document_permissions VALUES (%s, %s)", (people.own, people.admin))
+    assert shown() == [
+        ("Ayşe", "yalnız izin verilen kişiler"),
+        ("Can", "Dikim departmanı"),
+        ("Şirket", "şirketteki herkes"),
+    ]
+    (waiting,) = waiting_listings(db, people.admin)
+    with pytest.raises(PermissionError):
+        listing_documents(db, people.ayse, waiting.id)
 
 
 def test_a_company_bot_is_offered_without_a_listing(

@@ -21,9 +21,16 @@
           <h3>Sözlük</h3>
           <p class="text">{% for term, equivalent in text.glossary %}{{ term }} = {{ equivalent }}{{ "\n" if not loop.last }}{% endfor %}</p>
           {% endif %}
-          {% if item.documents %}
+          {% if documents %}
           <h3>Belgeler</h3>
-          <ul class="plain">{% for title in item.documents %}<li>{{ title }}</li>{% endfor %}</ul>
+          <ul class="plain">
+            {% for document in documents %}
+            <li>{{ document.title }} <span>
+              {%- if document.visibility == "company" %}şirketteki herkes
+              {%- elif document.visibility == "department" %}{{ document.department }} departmanı
+              {%- else %}yalnız izin verilen kişiler{% endif %}</span></li>
+            {% endfor %}
+          </ul>
           {% endif %}
           <form class="row" action="/marketplace/{{ item.id }}/approve" method="post">
             <input type="hidden" name="user" value="{{ side.user.id }}">
