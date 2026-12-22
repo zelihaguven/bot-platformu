@@ -1,0 +1,76 @@
+"""Sayfayı resminden okuyan okuyucu: tablo satırları başlıklarıyla, okunamayan yer işaretli."""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from bot.document import Element, ElementKind, SourceLocation
+from bot.model import ImageModel, OpenRouter, ReplyIncomplete
+from bot.reading import Page, PageReader, ReadPage, TextLayerReader
+from bot.tables import labeled_row
+
+_PROMPT = Path(__file__).parent / "prompts" / "page.md"
+_UNREAD_MARK = "(okunamadı)"
+_DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
+
+
+def page_reader() -> PageReader:
+    """Anahtar varsa görsel model, yoksa yalnız metin katmanı."""
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        return TextLayerReader()
+    return VisionReader(OpenRouter(httpx.Client(), key, _DEFAULT_MODEL))
+
+
+class _Block(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["heading", "text", "table"]
+    text: str
+    header: list[str]
+    rows: list[list[str]]
+
+
+class _PageReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    blocks: list[_Block]
+    fully_read: bool
+
+
+class VisionReader:
+    def __init__(self, model: ImageModel) -> None:
+        self._model = model
+        self._prompt = _PROMPT.read_text(encoding="utf-8")
+
+    def read(self, page: Page) -> ReadPage:
+        """Yarım ya da bozuk cevapta sayfa okunmamış sayılır. Servise ulaşılamazsa hata yükselir:
+        belge yarım yazılmaz."""
+        try:
+            reply = _PageReply.model_validate_json(
+                self._model.read_image(self._prompt, page.image(), _PageReply.model_json_schema())
+            )
+        except (ReplyIncomplete, ValidationError):
+            return ReadPage(page.number, [], complete=False)
+        location = SourceLocation(page=page.number)
+        elements = [
+            Element(kind, line, location) for block in reply.blocks for kind, line in _lines(block)
+        ]
+        unread = any(_UNREAD_MARK in element.text for element in elements)
+        return ReadPage(page.number, elements, complete=reply.fully_read and not unread)
+
+
+def _lines(block: _Block) -> Iterator[tuple[ElementKind, str]]:
+    if block.kind == "table":
+        for row in block.rows:
+            # Hücre sayısı tutmayan satırda değer yanlış başlığın altına düşerdi.
+            header = block.header if len(block.header) == len(row) else []
+            if any(row):
+                yield ElementKind.TABLE_ROW, labeled_row(header, row)
+    elif block.text.strip():
+        kind = ElementKind.HEADING if block.kind == "heading" else ElementKind.TEXT
+        yield kind, block.text.strip()

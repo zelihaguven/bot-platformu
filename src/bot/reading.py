@@ -1,6 +1,7 @@
 """PDF'i sayfa sayfa öğelere çevirir. Sayfayı kimin okuyacağı değiştirilebilir."""
 
 import io
+import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -11,7 +12,9 @@ import pypdfium2
 
 from bot.document import Element, ElementKind, SourceLocation
 
-_IMAGE_DPI = 200
+_MAX_IMAGE_SIDE = 2576
+_MAX_IMAGE_PIXELS = 3_600_000
+"""Claude'un küçültmeden baktığı en büyük resim; fazlası sunucuda küçülür, küçük yazı bozulur."""
 _MIN_PAGE_LETTERS = 200
 """Bundan az harf veren sayfa büyük olasılıkla resimdir; deneme belgelerinde böyle ayrıldı."""
 _HEADING_RE = re.compile(
@@ -32,8 +35,12 @@ class Page:
 
     def image(self) -> bytes:
         """Sayfanın PNG resmi; görsel modele gönderilecek olan budur."""
+        width, height = self._page.get_size()
+        scale = min(
+            _MAX_IMAGE_SIDE / max(width, height), math.sqrt(_MAX_IMAGE_PIXELS / (width * height))
+        )
         buffer = io.BytesIO()
-        self._page.render(scale=_IMAGE_DPI / 72).to_pil().save(buffer, format="PNG")
+        self._page.render(scale=scale).to_pil().save(buffer, format="PNG")
         return buffer.getvalue()
 
 

@@ -6,19 +6,21 @@ import psycopg
 
 from bot.embedding import BgeM3
 from bot.ingest import read_again
-from bot.reading import TextLayerReader
+from bot.model import ModelUnavailable
+from bot.vision import page_reader
 
 
 def main() -> None:
     embed = BgeM3()
+    reader = page_reader()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         waiting = db.execute(
             "SELECT id, title FROM documents WHERE unread <> '{}' ORDER BY id"
         ).fetchall()
         for document_id, title in waiting:
             try:
-                added = read_again(db, document_id, TextLayerReader(), embed)
-            except ValueError as error:
+                added = read_again(db, document_id, reader, embed)
+            except (ValueError, ModelUnavailable) as error:
                 print(f"{title}: değişmedi. {error}")
                 continue
             print(f"{title}: {added.chunks} parça")

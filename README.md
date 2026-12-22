@@ -32,11 +32,14 @@ Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 ```
 
-İlk yüklemede vektör modeli (yaklaşık 2,3 GB) iner ve bilgisayarda kalır. Model yerelde çalışır,
-yükleme sırasında belge dışarı gitmez. Soru sorulunca bulunan parçalar dil modeline gider.
+İlk yüklemede vektör modeli (yaklaşık 2,3 GB) iner ve bilgisayarda kalır. Model yerelde çalışır.
+Soru sorulunca bulunan parçalar dil modeline gider.
 
 PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
 olmayan formül) yüklemede yazılır.
+
+`OPENROUTER_API_KEY` tanımlıysa PDF sayfalarını görsel model okur: sayfaların resmi, veri saklamayan
+sağlayıcıya gider. Anahtar yoksa yalnız metin katmanı okunur ve yüklemede hiçbir şey dışarı gitmez.
 
 Dosyanın aslı DB'de saklanır. Okuyucu değişince `uv run python -m bot.reread`, tam okunamamış
 belgeleri yeniden yüklemeden okur.
