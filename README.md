@@ -13,7 +13,11 @@ Belgelerden kısa ve kaynaklı cevap veren botlar. Tek sunucuda çalışır, tar
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; cevap, kaynak denetimi, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
-- `tests/`: parçalama, yükleme, izin, sözlük ve arama testleri
+- `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
+  çağırır
+- `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
+- `src/bot/demo.py`, `examples/`: uydurma kullanıcı, bot ve belgeler
+- `tests/`: parçalama, yükleme, izin, sözlük, arama ve ekran testleri
 
 ## Çalıştırma
 
@@ -48,3 +52,13 @@ Soru sorma (`OPENROUTER_API_KEY` ister):
 ```sh
 uv run python -m bot.ask "Metal dedektörünün hassasiyeti kaç mm?" --user 1 --bot 1
 ```
+
+Soru sorma ekranı:
+
+```sh
+uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında: uydurma örnekler
+uv run python -m bot.web    # http://localhost:8000
+```
+
+Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
+cevap kaydedilmez. `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.

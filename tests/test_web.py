@@ -1,0 +1,155 @@
+"""Ekran gerçek DB'de, örnek belgeler ve deneme modeliyle denenir."""
+
+from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
+from typing import Any, NamedTuple
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from bot.demo import load
+from bot.model import Model, ModelUnavailable
+from bot.stand_in import StandInModel
+from bot.web.app import create_app
+
+NEEDLE = "İğne kaç saatte bir değiştirilir?"
+
+
+class Reply(NamedTuple):
+    status_code: int
+    text: str
+
+
+class BrokenModel:
+    def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
+        raise ModelUnavailable("gizli ayrıntı")
+
+
+def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+    return [[1.0] * 1024 for _ in texts]
+
+
+@pytest.fixture
+def filled(db: psycopg.Connection) -> psycopg.Connection:
+    load(db, fake_embed)
+    return db
+
+
+def _client(
+    db: psycopg.Connection, model: Model | None = None, *, test_model: bool = True
+) -> TestClient:
+    app = create_app(
+        lambda: nullcontext(db), fake_embed, model or StandInModel(), test_model=test_model
+    )
+    return TestClient(app, base_url="http://localhost")
+
+
+def _id(db: psycopg.Connection, table: str, name: str) -> int:
+    row = db.execute(f"SELECT id FROM {table} WHERE name = '{name}'".encode()).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _ask(
+    db: psycopg.Connection,
+    question: str,
+    bot: str = "Dikim botu",
+    user: str = "Deneme 1",
+    model: Model | None = None,
+    earlier: Mapping[str, str] | None = None,
+) -> Reply:
+    ids = {"user": str(_id(db, "users", user)), "bot": str(_id(db, "bots", bot))}
+    fields = ids | {"question": question} | dict(earlier or {})
+    response = _client(db, model).post("/ask", data=fields)
+    return Reply(response.status_code, response.text)
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "place"),
+    [
+        ("Metal dedektörünün hassasiyeti kaç mm?", "1,0 mm", "s. 2"),
+        ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü sayfası, satır 3"),
+        ("Ara kontrolde kaç parça ölçülür?", "20 parça", "Ara kontrol"),
+    ],
+    ids=["pdf", "excel", "word"],
+)
+def test_answer_is_shown_with_its_document_and_place(
+    filled: psycopg.Connection, question: str, text: str, place: str
+) -> None:
+    html = _ask(filled, question).text
+
+    assert "is-answer" in html and text in html
+    assert f'<span class="place">{place}</span>' in html
+
+
+@pytest.mark.parametrize(
+    ("question", "bot", "kind", "text"),
+    [
+        ("Yıllık izin kaç gün?", "Dikim botu", "is-not_found", "Belgelerde bulamadım."),
+        ("Paça ağzı kaç cm?", "Taranmış föy botu", "is-unreadable", "Okunabilen belge yok."),
+        ("Merhaba", "Yazım yardımcısı", "is-general", "Genel bilgi"),
+    ],
+)
+def test_other_kinds_of_answer_show_no_source(
+    filled: psycopg.Connection, question: str, bot: str, kind: str, text: str
+) -> None:
+    html = _ask(filled, question, bot).text
+
+    assert kind in html and text in html
+    assert "Kaynaklar" not in html
+
+
+def test_clarifying_question_is_answered_in_the_same_turn(filled: psycopg.Connection) -> None:
+    asked = _ask(filled, NEEDLE).text
+    assert "is-clarify" in asked and f'name="first_question" value="{NEEDLE}"' in asked
+
+    earlier = {"first_question": NEEDLE, "asked": "Hangi belge?"}
+    assert "24 saatte" in _ask(filled, "el kitabı", earlier=earlier).text
+    assert "8 saatte" in _ask(filled, "kalite talimatı", earlier=earlier).text
+    assert "varsaydım" in _ask(filled, "bilmiyorum", earlier=earlier).text
+
+
+def test_page_lists_only_what_the_chosen_user_can_use(filled: psycopg.Connection) -> None:
+    client = _client(filled)
+
+    first = client.get("/", params={"user": _id(filled, "users", "Deneme 1")}).text
+    second = client.get("/", params={"user": _id(filled, "users", "Deneme 2")}).text
+
+    assert "Taranmış föy botu" in first and "Taranmış föy botu" not in second
+    refused = _ask(filled, "Paça ağzı?", "Taranmış föy botu", "Deneme 2")
+    assert refused.status_code == 403 and "sana açık değil" in refused.text
+
+
+def test_documents_closed_to_the_user_are_not_named(filled: psycopg.Connection) -> None:
+    filled.execute("UPDATE documents SET visibility = 'private' WHERE title = 'Ölçü tablosu'")
+    ids = {"user": _id(filled, "users", "Deneme 2"), "bot": _id(filled, "bots", "Dikim botu")}
+
+    html = _client(filled).get("/", params=ids).text
+
+    assert "Kalite talimatı" in html and "Ölçü tablosu" not in html
+
+
+def test_test_model_is_announced_only_when_it_is_used(filled: psycopg.Connection) -> None:
+    assert "Deneme modeli." in _client(filled).get("/").text
+    assert "Deneme modeli." not in _client(filled, test_model=False).get("/").text
+
+
+def test_model_failure_is_told_without_its_detail(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, NEEDLE, model=BrokenModel())
+
+    assert reply.status_code == 503
+    assert "Şu an cevap veremiyorum" in reply.text and "gizli ayrıntı" not in reply.text
+
+
+def test_question_is_not_run_as_html(filled: psycopg.Connection) -> None:
+    html = _ask(filled, f'"><script>x</script> {NEEDLE}').text
+
+    assert "is-clarify" in html and "<script>" not in html
+
+
+def test_empty_database_opens_and_other_hosts_are_refused(db: psycopg.Connection) -> None:
+    client = _client(db)
+
+    assert "python -m bot.demo" in client.get("/").text
+    assert client.get("/", headers={"host": "baska-site.example"}).status_code == 400

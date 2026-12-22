@@ -1,0 +1,155 @@
+:root {
+  --ink: #1b2430;
+  --soft-ink: #5a6675;
+  --line: #d9dfe5;
+  --ground: #f3f5f7;
+  --paper: #fff;
+  --accent: #14566b;
+  --accent-ground: #e4eff2;
+  --warning: #7a4b00;
+  --warning-ground: #fff1d1;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  height: 100dvh;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+button, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.note, small { color: var(--soft-ink); font-size: 13px; }
+
+/* Sol sütun: botlar üstte, deneme kullanıcısı altta */
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 12px;
+  overflow-y: auto;
+  background: var(--ground);
+  border-right: 1px solid var(--line);
+}
+.brand { padding: 0 12px; font-weight: 600; }
+nav { display: grid; gap: 2px; }
+nav h2, .who label { color: var(--soft-ink); font-size: 13px; font-weight: 400; }
+nav h2, nav .note { padding: 0 12px 4px; }
+nav a {
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+nav a small { display: block; }
+nav a:hover { background: var(--line); }
+nav a[aria-current] { background: var(--accent); color: #fff; }
+nav a[aria-current] small { color: inherit; }
+.who { display: grid; gap: 4px; margin-top: auto; padding: 0 12px; }
+.who select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+/* Konuşma */
+main { display: flex; flex-direction: column; min-height: 0; }
+.test-model {
+  padding: 8px 24px;
+  background: var(--warning-ground);
+  color: var(--warning);
+  font-size: 14px;
+}
+#talk { flex: 1; overflow-y: auto; }
+#talk header, #turns, main > .ask { width: 100%; max-width: 768px; margin: 0 auto; padding: 0 24px; }
+#talk header { padding-block: 32px 8px; color: var(--soft-ink); }
+h1 { color: var(--ink); font-size: 26px; line-height: 1.25; text-wrap: balance; }
+#talk header summary { cursor: pointer; }
+#talk header ul { padding-left: 36px; }
+
+.turn { padding: 16px 0; }
+.question {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 16px auto;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--accent-ground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.waiting { color: var(--soft-ink); }
+.answer { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.answer .text { font-size: 18px; white-space: pre-wrap; }
+.is-not_found .text, .is-unreadable .text { color: var(--soft-ink); }
+.is-error .text { color: #9b1c1c; }
+.assumption { color: var(--soft-ink); }
+.label {
+  width: fit-content;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--warning-ground);
+  color: var(--warning);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sources { display: grid; gap: 4px; justify-items: start; }
+.sources summary { color: var(--accent); cursor: pointer; }
+.sources .place { color: var(--soft-ink); }
+.sources .place::before { content: "· "; }
+blockquote { margin: 4px 0 8px 18px; padding: 6px 12px; background: var(--ground); font-size: 15px; }
+
+/* Soru kutusu */
+main > .ask { padding-block: 12px 16px; }
+main > .ask .note { padding-top: 6px; }
+.field {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid #9aa6b2;
+  border-radius: 10px;
+  background: var(--paper);
+}
+.field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.field textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  padding: 6px 8px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  field-sizing: content;
+}
+.field textarea::placeholder { color: var(--soft-ink); opacity: 1; }
+.field button {
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.field button:hover { background: #0e4253; }
+body[data-waiting] .field button { opacity: .5; cursor: default; }
+
+@media (max-width: 720px) {
+  body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  aside { gap: 8px; max-height: 40dvh; padding: 12px; border: 0; border-bottom: 1px solid var(--line); }
+  .brand, nav h2 { display: none; }
+  nav { display: flex; overflow-x: auto; }
+  nav a { flex: none; }
+  .who { grid-template-columns: auto 1fr; align-items: center; margin: 0; }
+  #talk header, #turns, main > .ask, .test-model { padding-inline: 16px; }
+}
