@@ -2,6 +2,8 @@
 
 import re
 import unicodedata
+from collections.abc import Iterable
+from typing import Literal
 
 UPPER = "A-ZÇĞİÖŞÜ"
 _LOWER = "a-zçğıöşü"
@@ -56,3 +58,16 @@ def identifiers_in(text: str) -> set[str]:
     quoted = {fold_identifier(match) for match in _BACKTICK_RE.findall(canon)}
     remainder = _BACKTICK_RE.sub(" ", canon)
     return quoted | {fold_identifier(m.group(0)) for m in _IDENTIFIER_RE.finditer(remainder)}
+
+
+_TURKISH_WORD_RE = re.compile(r"\w*[ğışĞİŞ]\w*|\b(?:ve|bir|bu|ile|veya|için|olarak)\b")
+_ENGLISH_WORD_RE = re.compile(r"\b(?:the|and|of|to|for|is|in|with|or)\b")
+
+
+def guess_language(texts: Iterable[str]) -> Literal["turkish", "english"]:
+    """Kelime aramasının ekleri hangi dile göre atacağı. Eşitlikte İngilizce."""
+    turkish = english = 0
+    for text in texts:
+        turkish += len(_TURKISH_WORD_RE.findall(text))
+        english += len(_ENGLISH_WORD_RE.findall(text.lower()))
+    return "turkish" if turkish > english else "english"

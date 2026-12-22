@@ -1,0 +1,135 @@
+"""Yükleme, elde üretilen küçük PDF'lerle ve sahte vektörlerle denenir."""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from bot.document import Element, ElementKind, SourceLocation
+from bot.ingest import Added, add_document
+from bot.reading import Page, PageReader, ReadPage, TextLayerReader, read_pdf
+
+LONG = "The needle must be changed after every shift and for each new style."
+
+
+def make_pdf(path: Path, pages: Sequence[Sequence[str]]) -> Path:
+    """Her sayfası verilen satırlardan oluşan PDF; boş sayfa resim sayfasının yerini tutar."""
+    kids = " ".join(f"{4 + 2 * index} 0 R" for index in range(len(pages)))
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for index, lines in enumerate(pages):
+        text = " ".join(f"({line}) Tj T*" for line in lines)
+        stream = f"BT /F1 10 Tf 14 TL 40 700 Td {text} ET"
+        objects.append(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * index} 0 R >>"
+        )
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    body = "%PDF-1.4\n"
+    offsets = []
+    for number, content in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += f"{number} 0 obj\n{content}\nendobj\n"
+    table = "".join(f"{offset:010} 00000 n \n" for offset in offsets)
+    body += (
+        f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
+        f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(body)}\n%%EOF"
+    )
+    path.write_bytes(body.encode("latin-1"))
+    return path
+
+
+def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+    return [[1.0] * 1024 for _ in texts]
+
+
+class FakeVisionReader:
+    """Görsel model gibi: sayfanın resmini alır, metni kendisi söyler."""
+
+    def read(self, page: Page) -> ReadPage:
+        assert page.image().startswith(b"\x89PNG")
+        element = Element(
+            ElementKind.TEXT, f"Seen page {page.number}", SourceLocation(page=page.number)
+        )
+        return ReadPage(page.number, [element], complete=True)
+
+
+@pytest.fixture
+def filled(db: psycopg.Connection) -> psycopg.Connection:
+    db.execute("INSERT INTO users (name) VALUES ('A'), ('B')")
+    db.execute(
+        "INSERT INTO bots (owner_id, name, instructions) "
+        "SELECT id, 'Bot ' || name, '' FROM users ORDER BY id"
+    )
+    return db
+
+
+def _add(
+    db: psycopg.Connection, path: Path, reader: PageReader | None = None, bot: str | None = None
+) -> Added:
+    (owner_id,) = db.execute("SELECT id FROM users WHERE name = 'A'").fetchone() or (None,)
+    (bot_id,) = db.execute("SELECT id FROM bots WHERE name = %s", (bot,)).fetchone() or (None,)
+    assert owner_id is not None
+    return add_document(db, path, owner_id, reader or TextLayerReader(), fake_embed, bot_id=bot_id)
+
+
+def test_text_reader_finds_headings_and_marks_image_pages(tmp_path: Path) -> None:
+    path = make_pdf(tmp_path / "a.pdf", [["5.4.2 Needle Change Policy", *[LONG] * 4], []])
+
+    first, second = read_pdf(path, TextLayerReader())
+
+    assert first.elements[0].kind is ElementKind.HEADING
+    assert [element.kind for element in first.elements[1:]] == [ElementKind.TEXT] * 4
+    assert (first.complete, second.complete) == (True, False)
+    assert second.elements == []
+
+
+def test_numbered_steps_are_not_headings(tmp_path: Path) -> None:
+    path = make_pdf(tmp_path / "a.pdf", [["1. Stop the machine", "7. METAL DETECTION"]])
+
+    (page,) = read_pdf(path, TextLayerReader())
+
+    assert [element.kind for element in page.elements] == [ElementKind.TEXT, ElementKind.HEADING]
+
+
+def test_uploaded_document_is_found_with_its_page(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = make_pdf(tmp_path / "Kitap.pdf", [["Fabric is stored in a dry room"], [LONG] * 4])
+
+    added = _add(filled, path, bot="Bot A")
+
+    assert added.incomplete_pages == [1]
+    rows = filled.execute(
+        "SELECT d.title, d.visibility, d.language::text, c.page FROM search_words("
+        "(SELECT id FROM users WHERE name = 'A'), (SELECT id FROM bots WHERE name = 'Bot A'), "
+        "'needles', 5) s JOIN chunks c ON c.id = s.chunk_id "
+        "JOIN documents d ON d.id = c.document_id"
+    ).fetchall()
+    assert rows == [("Kitap", "private", "english", 2)]
+
+
+def test_another_reader_can_read_image_pages(filled: psycopg.Connection, tmp_path: Path) -> None:
+    added = _add(filled, make_pdf(tmp_path / "resim.pdf", [[], []]), FakeVisionReader())
+
+    assert added.incomplete_pages == []
+    chunks = filled.execute("SELECT page, content FROM chunks ORDER BY page").fetchall()
+    assert chunks == [(1, "Seen page 1"), (2, "Seen page 2")]
+
+
+def test_a_document_without_text_is_refused(filled: psycopg.Connection, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="okunabilir metin yok"):
+        _add(filled, make_pdf(tmp_path / "resim.pdf", [[]]))
+
+
+def test_a_document_cannot_be_added_to_someone_elses_bot(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    with pytest.raises(PermissionError):
+        _add(filled, make_pdf(tmp_path / "a.pdf", [[LONG] * 4]), bot="Bot B")
+
+    assert filled.execute("SELECT count(*) FROM documents").fetchone() == (0,)
