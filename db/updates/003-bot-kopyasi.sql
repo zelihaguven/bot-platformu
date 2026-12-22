@@ -1,6 +1,6 @@
--- Eski veritabanını verisi silinmeden paylaşmanın kopya modeline geçirir. Bir kez çalıştırılır.
+-- Uygulandıysa: EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'is_admin')
+-- Eski veritabanını verisi silinmeden paylaşmanın kopya modeline geçirir.
 -- Birden çok kişiye açık botlar şirket botu olur, en eski kullanıcı yönetici olur.
-BEGIN;
 DO $$ BEGIN
     IF EXISTS (SELECT FROM bot_users) THEN
         RAISE EXCEPTION 'Tek tek kişilere açılmış bot var; bu betik onları taşımaz';
@@ -47,5 +47,3 @@ LANGUAGE sql STABLE AS $$
     WHERE manages(u.id, b.owner_id)
        OR (b.owner_id IS NULL AND (b.department IS NULL OR b.department = u.department))
 $$;
-
-COMMIT;
