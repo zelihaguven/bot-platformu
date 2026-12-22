@@ -9,6 +9,7 @@ import pytest
 
 from bot.answering import (
     NOT_FOUND_TEXT,
+    UNCLEAR_TEXT,
     UNCONFIRMED_TEXT,
     UNREADABLE_TEXT,
     Answer,
@@ -194,8 +195,7 @@ def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
 
     final = said(
         (1, "set at 1.0 mm", "Hassasiyet 1,0 mm."),
-        assumption="Dedektörü varsaydım.",
-        full_question="",
+        full_question="Dedektörün iğne hassasiyeti kaç?",
     )
     del final["question"]
     model = ScriptedModel(final)
@@ -203,9 +203,18 @@ def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
     second = _ask(filled, model, "bilmiyorum", earlier=asked)
 
     ((_, user, schema),) = model.calls
-    assert schema["properties"]["kind"]["enum"] == ["answer", "not_found"]
+    assert schema["properties"]["kind"]["enum"] == ["answer", "unclear", "not_found"]
     assert all(text in user for text in ("needle sensitivity", "Hangi makine?", "bilmiyorum"))
-    assert as_text(second).startswith("Dedektörü varsaydım.\nHassasiyet 1,0 mm.")
+    assert as_text(second).startswith(
+        "Şunu anladım: Dedektörün iğne hassasiyeti kaç?\nHassasiyet 1,0 mm."
+    )
+
+
+def test_a_question_nobody_can_understand_is_asked_again(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, ScriptedModel(said(kind="unclear")))
+
+    assert (reply.kind, reply.text) == (AnswerKind.UNCLEAR, UNCLEAR_TEXT)
+    assert reply.sentences == ()
 
 
 def test_bot_without_documents_answers_with_a_label(filled: psycopg.Connection) -> None:

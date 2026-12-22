@@ -24,8 +24,18 @@ class Outcome(StrEnum):
     NOT_FOUND = "bulamadım"
     UNCONFIRMED = "doğrulayamadım"
     ASKED = "soru sordu"
+    UNCLEAR = "soruyu anlamadı"
     FAILED = "hata"
     NO_EXPECTED = "beklenen yok"
+
+
+class Cause(StrEnum):
+    """Bulunamayan cevap yolun neresinde kayboldu; düzeltme buna göre seçilir."""
+
+    NOT_READ = "sayfadan metin okunamadı"
+    NOT_FETCHED = "arama sayfayı getirmedi"
+    VALUE_NOT_READ = "sayfa geldi, beklenen değer metninde yok"
+    NOT_SEEN = "değer modele gitti, model göremedi"
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,9 @@ class Result:
     seconds: float
     hidden: tuple[str, ...] = ()
     """Denetimin göstermediği cümleler."""
+    cause: Cause | None = None
+    judge_seconds: float | None = None
+    """Hakemin cevaba eklediği bekleme."""
 
     @property
     def hid_correct(self) -> bool:
@@ -88,6 +101,8 @@ def outcome_of(question: Question, reply: Answer) -> Outcome:
         return Outcome.NO_EXPECTED
     if reply.kind is AnswerKind.CLARIFY:
         return Outcome.ASKED
+    if reply.kind is AnswerKind.UNCLEAR:
+        return Outcome.UNCLEAR
     if reply.kind is AnswerKind.UNCONFIRMED:
         return Outcome.UNCONFIRMED
     if reply.kind in (AnswerKind.NOT_FOUND, AnswerKind.UNREADABLE):
@@ -95,6 +110,23 @@ def outcome_of(question: Question, reply: Answer) -> Outcome:
     if question.answerable and _states(reply.text, question.expected):
         return Outcome.CORRECT
     return Outcome.WARNED_WRONG if _warned(reply) else Outcome.WRONG
+
+
+def cause_of(question: Question, reply: Answer, page_read: bool) -> Cause | None:
+    """Yalnız "bulamadım" cevabına bakılır. `page_read`: yüklemede sayfadan metin çıkmış."""
+    if outcome_of(question, reply) is not Outcome.NOT_FOUND or not question.document:
+        return None
+    if not page_read:
+        return Cause.NOT_READ
+    fetched = [
+        source
+        for source in reply.searched
+        if is_expected_place(question, source.title, source.page)
+    ]
+    if not fetched:
+        return Cause.NOT_FETCHED
+    text = " ".join(source.text for source in fetched)
+    return Cause.NOT_SEEN if _states(text, question.expected) else Cause.VALUE_NOT_READ
 
 
 def _warned(reply: Answer) -> bool:
@@ -105,11 +137,16 @@ def _warned(reply: Answer) -> bool:
 def right_source(question: Question, reply: Answer) -> bool | None:
     if not question.document or not reply.sentences:
         return None
-    names = [_plain(name) for name in question.document.split("|")]
     return any(
-        any(name in _plain(sentence.source.title) for name in names)
-        and (not question.pages or sentence.source.page in question.pages)
+        is_expected_place(question, sentence.source.title, sentence.source.page)
         for sentence in reply.sentences
+    )
+
+
+def is_expected_place(question: Question, title: str, page: int | None) -> bool:
+    names = [_plain(name) for name in question.document.split("|")]
+    return any(name in _plain(title) for name in names) and (
+        not question.pages or page in question.pages
     )
 
 

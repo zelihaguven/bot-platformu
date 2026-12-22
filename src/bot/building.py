@@ -149,17 +149,6 @@ def old_instructions(db: psycopg.Connection, user_id: int, bot_id: int) -> list[
         ).fetchall()
 
 
-def parse_glossary(text: str) -> list[GlossaryTerm]:
-    """Her satır "terim = karşılık"; boş satır atlanır."""
-    terms: dict[GlossaryTerm, None] = {}
-    for line in filter(str.strip, text.splitlines()):
-        term, _, equivalent = (part.strip() for part in line.partition("="))
-        if not term or not equivalent:
-            raise ValueError(f"Sözlük satırı “terim = karşılık” biçiminde olmalı: {line.strip()}")
-        terms[term, equivalent] = None
-    return list(terms)
-
-
 def bot_documents(db: psycopg.Connection, user_id: int, bot_id: int) -> list[BotDocument]:
     """Bottaki belgelerden kişinin görebildikleri."""
     with db.cursor(row_factory=class_row(BotDocument)) as cursor:

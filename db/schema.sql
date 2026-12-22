@@ -26,6 +26,8 @@ CREATE TABLE bots (
     uses_documents boolean NOT NULL DEFAULT false,
     shared_by    bigint REFERENCES users ON DELETE SET NULL,  -- botu paylaşarak gönderen kişi
     unopened     boolean NOT NULL DEFAULT false,  -- paylaşıldı, sahibi henüz açmadı
+    -- Marketplace'ten alınırken asıl halinde kişinin göremediği belge vardı; adı söylenmez.
+    documents_withheld boolean NOT NULL DEFAULT false,
     CHECK (owner_id IS NULL OR department IS NULL)
 );
 

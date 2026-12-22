@@ -16,9 +16,11 @@ from bot.measuring import measure, read_questions, summary, write_results
 from bot.model import Model, ModelUnavailable
 from bot.scoring import (
     NOT_IN_DOCUMENTS,
+    Cause,
     Judged,
     Outcome,
     Question,
+    cause_of,
     outcome_of,
     right_source,
 )
@@ -62,6 +64,25 @@ def test_silence_and_questions_are_not_wrong_answers() -> None:
     assert outcome_of(QUESTION, Answer(AnswerKind.UNCONFIRMED, "")) is Outcome.UNCONFIRMED
     assert outcome_of(QUESTION, Answer(AnswerKind.CLARIFY, "42 mi?")) is Outcome.ASKED
     assert outcome_of(replace(QUESTION, expected=""), _answer("42")) is Outcome.NO_EXPECTED
+
+
+@pytest.mark.parametrize(
+    ("page_read", "searched", "cause"),
+    [
+        (False, [], Cause.NOT_READ),
+        (True, [("Bel 42", 4)], Cause.NOT_FETCHED),
+        (True, [("Bel 4Z", 3)], Cause.VALUE_NOT_READ),
+        (True, [("Kol 7", 4), ("Bel 42", 3)], Cause.NOT_SEEN),
+    ],
+)
+def test_a_missing_answer_tells_where_it_was_lost(
+    page_read: bool, searched: list[tuple[str, int]], cause: Cause
+) -> None:
+    sources = tuple(_answer(text, page=page).sentences[0].source for text, page in searched)
+    reply = Answer(AnswerKind.NOT_FOUND, "", searched=sources)
+
+    assert cause_of(QUESTION, reply, page_read) is cause
+    assert cause_of(QUESTION, replace(_answer("42"), searched=sources), page_read) is None
 
 
 def test_a_wrong_answer_with_a_warning_is_counted_apart() -> None:

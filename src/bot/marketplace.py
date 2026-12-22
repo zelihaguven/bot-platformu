@@ -38,7 +38,9 @@ class Listing:
     rejection: str | None
     mine: bool
     documents: list[str]
-    """Yalnız bakan kişinin görebildikleri. Göremediği varsa bunu söyleyen bir alan bilerek yok."""
+    """Yalnız bakan kişinin görebildikleri."""
+    documents_withheld: bool
+    """Göremediği belge de var. Adı ve sayısı söylenmez."""
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,12 @@ def take_listing(db: psycopg.Connection, user_id: int, listing_id: int) -> int:
             "WHERE listing_id = %s AND document_id IN (SELECT visible_documents(%s))",
             (copy, listing_id, user_id),
         )
+        db.execute(
+            "UPDATE bots SET documents_withheld = EXISTS (SELECT FROM listing_documents "
+            "WHERE listing_id = %s AND document_id NOT IN (SELECT visible_documents(%s))) "
+            "WHERE id = %s",
+            (listing_id, user_id, copy),
+        )
         rename_copy(db, user_id, copy)
     return copy
 
@@ -246,7 +254,9 @@ def _read(db: psycopg.Connection, user_id: int, which: str, **values: int) -> li
         "WHEN l.rejection IS NOT NULL THEN 'rejected' ELSE 'waiting' END AS state, "
         "ARRAY(SELECT title FROM documents JOIN listing_documents ON document_id = id "
         "WHERE listing_id = l.id AND id IN (SELECT visible_documents(%(user)s)) "
-        "ORDER BY title) AS documents "
+        "ORDER BY title) AS documents, "
+        "EXISTS (SELECT FROM listing_documents WHERE listing_id = l.id "
+        "AND document_id NOT IN (SELECT visible_documents(%(user)s))) AS documents_withheld "
         "FROM bot_listings l JOIN users u ON u.id = l.submitted_by WHERE " + which
     )
     with db.cursor(row_factory=class_row(Listing)) as cursor:

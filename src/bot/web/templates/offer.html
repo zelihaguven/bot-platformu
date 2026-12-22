@@ -21,8 +21,11 @@
     <ul class="plain">{% for title in offer.documents %}<li>{{ title }}</li>{% endfor %}</ul>
     {% elif offer.general %}
     <p class="note">Belgesiz, genel bilgiyle cevap verir.</p>
-    {% else %}
+    {% elif not offer.documents_withheld %}
     <p class="note">Görebildiğin belge yok, kendi belgeni ekleyebilirsin.</p>
+    {% endif %}
+    {% if offer.documents_withheld %}
+    <p class="note">Bu botta yetkin dışında belgeler {{ "de " if offer.documents }}var. Kopyana gelmez, kendi belgeni ekleyebilirsin.</p>
     {% endif %}
     {% if listing and (listing.mine or side.user.is_admin) %}
     <div class="end-of-bot">

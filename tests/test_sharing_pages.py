@@ -172,9 +172,10 @@ def test_admin_builds_a_department_bot_and_its_documents_open_to_that_department
     }
     page = client.post("/bots", data=fields)
 
-    assert re.search(r'value="department"\s+checked> Satış departmanı', page.text)
-    assert 'name="visibility" value="private"' not in page.text
-    _upload(client, page.url.path, admin, _pdf(tmp_path, "Liste"), visibility="department")
+    assert "Görebilecekler: Satış departmanı" in page.text
+    assert 'name="visibility"' not in page.text
+    # Formda sorulmayan seçim gelse de belge departmanda kalır.
+    _upload(client, page.url.path, admin, _pdf(tmp_path, "Liste"), visibility="company")
     assert [bot.documents for bot in _bots(db, "Bora")] == [["Liste"]]
     assert _bots(db, "Ayşe") == []
 

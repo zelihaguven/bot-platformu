@@ -47,8 +47,10 @@ class Offer:
     source: str
     documents: list[str]
     """Yalnız bakan kişinin görebildikleri."""
+    documents_withheld: bool = False
+    """İlanda bakan kişinin göremediği belge de var."""
     general: bool = False
-    """Belge kullanmayan şirket botu. İlanda bilinmez, gizli belge olduğu anlaşılmasın."""
+    """Belge kullanmayan şirket botu; ilanda bilinmez."""
 
 
 @dataclass(frozen=True)
@@ -244,6 +246,7 @@ def _of_listing(listing: Listing) -> Offer:
         listing.description,
         listing.submitter,
         listing.documents,
+        documents_withheld=listing.documents_withheld,
     )
 
 
