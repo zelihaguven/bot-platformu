@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape %}
+{% from "parts.html" import viewers %}
+{% block title %}{{ bot.name }}, {{ market.name }} · {% endblock %}
+{% block main %}
+<main class="panel">
+  <header class="bar">
+    {{ shape(bot.icon) }}<h1>{{ bot.name }}</h1>
+    <div class="tools"><a class="button" href="/bots/{{ bot.id }}?user={{ side.user.id }}">Bota dön</a></div>
+  </header>
+  <div class="page">
+    {% if error %}<p class="errors" role="alert">{{ error }}</p>{% endif %}
+    <form class="fields" action="/marketplace/submit/{{ bot.id }}" method="post" data-busy="Gönderiliyor…">
+      <h2>{{ bot.name }} {{ market.to }} konsun mu?</h2>
+      <p>Yönetici onaylayınca herkes görür ve kopyasını alabilir.</p>
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <label for="description">Bu bot ne işe yarar?</label>
+      <input id="description" name="description" maxlength="{{ description_limit }}" required value="{{ description }}">
+      {% if documents %}
+      {% for document in documents %}<input type="hidden" name="document" value="{{ document.id }}">{% endfor %}
+      <fieldset>
+        <legend>Belgeler de gitsin mi?</legend>
+        <label><input type="radio" name="with_documents" value="true" required> Evet, yalnız görmeye izni olanlara</label>
+        <ul class="plain">
+          {% for document in documents %}
+          <li>{{ document.title }} <span>{{ viewers(document) }}
+            {%- if document.visibility == "private" and not document.shared_with %}, kimseye gitmez{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+        <label><input type="radio" name="with_documents" value="false" required> Hayır, yalnız talimat ve sözlük</label>
+      </fieldset>
+      {% endif %}
+      <div><button class="main">Onaya gönder</button></div>
+    </form>
+  </div>
+</main>
+{% endblock %}

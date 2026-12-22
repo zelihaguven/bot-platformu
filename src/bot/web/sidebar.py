@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.rows import class_row
 
+from bot.marketplace import waiting_listings
+
 
 @dataclass(frozen=True)
 class User:
@@ -19,6 +21,7 @@ class Bot:
     id: int
     name: str
     icon: str
+    description: str
     audience: str
     """Botu kimlerin kullanabildiği."""
     department: str | None
@@ -41,6 +44,8 @@ class Sidebar:
     users: list[User]
     user: User | None
     bots: list[Bot]
+    waiting: int
+    """Yöneticinin onayını bekleyen marketplace önerisi sayısı; başkasında 0."""
 
 
 def read_sidebar(db: psycopg.Connection, user_id: int | None) -> Sidebar:
@@ -50,7 +55,9 @@ def read_sidebar(db: psycopg.Connection, user_id: int | None) -> Sidebar:
             "SELECT id, name, department, is_admin FROM users ORDER BY id"
         ).fetchall()
     user = next((user for user in users if user.id == user_id), users[0] if users else None)
-    return Sidebar(users, user, _bots(db, user.id) if user else [])
+    if user is None:
+        return Sidebar(users, None, [], 0)
+    return Sidebar(users, user, _bots(db, user.id), len(waiting_listings(db, user.id)))
 
 
 def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) -> None:
@@ -68,7 +75,7 @@ def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) 
 def _bots(db: psycopg.Connection, user_id: int) -> list[Bot]:
     with db.cursor(row_factory=class_row(Bot)) as cursor:
         return cursor.execute(
-            "SELECT id, name, icon, department, owner_id IS NULL AS company, "
+            "SELECT id, name, icon, description, department, owner_id IS NULL AS company, "
             "manages(%(user)s, owner_id) AS editable, "
             "CASE WHEN owner_id IS NULL THEN coalesce(department, 'Şirket') "
             "ELSE coalesce((SELECT name || ' paylaştı' FROM users WHERE id = shared_by), "

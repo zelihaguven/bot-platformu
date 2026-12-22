@@ -35,6 +35,13 @@
   </form>
 </dialog>
 {% endmacro %}
+{% macro viewers(document) -%}
+{% if document.visibility == "company" %}şirketteki herkes
+{%- else -%}
+{{ document.department ~ " departmanı" if document.visibility == "department" else "sen" if document.shared_with else "yalnız sen" }}
+{%- if document.shared_with %} ve paylaştığın {{ document.shared_with }} kişi{% endif %}
+{%- endif %}
+{%- endmacro %}
 {% macro test_note() %}
 {% if test_model %}<p class="note">Deneme modeli. Cevaplar yapay zekâdan gelmiyor.</p>{% endif %}
 {% endmacro %}

@@ -24,12 +24,15 @@ from bot.spoken import speech
 from bot.voice import Voice
 from bot.web.building import BuildingPages
 from bot.web.document import read_page_image, read_part
+from bot.web.marketplace import MarketplacePages
 from bot.web.sidebar import read_sidebar
 from bot.web.voice import voice_routes
 
 HOST = "127.0.0.1"
 _FOLDER = Path(__file__).parent
 _QUESTION_LIMIT = 2000
+MARKET = {"name": "Marketplace", "to": "Marketplace'e"}
+"""Ekranda görünen ad ve "nereye" hali; ad değişirse yalnız burası değişir."""
 _log = logging.getLogger(__name__)
 
 Connect = Callable[[], AbstractContextManager[psycopg.Connection]]
@@ -60,10 +63,12 @@ def create_app(
     app.mount("/static", StaticFiles(directory=_FOLDER / "static"), name="static")
     templates = Jinja2Templates(directory=_FOLDER / "templates")
     templates.env.globals["test_model"] = test_model
+    templates.env.globals["market"] = MARKET
     templates.env.globals["has_voice"] = voice is not None
     if voice:
         app.include_router(voice_routes(voice))
     app.include_router(BuildingPages(connect, embed, reader, templates).routes())
+    app.include_router(MarketplacePages(connect, templates).routes())
 
     @app.middleware("http")
     async def refuse_other_sites(

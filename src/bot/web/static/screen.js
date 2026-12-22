@@ -159,6 +159,14 @@ document.querySelector(".picker select")?.addEventListener("change", (event) => 
   document.querySelector(".picker .shape").replaceWith(shape.cloneNode(true));
 });
 
+document.querySelector("#find")?.addEventListener("input", (event) => {
+  const lower = (text) => text.toLocaleLowerCase("tr");
+  const words = lower(event.target.value).split(/\s+/);
+  const rows = [...document.querySelectorAll(".bots li")];
+  for (const row of rows) row.hidden = !words.every((word) => lower(row.textContent).includes(word));
+  document.querySelector("#none").hidden = rows.some((row) => !row.hidden);
+});
+
 // Yükleme uzun sürebilir; düğme bekletildiğini söyler ve ikinci kez basılamaz.
 document.querySelector("form[data-busy]")?.addEventListener("submit", (event) => {
   const button = event.target.querySelector("button.main");

@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% from "icons.html" import shape, line %}
+{% from "parts.html" import confirmed %}
+{% block title %}{{ offer.name }} · {% endblock %}
+{% block main %}
+<main class="panel">
+  <header class="bar"><a class="icon" href="/marketplace?user={{ side.user.id }}" title="Geri" aria-label="{{ market.name }}, geri dön">{{ line("left") }}</a><h1>{{ market.name }}</h1></header>
+  <div class="page offer">
+    {{ shape(offer.icon) }}
+    <h2>{{ offer.name }}</h2>
+    <p class="note">{{ offer.source }}{% if listing and listing.state == "listed" %} koydu{% elif listing and listing.state == "waiting" %}, onay bekliyor{% elif listing %}, alınmadı{% endif %}</p>
+    {% if offer.description %}<p class="lead">{{ offer.description }}</p>{% endif %}
+    {% if offer.copy_action %}
+    <form action="{{ offer.copy_action }}" method="post">
+      <input type="hidden" name="user" value="{{ side.user.id }}">
+      <button class="main">Kopyasını al</button>
+    </form>
+    {% endif %}
+    <h3>Belgeler</h3>
+    {% if offer.documents %}
+    <ul class="plain">{% for title in offer.documents %}<li>{{ title }}</li>{% endfor %}</ul>
+    {% elif offer.general %}
+    <p class="note">Belgesiz, genel bilgiyle cevap verir.</p>
+    {% else %}
+    <p class="note">Görebildiğin belge yok, kendi belgeni ekleyebilirsin.</p>
+    {% endif %}
+    {% if listing and (listing.mine or side.user.is_admin) %}
+    <div class="end-of-bot">
+      {% call confirmed("remove", "Kaldır", offer.name ~ " kaldırılsın mı?",
+        "/marketplace/" ~ listing.id ~ "/remove", side.user.id, "Kaldır") -%}
+      Artık kimse kopyasını alamaz. Alınmış kopyalar ve asıl bot kalır.
+      {%- endcall %}
+    </div>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
