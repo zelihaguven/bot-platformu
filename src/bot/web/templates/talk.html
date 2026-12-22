@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% from "icons.html" import shape, line %}
-{% from "parts.html" import ask_box, pin, test_note with context %}
+{% from "parts.html" import ask_box, conversation, pin, test_note with context %}
 {% block title %}{{ bot.name }} · {% endblock %}
 {% block main %}
   <main class="panel">
@@ -33,11 +33,7 @@
     <div id="turns"></div>
     <div class="foot">
       {{ ask_box(question_limit, "Sorunu yaz", "ask") }}
-      <section id="conversation" aria-label="Sesli konuşma" hidden>
-        <button class="listener">{{ shape(bot.icon) }}</button>
-        <p role="status"></p>
-        <button class="icon end" title="Yazıya dön" aria-label="Sesli konuşmayı bitir">{{ line("close") }}</button>
-      </section>
+      {{ conversation(bot.icon) }}
       {{ test_note() }}
     </div>
   </main>
@@ -45,6 +41,9 @@
   <template id="turn">
     <article class="turn">
       <p class="question"></p>
+      {% if side.bots | length > 1 %}
+      <p class="soft routed" hidden>Bu soruyu {{ bot.name }} cevaplıyor · <button class="elsewhere">Başka bota sor</button></p>
+      {% endif %}
       <div class="reply"><p class="waiting" aria-label="Cevap hazırlanıyor">{{ shape(bot.icon) }}</p></div>
     </article>
   </template>

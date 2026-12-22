@@ -11,6 +11,7 @@ const { user, bot } = document.body.dataset;
 const wide = matchMedia("(width > 1080px)");
 const WAITING_QUESTION = "waiting-question";
 const WAITING_TALK = "waiting-talk";
+const NOT_THIS_BOT = "not-this-bot";
 
 async function send(action, fields) {
   const body = new URLSearchParams({ user, bot });
@@ -61,6 +62,9 @@ async function ask(form) {
   const fields = [...new FormData(form), ...(form.id ? earlierTurn() : [])];
 
   const turn = addTurn(question);
+  const answering = turn.querySelector(".routed");
+  if (answering) answering.hidden = question !== routed;
+  routed = null;
   if (form.id) box.value = "";
   else form.remove();
   turn.scrollIntoView({ block: "end" });
@@ -83,15 +87,54 @@ async function ask(form) {
   return reply;
 }
 
-// Ana ekrandaki soru, seçilen botun sayfası açılınca sorulur. Adrese yazılmaz.
-function start(form) {
+const everyBot = () => [...document.querySelectorAll(".bots li")].map((row) => row.dataset.bot);
+
+// Ana ekrandaki soru, belgesi uyan botun sohbetinde sorulur. Birkaç bot uyuyorsa kişi seçer.
+async function start(form, talking = false) {
   const question = form.elements.question.value.trim();
-  if (question) openTalk(form, WAITING_QUESTION, question);
+  if (!question || document.body.dataset.waiting) return;
+  document.body.dataset.waiting = "true";
+  tell(form, "Doğru bot aranıyor…", { hint: true });
+  let bots = [];
+  let text = "Bu soruya uyan bir bot bulamadım. Hangisine sorayım?";
+  try {
+    const response = await fetch("/find-bot", { method: "POST", body: new URLSearchParams({ user, question }) });
+    if (!response.ok) throw new Error();
+    bots = (await response.json()).bots.map(String);
+    if (bots.length > 1) text = `${bots.length === 2 ? "İki" : "Üç"} botta da bununla ilgili belge var. Hangisine sorayım?`;
+  } catch {
+    text = "Doğru botu arayamadım. Hangisine sorayım?";
+  }
+  delete document.body.dataset.waiting;
+  tell(form, "");
+  if (bots.length === 1) return openTalk(bots[0], question, talking);
+  choice = { text, bots: bots.length ? bots : everyBot(), talking };
+  showChoice();
+  document.querySelector(".bots li:not([hidden]) a").focus();
 }
 
-function openTalk(form, key, value) {
-  sessionStorage.setItem(key, value);
-  location.href = `/?user=${user}&bot=${form.elements.bot.value}`;
+// Seçim beklenirken listede yalnız uygun botlar durur, basılan bota soru da gider.
+let choice = null;
+
+function showChoice() {
+  const list = document.querySelector(".bots");
+  const rows = new Map([...list.children].map((row) => [row.dataset.bot, row]));
+  for (const [id, row] of rows) row.hidden = !choice.bots.includes(id);
+  list.append(...choice.bots.map((id) => rows.get(id)).filter(Boolean));
+  document.querySelector("#choice").textContent = choice.text;
+}
+
+// Soru adrese yazılmaz.
+function openTalk(chosen, question, talking) {
+  sessionStorage.setItem(WAITING_QUESTION, question);
+  if (talking) sessionStorage.setItem(WAITING_TALK, "true");
+  location.href = `/?user=${user}&bot=${chosen}`;
+}
+
+function askElsewhere(question) {
+  sessionStorage.setItem(WAITING_QUESTION, question);
+  sessionStorage.setItem(NOT_THIS_BOT, bot);
+  location.href = `/?user=${user}`;
 }
 
 function markSource(button) {
@@ -157,6 +200,7 @@ async function pin(form, button) {
   for (const part of document.querySelectorAll("[data-fresh]")) {
     part.replaceWith(page.querySelector(`[data-fresh="${part.dataset.fresh}"]`));
   }
+  if (choice) showChoice();
   document.querySelector(`.pin [aria-label="${CSS.escape(label)}"]`)?.focus();
 }
 
@@ -183,6 +227,15 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("click", (event) => {
   if (event.target.closest(".close")) closeSource();
+  if (event.target.closest(".elsewhere")) {
+    askElsewhere(event.target.closest(".turn").querySelector(".question").textContent);
+  }
+  const row = choice && event.target.closest(".bots a");
+  const question = startForm?.elements.question.value.trim();
+  if (row && question && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    openTalk(row.parentElement.dataset.bot, question, choice.talking);
+  }
   const view = event.target.closest(".view");
   if (view) showText(toggle(view));
   const sheet = event.target.closest(".sheet");
@@ -202,11 +255,6 @@ addEventListener("pageshow", () => {
 });
 // Telefon yan çevrilince panel yeniden sol sütun olur; açık kalırsa sayfanın üstünü örter.
 matchMedia("(max-width: 720px)").addEventListener("change", () => side.hidePopover());
-
-document.querySelector(".picker select")?.addEventListener("change", (event) => {
-  const shape = document.querySelector(`.bots [data-bot="${event.target.value}"] .shape`);
-  document.querySelector(".picker .shape").replaceWith(shape.cloneNode(true));
-});
 
 document.querySelector("#find")?.addEventListener("input", (event) => {
   const lower = (text) => text.toLocaleLowerCase("tr");
@@ -330,39 +378,64 @@ function setUpConversation(section) {
   );
 }
 
-function talk() {
-  tell(mainForm, "");
-  mainForm.hidden = true;
-  conversation.start();
+// Ana ekranda söylenen soru botu bulur, konuşma o botun sohbetinde sürer.
+function setUpHomeConversation(section) {
+  const home = new Conversation(
+    section,
+    async (question) => {
+      startForm.elements.question.value = question;
+      await start(startForm, true);
+      home.end();
+    },
+    (failure) => {
+      startForm.hidden = false;
+      tell(startForm, failure);
+      (choice ? document.querySelector(".bots li:not([hidden]) a") : startForm.elements.question).focus();
+    },
+  );
+  return home;
 }
 
-const mainForm = document.querySelector("#ask");
-const section = document.querySelector("#conversation");
-const conversation = section && setUpConversation(section);
-const dictate = document.querySelector(".dictate");
-if (dictate) setUpDictation(dictate);
-const photo = document.querySelector(".photo");
-if (photo) setUpPhotos(photo);
-document.querySelector(".converse")?.addEventListener("click", ({ currentTarget }) => {
-  if (conversation) talk();
-  else openTalk(currentTarget.form, WAITING_TALK, "true");
-});
+function talk(question) {
+  const form = mainForm ?? startForm;
+  tell(form, "");
+  form.hidden = true;
+  conversation.start(question);
+}
 
 const takeWaiting = (key) => {
   const value = sessionStorage.getItem(key);
   sessionStorage.removeItem(key);
   return value;
 };
+
+const mainForm = document.querySelector("#ask");
+const startForm = document.querySelector("#start");
+const section = document.querySelector("#conversation");
+const conversation = section && (mainForm ? setUpConversation(section) : setUpHomeConversation(section));
+const dictate = document.querySelector(".dictate");
+if (dictate) setUpDictation(dictate);
+const photo = document.querySelector(".photo");
+if (photo) setUpPhotos(photo);
+document.querySelector(".converse")?.addEventListener("click", () => talk());
+
 if (user) {
   const links = [...document.querySelectorAll('nav a[href*="bot="]')];
   forgetOtherBots(user, links.map((link) => new URL(link.href).searchParams.get("bot")));
 }
 if (turns) showSavedTurns();
+// Ana ekrandan gelen soru; altında cevaplayan bot ve "Başka bota sor" yazar.
+let routed = mainForm && takeWaiting(WAITING_QUESTION);
 if (mainForm) {
-  const question = takeWaiting(WAITING_QUESTION);
-  if (question) {
-    mainForm.elements.question.value = question;
+  if (takeWaiting(WAITING_TALK)) talk(routed);
+  else if (routed) {
+    mainForm.elements.question.value = routed;
     mainForm.requestSubmit();
   }
-  if (takeWaiting(WAITING_TALK)) talk();
+}
+const refused = startForm && takeWaiting(NOT_THIS_BOT);
+if (refused) {
+  startForm.elements.question.value = takeWaiting(WAITING_QUESTION);
+  choice = { text: "Hangi bota sorayım?", bots: everyBot().filter((id) => id !== refused), talking: false };
+  showChoice();
 }

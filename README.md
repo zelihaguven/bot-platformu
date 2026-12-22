@@ -110,6 +110,10 @@ Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı e
 cevap sunucuda kaydedilmez. Botun eski sohbeti yalnız o tarayıcıda, kişi ve bot başına son 30 soruyla
 durur; üstteki çöp kutusu siler (`static/chats.js`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
+Ana ekranda bot seçilmez: soru, belgesi en çok uyan botun sohbetinde açılır (`src/bot/routing.py`).
+Birkaç bot uyuyorsa ya da hiçbiri uymuyorsa kişi listeden seçer. Sorunun altındaki "Başka bota sor"
+aynı soruyu başka bota götürür. Belgesiz bot aramada çıkmaz; ona listeden ya da bu düğmeyle sorulur.
+
 Bot kurmak için sol üstteki + kullanılır: ad, ikon, talimat ve isteğe bağlı sözlük. Talimat
 değişince eski hali saklanır, düzenleme sayfasından geri getirilir. Belgeler bot kurulunca
 yüklenir ya da kütüphaneden eklenir. Yeni bot yalnız sahibine açıktır.

@@ -1,4 +1,4 @@
-{% from "icons.html" import line %}
+{% from "icons.html" import line, shape %}
 {% macro voice_state(title) %}{% if has_voice %}title="{{ title }}"{% else %}title="Ses için model anahtarı gerekiyor" disabled{% endif %}{% endmacro %}
 {% macro ask_box(limit, placeholder, id="") %}
 <form class="ask" {% if id %}id="{{ id }}"{% endif %} action="/ask" method="post">
@@ -20,6 +20,13 @@
   {% endif %}
   <button class="send" title="Gönder" aria-label="Gönder">{{ line("up") }}</button>
 </form>
+{% endmacro %}
+{% macro conversation(icon) %}
+<section id="conversation" aria-label="Sesli konuşma" hidden>
+  <button class="listener">{{ shape(icon) }}</button>
+  <p role="status"></p>
+  <button class="icon end" title="Yazıya dön" aria-label="Sesli konuşmayı bitir">{{ line("close") }}</button>
+</section>
 {% endmacro %}
 {% macro sources(places) %}
 {% if places %}

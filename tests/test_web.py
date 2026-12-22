@@ -527,3 +527,12 @@ def test_empty_database_opens_and_other_hosts_are_refused(db: psycopg.Connection
 
     assert "python -m bot.demo" in client.get("/").text
     assert client.get("/", headers={"host": "baska-site.example"}).status_code == 400
+
+
+def test_another_bot_is_offered_only_to_a_person_who_has_one(filled: psycopg.Connection) -> None:
+    ids = {"user": _id(filled, "users", "Deneme 1"), "bot": _id(filled, "bots", "Dikim botu")}
+    client = _client(filled)
+    assert "Başka bota sor" in client.get("/", params=ids).text
+
+    filled.execute("DELETE FROM bots WHERE id <> %s", (ids["bot"],))
+    assert "Başka bota sor" not in client.get("/", params=ids).text

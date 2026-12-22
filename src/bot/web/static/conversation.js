@@ -34,7 +34,8 @@ export class Conversation {
     this.#tap?.abort();
   }
 
-  async start() {
+  // İlk soru ana ekranda söylendiyse yeniden dinlenmez, onunla başlanır.
+  async start(question = "") {
     if (this.running) return;
     const session = new AbortController();
     this.#session = session;
@@ -45,7 +46,7 @@ export class Conversation {
     try {
       microphone = await openMicrophone();
       this.button.focus();
-      let message = LISTENING;
+      let message = question ? await this.#answer(question, session.signal) : LISTENING;
       while (!session.signal.aborted) message = await this.#turn(microphone, session.signal, message);
     } catch (error) {
       if (!session.signal.aborted) failure = error instanceof NoMicrophone ? "Mikrofona izin verilmedi." : "Ses servisine ulaşılamadı.";
@@ -75,6 +76,11 @@ export class Conversation {
       this.end();
       return LISTENING;
     }
+    return this.#answer(question, session);
+  }
+
+  async #answer(question, session) {
+    this.#show("thinking", "Bakıyorum", "");
     const texts = await this.ask(question);
     if (session.aborted) return LISTENING;
     await speak(texts, this.#nextTap(), () => this.#show("speaking", "Durdurmak için dokun", "Okumayı durdur"));

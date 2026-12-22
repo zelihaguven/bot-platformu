@@ -1,20 +1,16 @@
 {% set at_home = true %}
 {% extends "layout.html" %}
-{% from "icons.html" import line, shape %}
-{% from "parts.html" import ask_box, pin, test_note with context %}
+{% from "icons.html" import shape %}
+{% from "parts.html" import ask_box, conversation, pin, test_note with context %}
 {% block main %}
   <main class="panel">
     <div class="home">
       {% if side.bots %}
       <h1>Hangi konuda bilgi lazım?</h1>
-      {% call ask_box(question_limit, "Sorunu yaz", "start") %}
-      <label class="picker">{{ shape(side.bots[0].icon) }}
-        <select name="bot" aria-label="Bot">
-          {% for item in side.bots %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
-        </select>{{ line("down") }}
-      </label>
-      {% endcall %}
+      {{ conversation(side.bots[0].icon) }}
+      {{ ask_box(question_limit, "Sorunu yaz", "start") }}
       {{ test_note() }}
+      <p id="choice" role="status"></p>
       <ul class="bots" data-fresh="bots">
         {% for item in side.bots %}
         <li data-bot="{{ item.id }}">
