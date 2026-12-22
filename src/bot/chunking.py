@@ -229,7 +229,8 @@ def _row_path(path: HeadingPath, row: Element, headings: Sequence[_PlacedHeading
     en yakın başlığın yolu. Yan yana tablolarda okuma sırası başlıkları önce, tabloları sonra
     verebilir; son başlık öbür tablonun başlığıdır. Üstünde örtüşen başlık yoksa
     sayfanın başlıkları devralınmaz: yol sayfadaki ilk başlıktan öncekidir (başlıksız satırda
-    bölümsüz). Satırın ya da sayfadaki bir başlığın kutusu yoksa (Markdown, Excel) bölüm okuma sırasındaki son başlıktır."""
+    bölümsüz). Satırın ya da sayfadaki bir başlığın kutusu yoksa (Markdown, Excel) bölüm
+    okuma sırasındaki son başlıktır."""
     box = _page_box(row)
     if box is None or not headings or any(heading is None for heading, _, _ in headings):
         return path
