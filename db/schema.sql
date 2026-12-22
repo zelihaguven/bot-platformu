@@ -10,14 +10,26 @@ CREATE TABLE users (
     department text
 );
 
+-- Botu kim kullanır? visibility: private = yalnız sahibi, department = o departman,
+-- company = herkes. bot_users ise tek tek seçilen kişilerdir.
 CREATE TABLE bots (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     owner_id     bigint NOT NULL REFERENCES users,
     name         text NOT NULL,
-    instructions text NOT NULL
+    instructions text NOT NULL,
+    visibility   text NOT NULL DEFAULT 'private'
+                 CHECK (visibility IN ('private', 'department', 'company')),
+    department   text,
+    CHECK (visibility <> 'department' OR department IS NOT NULL)
 );
 
--- Kütüphane. visibility: private = yalnız sahibi, department = o departman, company = herkes.
+CREATE TABLE bot_users (
+    bot_id  bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (bot_id, user_id)
+);
+
+-- Kütüphane. visibility botlardakiyle aynı üç düzeydir.
 CREATE TABLE documents (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     owner_id   bigint NOT NULL REFERENCES users,
@@ -26,7 +38,15 @@ CREATE TABLE documents (
                CHECK (visibility IN ('private', 'department', 'company')),
     department text,
     language   regconfig NOT NULL DEFAULT 'turkish',  -- kelime araması ekleri buna göre atar
+    unread     text[] NOT NULL DEFAULT '{}',          -- yüklemede okunamayan yerler
     CHECK (visibility <> 'department' OR department IS NOT NULL)
+);
+
+-- Yüklenen dosyanın aslı: okuyucu değişince belge yeniden yüklenmeden okunur.
+CREATE TABLE document_files (
+    document_id bigint PRIMARY KEY REFERENCES documents ON DELETE CASCADE,
+    name        text NOT NULL,
+    content     bytea NOT NULL
 );
 
 -- "Hangi bot hangi belgeyi kullanıyor" tablosu.
@@ -37,12 +57,13 @@ CREATE TABLE bot_documents (
 );
 
 -- Bot belgeleriyle paylaşılınca kişilere verilen belge izni.
--- Belge bottan çıkarılırsa ya da bot silinirse o paylaşımın izni de düşer.
+-- Belge ya da kişi bottan çıkarılırsa veya bot silinirse o paylaşımın izni de düşer.
 CREATE TABLE document_permissions (
     bot_id      bigint NOT NULL,
     document_id bigint NOT NULL,
-    user_id     bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    user_id     bigint NOT NULL,
     PRIMARY KEY (user_id, document_id, bot_id),
+    FOREIGN KEY (bot_id, user_id) REFERENCES bot_users ON DELETE CASCADE,
     FOREIGN KEY (bot_id, document_id) REFERENCES bot_documents ON DELETE CASCADE
 );
 CREATE INDEX ON document_permissions (bot_id, document_id);
@@ -70,6 +91,17 @@ CREATE TABLE chunks (
 );
 CREATE INDEX ON chunks (document_id);
 
+-- Bir kişinin kullanabildiği botlar. Tanınmayan kişi hiçbirini kullanamaz.
+CREATE FUNCTION usable_bots(p_user_id bigint) RETURNS SETOF bigint
+LANGUAGE sql STABLE AS $$
+    SELECT b.id
+    FROM bots b JOIN users u ON u.id = p_user_id
+    WHERE b.visibility = 'company'
+       OR b.owner_id = u.id
+       OR (b.visibility = 'department' AND b.department = u.department)
+       OR EXISTS (SELECT FROM bot_users s WHERE s.bot_id = b.id AND s.user_id = u.id)
+$$;
+
 -- Bir kişinin görebildiği belgeler. Tanınmayan kişi hiçbir şey görmez.
 CREATE FUNCTION visible_documents(p_user_id bigint) RETURNS SETOF bigint
 LANGUAGE sql STABLE AS $$
@@ -82,11 +114,15 @@ LANGUAGE sql STABLE AS $$
                   WHERE p.document_id = d.id AND p.user_id = u.id)
 $$;
 
--- Botun belgelerini bir kişiye açar. Bot sahibi yalnız kendi belgesini açabilir;
+-- Botu belgeleriyle birlikte bir kişiye açar. Bot sahibi yalnız kendi belgesini açabilir;
 -- kişinin göremediği, geride kalan belgelerin adı döner.
 CREATE FUNCTION share_bot_documents(p_owner_id bigint, p_bot_id bigint, p_user_id bigint)
 RETURNS TABLE (left_behind text)
 LANGUAGE sql VOLATILE AS $$
+    INSERT INTO bot_users
+    SELECT id, p_user_id FROM bots WHERE id = p_bot_id AND owner_id = p_owner_id
+    ON CONFLICT DO NOTHING;
+
     INSERT INTO document_permissions (bot_id, document_id, user_id)
     SELECT b.id, d.id, p_user_id
     FROM bots b

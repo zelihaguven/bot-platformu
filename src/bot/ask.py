@@ -42,6 +42,8 @@ def main() -> None:
                 asked = Clarification(options.question, reply.text)
                 reply = answer(db, options.user, options.bot, input("> "), embed, model, asked)
                 print(as_text(reply))
+        except PermissionError as error:
+            raise SystemExit(str(error)) from error
         except ModelUnavailable as error:
             raise SystemExit(f"Şu an cevap veremiyorum. {error}") from error
 

@@ -37,22 +37,27 @@ def add_document(
     visibility: str = "private",
     department: str | None = None,
 ) -> Added:
-    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır."""
+    """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır.
+    Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
     elements, warnings = _read(path, reader)
     chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
-    if not chunks:
-        raise ValueError(f"Belgede okunabilir metin yok, içeriği resim olabilir: {path.name}")
+    if not chunks and not warnings:
+        raise ValueError(f"Belge boş: {path.name}")
     language = guess_language(chunk.text for chunk in chunks)
-    vectors = embed([chunk.embed_text for chunk in chunks])
+    vectors = embed([chunk.embed_text for chunk in chunks]) if chunks else []
 
     with db.transaction(), db.cursor() as cursor:
         row = cursor.execute(
-            "INSERT INTO documents (owner_id, title, visibility, department, language) "
-            "VALUES (%s, %s, %s, %s, %s::regconfig) RETURNING id",
-            (owner_id, path.stem, visibility, department, language),
+            "INSERT INTO documents (owner_id, title, visibility, department, language, unread) "
+            "VALUES (%s, %s, %s, %s, %s::regconfig, %s) RETURNING id",
+            (owner_id, path.stem, visibility, department, language, warnings),
         ).fetchone()
         assert row is not None
         document_id: int = row[0]
+        cursor.execute(
+            "INSERT INTO document_files VALUES (%s, %s, %s)",
+            (document_id, path.name, path.read_bytes()),
+        )
         cursor.executemany(
             "INSERT INTO chunks (document_id, page, section, sheet_row, content, embedding, terms) "
             "VALUES (%s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
@@ -127,6 +132,8 @@ def main() -> None:
                 print(f"{path.name}: yüklenmedi. {error}")
                 continue
             print(f"{path.name}: belge {added.document_id}, {added.chunks} parça")
+            if not added.chunks:
+                print("  Hiç metin okunamadı. Dosya saklandı, bot bu belgeden cevap veremez.")
             for warning in added.warnings:
                 print(f"  {warning}")
 

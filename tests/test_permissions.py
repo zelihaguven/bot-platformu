@@ -111,3 +111,36 @@ def test_removing_a_document_from_the_bot_ends_the_shared_permission(
         "JOIN documents d ON d.id = v WHERE d.title = 'A özel'"
     ).fetchone()
     assert row == (0,)
+
+
+@pytest.mark.parametrize(
+    ("visibility", "department", "users"),
+    [
+        ("private", None, {"A", "C"}),
+        ("department", "Satış", {"A", "B", "C"}),
+        ("company", None, {"A", "B", "C", "D"}),
+    ],
+)
+def test_who_can_use_a_bot(
+    db: psycopg.Connection, visibility: str, department: str | None, users: set[str]
+) -> None:
+    _share(db, "A", "C")
+    db.execute(
+        "UPDATE bots SET visibility = %s, department = %s WHERE name = 'Dikim botu'",
+        (visibility, department),
+    )
+
+    rows = db.execute(
+        "SELECT name FROM users WHERE "
+        "(SELECT id FROM bots WHERE name = 'Dikim botu') IN (SELECT usable_bots(users.id))"
+    )
+    assert {name for (name,) in rows} == users
+
+
+def test_removing_a_person_from_the_bot_ends_their_document_permission(
+    db: psycopg.Connection,
+) -> None:
+    _share(db, "A", "C")
+    db.execute("DELETE FROM bot_users")
+
+    assert _found(db, "C") == {"Şirket belgesi"}

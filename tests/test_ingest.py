@@ -121,9 +121,19 @@ def test_another_reader_can_read_image_pages(filled: psycopg.Connection, tmp_pat
     assert chunks == [(1, "Seen page 1"), (2, "Seen page 2")]
 
 
-def test_a_document_without_text_is_refused(filled: psycopg.Connection, tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="okunabilir metin yok"):
-        _add(filled, make_pdf(tmp_path / "resim.pdf", [[]]))
+def test_an_image_only_document_is_kept_with_its_original_file(
+    filled: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = make_pdf(tmp_path / "resim.pdf", [[]])
+
+    added = _add(filled, path, bot="Bot A")
+
+    assert added.chunks == 0
+    row = filled.execute(
+        "SELECT f.name, f.content, d.unread FROM documents d "
+        "JOIN document_files f ON f.document_id = d.id JOIN bot_documents b ON b.document_id = d.id"
+    ).fetchone()
+    assert row == ("resim.pdf", path.read_bytes(), ["Resim olabilir, tam okunamadı: sayfa 1"])
 
 
 def test_a_document_cannot_be_added_to_someone_elses_bot(

@@ -16,6 +16,7 @@ from bot.model import Model, ModelUnavailable
 from bot.text import canon_chars
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
+UNREADABLE_TEXT = "Okunabilen belge yok."
 _SOURCE_LIMIT = 8
 _PROMPTS = Path(__file__).parent / "prompts"
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
@@ -27,6 +28,8 @@ class AnswerKind(StrEnum):
     ANSWER = "answer"
     CLARIFY = "clarify"
     NOT_FOUND = "not_found"
+    UNREADABLE = "unreadable"
+    """Kişinin görebildiği belgelerin hiçbirinden metin okunamamış."""
     GENERAL = "general"
     """Belgesiz botun cevabı; ekranda "Genel bilgi" etiketi taşır."""
 
@@ -112,11 +115,11 @@ def answer(
     """`clarification` verilirse `question` kullanıcının o soruya cevabıdır."""
     bot = db.execute(
         "SELECT instructions, EXISTS (SELECT FROM bot_documents WHERE bot_id = bots.id) "
-        "FROM bots WHERE id = %s",
-        (bot_id,),
+        "FROM bots WHERE id = %s AND id IN (SELECT usable_bots(%s))",
+        (bot_id, user_id),
     ).fetchone()
     if bot is None:
-        raise LookupError(f"Bot yok: {bot_id}")
+        raise PermissionError("Bu bot yok ya da sana açık değil")
     instructions, has_documents = bot
     asked = _tagged("soru", question)
     if clarification:
@@ -132,6 +135,12 @@ def answer(
     searched = f"{clarification.first_question} {question}" if clarification else question
     sources = _search(db, user_id, bot_id, searched, embed)
     if not sources:
+        # Anlam araması parçası olan her belgeden sonuç verir; sonuç yoksa parça da yoktur.
+        sees_document = db.execute(
+            "SELECT FROM searchable_documents(%s, %s) LIMIT 1", (user_id, bot_id)
+        ).fetchone()
+        if sees_document is not None:
+            return Answer(AnswerKind.UNREADABLE, UNREADABLE_TEXT)
         return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
     user = _source_text(sources) + asked
     if clarification:

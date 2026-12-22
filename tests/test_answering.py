@@ -9,6 +9,7 @@ import pytest
 
 from bot.answering import (
     NOT_FOUND_TEXT,
+    UNREADABLE_TEXT,
     Answer,
     AnswerKind,
     Clarification,
@@ -54,7 +55,8 @@ def said(*statements: tuple[int, str, str], **fields: str) -> dict[str, Any]:
 def filled(db: psycopg.Connection) -> psycopg.Connection:
     db.execute("INSERT INTO users (name) VALUES ('Sahip'), ('Okur')")
     db.execute(
-        "INSERT INTO bots (owner_id, name, instructions) SELECT id, bot, 'Kısa yaz.' "
+        "INSERT INTO bots (owner_id, name, instructions, visibility) "
+        "SELECT id, bot, 'Kısa yaz.', 'company' "
         "FROM users, unnest(ARRAY['Belgeli', 'Belgesiz', 'Gizli']) AS bot WHERE name = 'Sahip'"
     )
     for title, visibility, text in (
@@ -99,6 +101,30 @@ def test_answer_carries_its_document_and_page(filled: psycopg.Connection) -> Non
     reply = _ask(filled, model)
 
     assert as_text(reply) == "En geç 24 saatte bir.\nKaynak: El kitabı, s. 21"
+
+
+def test_bot_whose_documents_have_no_readable_text_says_so_without_the_model(
+    filled: psycopg.Connection,
+) -> None:
+    filled.execute("DELETE FROM chunks")
+
+    reply = _ask(filled, ScriptedModel())
+
+    assert (reply.kind, reply.text) == (AnswerKind.UNREADABLE, UNREADABLE_TEXT)
+    assert _ask(filled, ScriptedModel(), bot="Gizli").kind is AnswerKind.NOT_FOUND
+
+
+def test_a_bot_not_open_to_the_user_does_not_answer(filled: psycopg.Connection) -> None:
+    filled.execute("UPDATE bots SET visibility = 'private'")
+
+    with pytest.raises(PermissionError):
+        _ask(filled, ScriptedModel())
+
+    filled.execute(
+        "INSERT INTO bot_users SELECT b.id, u.id FROM bots b, users u "
+        "WHERE b.name = 'Belgesiz' AND u.name = 'Okur'"
+    )
+    assert _ask(filled, ScriptedModel({"text": "Merhaba"}), bot="Belgesiz").text == "Merhaba"
 
 
 def test_model_never_sees_a_document_the_user_cannot(filled: psycopg.Connection) -> None:
