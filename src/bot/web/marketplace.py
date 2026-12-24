@@ -30,7 +30,7 @@ from bot.marketplace import (
 )
 from bot.web.sidebar import Bot, read_sidebar
 
-_REASON_LIMIT = 300
+REASON_LIMIT = 300
 
 Person = Annotated[int, Form()]
 
@@ -192,7 +192,7 @@ class MarketplacePages:
             chosen=chosen,
             text=listing_text(db, user, chosen.id) if chosen else None,
             documents=listing_documents(db, user, chosen.id) if chosen else [],
-            reason_limit=_REASON_LIMIT,
+            reason_limit=REASON_LIMIT,
             error=error,
         )
 
@@ -204,7 +204,7 @@ class MarketplacePages:
         request: Request,
         listing_id: int,
         user: Person,
-        reason: Annotated[str, Form(max_length=_REASON_LIMIT)] = "",
+        reason: Annotated[str, Form(max_length=REASON_LIMIT)] = "",
     ) -> Response:
         return self.decide(request, user, lambda db: reject_listing(db, user, listing_id, reason))
 

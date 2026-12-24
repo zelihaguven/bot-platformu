@@ -47,6 +47,8 @@ class Part:
 
     title: str
     place: str
+    page: int | None
+    section: str
     passages: list[Passage]
     rows: list[Row]
     previous: int | None
@@ -94,6 +96,8 @@ def read_part(
     return Part(
         here.title,
         here.section if in_sheet else here.place,
+        here.page,
+        here.section,
         [] if in_sheet else _passages(sources, shown),
         [_row(source, source.chunk_id == cited and bool(shown)) for source in sources]
         if in_sheet
