@@ -9,10 +9,11 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
   (kelime + anlam)
 - `db/shared_glossary.sql`: bütün botların ortak tekstil sözlüğü (Türkçe terim, İngilizce karşılığı)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
-- `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
+- `src/bot/ingest.py`: belgeyi okur, vektörünü çıkarır ve kütüphaneye yazar
 - `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
 - `src/bot/embedding.py`: arama modeli; metni anlam vektörüne çevirir
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
+- `src/bot/plain.py`: metin ve Markdown okuma
 - `src/bot/tika.py`: eski Office dosyalarını ve sunumları Tika'ya okutur
 - `src/bot/answering.py`: soru akışı; kaynaklı cevap, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider

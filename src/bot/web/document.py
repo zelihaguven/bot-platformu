@@ -8,9 +8,10 @@ import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
-from bot.reading import Area, open_page
+from bot.reading import PAGE_KINDS, Area, open_page
 
 _ROWS_AROUND = 20
+_PAGE_FILES = [f"%{kind}" for kind in PAGE_KINDS]
 """Excel sayfası çok uzun olabilir; kaynak satırın yalnız çevresi açılır."""
 
 
@@ -116,9 +117,9 @@ def read_page_image(db: psycopg.Connection, user_id: int, bot_id: int, chunk_id:
     row = db.execute(
         """SELECT f.content, c.page
            FROM chunks c JOIN document_files f USING (document_id)
-           WHERE c.id = %(chunk)s AND c.page IS NOT NULL AND lower(f.name) LIKE '%%.pdf'
+           WHERE c.id = %(chunk)s AND c.page IS NOT NULL AND lower(f.name) LIKE ANY(%(kinds)s)
              AND document_id IN (SELECT searchable_documents(%(user)s, %(bot)s))""",
-        {"chunk": chunk_id, "user": user_id, "bot": bot_id},
+        {"chunk": chunk_id, "user": user_id, "bot": bot_id, "kinds": _PAGE_FILES},
     ).fetchone()
     if row is None:
         raise PermissionError("Bu sayfanın resmi yok ya da sana açık değil")
@@ -133,8 +134,8 @@ def _picture(
     yeri işaretlenir."""
     row = db.execute(
         "SELECT f.content FROM document_files f JOIN chunks c USING (document_id) "
-        "WHERE document_id = %s AND c.id = %s AND lower(f.name) LIKE '%%.pdf'",
-        (here.document_id, cited),
+        "WHERE document_id = %s AND c.id = %s AND lower(f.name) LIKE ANY(%s)",
+        (here.document_id, cited, _PAGE_FILES),
     ).fetchone()
     if row is None or here.page is None:
         return None

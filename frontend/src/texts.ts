@@ -187,7 +187,7 @@ const tr = {
   uploadFile: "Dosya yükle",
   files: "Dosyalar",
   uploadHint: (slides: boolean) =>
-    `PDF, Word${slides ? ", PowerPoint" : ""} ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.`,
+    `PDF, Word, Excel${slides ? ", PowerPoint" : ""}, resim ya da metin dosyası. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.`,
   companyViewers: (department: string | null) =>
     `Görebilecekler: ${department ? `${department} departmanı` : "şirketteki herkes"}`,
   whoSeesFiles: "Bu dosyaları kim görebilsin?",
