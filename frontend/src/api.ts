@@ -16,15 +16,11 @@ export type Bot = {
   documents: string[];
 };
 
+type Options = { question_limit: number; has_voice: boolean; has_photos: boolean; test_model: boolean };
+
 export type Home = {
-  users: User[];
-  user: User | null;
-  bots: Bot[];
-  waiting: number;
-  question_limit: number;
-  has_voice: boolean;
-  has_photos: boolean;
-  test_model: boolean;
+  side: { users: User[]; user: User | null; bots: Bot[]; waiting: number };
+  options: Options;
 };
 
 export type Place = { title: string; place: string; chunk_id: number; quotes: string[] };
@@ -34,6 +30,8 @@ export type Answer = {
   text: string;
   sentences: { text: string; unconfirmed: boolean }[];
   places: Place[];
+  // Cevap bulunamadıysa bakılabilecek yakın yerler.
+  nearby: Place[];
   understood: string;
   question: string;
   absent_codes: string[];
@@ -55,17 +53,19 @@ export type Part = {
   picture: {
     width: number;
     height: number;
-    marks: { left: number; top: number; width: number; height: number }[];
+    marks: [left: number, top: number, width: number, height: number][];
   } | null;
   chunk: number;
   cited: number;
   quotes: string[];
 };
 
-// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur.
+// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur. code, ikinci dilde
+// kendi cümlemizi seçmek içindir.
 export class Refused extends Error {
   constructor(
     message = "",
+    readonly code = "",
     readonly places: Place[] = [],
   ) {
     super(message);
@@ -75,12 +75,18 @@ export class Refused extends Error {
 async function checked(response: Response): Promise<Response> {
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  throw new Refused(typeof body?.detail === "string" ? body.detail : "");
+  throw new Refused(typeof body?.detail === "string" ? body.detail : "", body?.code);
 }
 
-function post(path: string, user: number, body: object, signal?: AbortSignal): Promise<Response> {
+function send(
+  method: "POST" | "PUT",
+  path: string,
+  user: number,
+  body: object,
+  signal?: AbortSignal,
+): Promise<Response> {
   return fetch(`${path}?user=${user}`, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
@@ -95,8 +101,13 @@ export async function readHome(user?: number, bot?: number): Promise<Home> {
 }
 
 export async function findBots(user: number, question: string): Promise<number[]> {
-  return (await (await post("/api/find-bot", user, { question })).json()).bots;
+  return (await (await send("POST", "/api/find-bot", user, { question })).json()).bots;
 }
+
+type Line =
+  | { type: "text"; text: string }
+  | { type: "done"; answer: Answer }
+  | { type: "error"; detail: string; code: string; places: Place[] };
 
 // Cevap yazılırken onText metnin o ana kadarki bütün halini alır.
 export async function ask(
@@ -105,16 +116,16 @@ export async function ask(
   onText: (text: string) => void,
   signal: AbortSignal,
 ): Promise<Answer> {
-  const response = await post("/api/ask", user, asked, signal);
+  const response = await send("POST", "/api/ask", user, asked, signal);
+  let written = "";
   for await (const line of lines(response.body!)) {
-    if ("text" in line) onText(line.text);
-    if ("error" in line) throw new Refused(line.error, line.places);
-    if ("answer" in line) return line.answer;
+    if (line.type === "done") return line.answer;
+    if (line.type === "error") throw new Refused(line.detail, line.code, line.places);
+    written += line.text;
+    onText(written);
   }
   throw new Refused(); // Bağlantı cevap bitmeden koptu.
 }
-
-type Line = { text: string } | { answer: Answer } | { error: string; places?: Place[] };
 
 export async function* lines(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<Line> {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
@@ -129,14 +140,9 @@ export async function* lines(body: ReadableStream<Uint8Array<ArrayBuffer>>): Asy
 }
 
 export async function readSource(user: number, bot: number, cited: Cited): Promise<Part> {
-  return (await post("/api/source", user, { bot, ...cited })).json();
+  return (await send("POST", "/api/source", user, { bot, ...cited })).json();
 }
 
 export async function setPinned(user: number, bot: number, pinned: boolean): Promise<void> {
-  await checked(
-    await fetch(`/bots/${bot}/pin`, {
-      method: "POST",
-      body: new URLSearchParams({ user: String(user), pinned: String(pinned) }),
-    }),
-  );
+  await send("PUT", `/api/bots/${bot}/pin`, user, { pinned });
 }

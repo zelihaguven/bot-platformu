@@ -20,7 +20,7 @@ type Props = {
 };
 
 export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
-  const { user, bots } = home;
+  const { user, bots } = home.side;
   const everyBot = bots.map((bot) => bot.id);
   const [text, setText] = useState(carried?.question ?? "");
   const [told, setTold] = useState<Told>();
@@ -87,7 +87,7 @@ export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
                   text={text}
                   onText={setText}
                   onAsk={find}
-                  limit={home.question_limit}
+                  limit={home.options.question_limit}
                   placeholder={t.yourQuestion}
                   box={box}
                   busy={busy}
@@ -103,7 +103,7 @@ export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
                 </AskBox>
               )}
             </div>
-            {home.test_model && !choice && <p className="note">{t.testModel}</p>}
+            {home.options.test_model && !choice && <p className="note">{t.testModel}</p>}
             <p id="choice" role="status">
               {choice?.text}
             </p>

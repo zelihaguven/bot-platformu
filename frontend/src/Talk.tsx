@@ -23,7 +23,7 @@ type Props = {
 };
 
 export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
-  const limit = home.question_limit;
+  const limit = home.options.question_limit;
   const [turns, setTurns] = useState<Turn[]>(() =>
     savedTurns(user.id, bot.id).map((turn, id) => ({ ...turn, id, restored: true })),
   );
@@ -186,7 +186,7 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
           {turns.map((turn) => (
             <article className="turn" key={turn.id}>
               <p className="question">{turn.question}</p>
-              {turn.routed && home.bots.length > 1 && (
+              {turn.routed && home.side.bots.length > 1 && (
                 <p className="soft routed">
                   {t.answering(bot.name)} ·{" "}
                   <button
@@ -246,7 +246,7 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
               </AskBox>
             )}
           </div>
-          {home.test_model && <p className="note">{t.testModel}</p>}
+          {home.options.test_model && <p className="note">{t.testModel}</p>}
         </div>
       </main>
       {source && (

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "prettier --check src && npm test && npm run build && git diff --exit-code ../src/bot/web/built"
   },
   "dependencies": {
     "react": "^19.3.1",

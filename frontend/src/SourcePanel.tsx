@@ -112,8 +112,8 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
               alt={`${part.title}, ${part.place}`}
             />
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-              {picture.marks.map((mark, index) => (
-                <rect key={index} x={mark.left} y={mark.top} width={mark.width} height={mark.height} />
+              {picture.marks.map(([x, y, width, height], index) => (
+                <rect key={index} x={x} y={y} width={width} height={height} />
               ))}
             </svg>
           </button>

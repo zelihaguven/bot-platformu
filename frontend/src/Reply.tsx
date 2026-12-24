@@ -78,7 +78,8 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
       {onClarify && <Clarify limit={limit} onAsk={onClarify} />}
       {answer.documents_withheld && <p className="soft">{t.withheld}</p>}
       {answer.absent_codes.length > 0 && <p className="unread">{t.absentCodes(answer.absent_codes.join(", "))}</p>}
-      <Sources places={answer.places} name={turn.id} {...sources} />
+      {answer.nearby.length > 0 && <p className="soft">{t.nearest}</p>}
+      <Sources places={answer.places.length ? answer.places : answer.nearby} name={turn.id} {...sources} />
     </div>
   );
 }

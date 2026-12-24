@@ -18,7 +18,8 @@ let shownViews = 0;
 // Soru kutusu ana ekrandan sohbetteki yerine kayar (style.css, view-transition-name).
 function withTransition(change: () => void): void {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (still || !document.startViewTransition) change();
+  // İlk açılışta kayacak bir kutu yoktur; geçiş yalnız boş yeşil sayfayı gösterirdi.
+  if (still || !shownViews || !document.startViewTransition) change();
   else document.startViewTransition(() => flushSync(change));
 }
 
@@ -30,10 +31,10 @@ export function App() {
     try {
       const home = await readHome(user, bot);
       withTransition(() => setView({ home, botId: bot, carried, key: ++shownViews }));
-      if (home.user)
+      if (home.side.user)
         forgetOtherBots(
-          home.user.id,
-          home.bots.map((item) => item.id),
+          home.side.user.id,
+          home.side.bots.map((item) => item.id),
         );
     } catch {
       setFailed(true);
@@ -50,8 +51,8 @@ export function App() {
   if (failed) return <main className="panel notice">{t.notOpened}</main>;
   if (!view) return null;
   const { home, botId, carried, key } = view;
-  const user = home.user;
-  const bot = home.bots.find((item) => item.id === botId);
+  const user = home.side.user;
+  const bot = home.side.bots.find((item) => item.id === botId);
   document.title = bot ? `${bot.name} · ${t.platform}` : t.platform;
 
   function goHome(userId: number, carry?: Carried) {

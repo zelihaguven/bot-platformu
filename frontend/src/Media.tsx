@@ -33,8 +33,10 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
       if (!writing) onTell({ text: t.noWriting });
       else {
         const all = [box.current?.value.trim(), writing].filter(Boolean).join("\n");
-        onText(() => all.slice(0, home.question_limit));
-        onTell(all.length > home.question_limit ? { text: t.writingCut } : { text: t.checkWriting, hint: true });
+        onText(() => all.slice(0, home.options.question_limit));
+        onTell(
+          all.length > home.options.question_limit ? { text: t.writingCut } : { text: t.checkWriting, hint: true },
+        );
       }
     } catch (error) {
       onTell({ text: error instanceof NotAPhoto ? t.notAPhoto : t.photoFailed });
@@ -50,7 +52,7 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
     setWork("transcribing");
     try {
       const said = await transcribe(await recorded());
-      if (said) onText((text) => [text.trim(), said].filter(Boolean).join(" ").slice(0, home.question_limit));
+      if (said) onText((text) => [text.trim(), said].filter(Boolean).join(" ").slice(0, home.options.question_limit));
       else onTell({ text: t.notHeard });
     } catch {
       onTell({ text: t.notTranscribed });
@@ -84,7 +86,7 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
       }}
     />
   );
-  const voiceTitle = (title: string) => (home.has_voice ? title : t.voiceNeedsKey);
+  const voiceTitle = (title: string) => (home.options.has_voice ? title : t.voiceNeedsKey);
 
   return (
     <>
@@ -92,8 +94,8 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
         <button
           type="button"
           className="icon photo"
-          disabled={!home.has_photos || !!work}
-          title={home.has_photos ? t.addPhoto : t.photoNeedsKey}
+          disabled={!home.options.has_photos || !!work}
+          title={home.options.has_photos ? t.addPhoto : t.photoNeedsKey}
           aria-label={t.photo}
           // Bilgisayarda "çek" de dosya penceresi açar; orada seçenek sorulmaz.
           onClick={() =>
@@ -105,7 +107,7 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
         <button
           type="button"
           className="icon dictate"
-          disabled={!home.has_voice || work === "photo" || work === "transcribing"}
+          disabled={!home.options.has_voice || work === "photo" || work === "transcribing"}
           title={voiceTitle(t.dictate)}
           aria-label={t.dictate}
           aria-pressed={work === "recording"}
@@ -116,7 +118,7 @@ export function Media({ home, box, onText, onTell, onConverse }: Props) {
         <button
           type="button"
           className="converse"
-          disabled={!home.has_voice || !!work}
+          disabled={!home.options.has_voice || !!work}
           title={voiceTitle(t.converseHint)}
           onClick={onConverse}
         >

@@ -354,7 +354,7 @@ fieldset .plain { padding: 4px 0 8px 22px; }
 @keyframes settle { 0% { transform: translateY(-34%) scale(.94, 1.06); } 45% { transform: scale(1.14, .84); } 72% { transform: scale(.95, 1.06); } 100% { transform: none; } }
 
 @media (max-width: 1080px) {
-  aside.panel { position: fixed; inset: 0 0 0 auto; width: min(100%, 448px); margin: 0; border-radius: 0; box-shadow: 0 0 0 100vw rgb(0 0 0 / .25); }
+  aside.panel { position: fixed; z-index: 2; inset: 0 0 0 auto; width: min(100%, 448px); margin: 0; border-radius: 0; box-shadow: 0 0 0 100vw rgb(0 0 0 / .25); }
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none !important; } }
 @media (max-width: 720px) {

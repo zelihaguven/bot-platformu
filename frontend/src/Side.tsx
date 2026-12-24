@@ -14,7 +14,7 @@ type Props = {
 };
 
 export function Side({ home, botId, onHome, onTalk }: Props) {
-  const { user, bots, users, waiting } = home;
+  const { user, bots, users, waiting } = home.side;
   const panel = useRef<HTMLDivElement>(null);
   const close = () => panel.current?.hidePopover();
 

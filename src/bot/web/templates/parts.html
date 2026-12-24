@@ -1,53 +1,3 @@
-{% from "icons.html" import line, shape %}
-{% macro voice_state(title) %}{% if has_voice %}title="{{ title }}"{% else %}title="Ses için model anahtarı gerekiyor" disabled{% endif %}{% endmacro %}
-{% macro ask_box(limit, placeholder, id="") %}
-<form class="ask" {% if id %}id="{{ id }}"{% endif %} action="/ask" method="post">
-  {{ caller() if caller }}
-  <textarea name="question" rows="1" maxlength="{{ limit }}" required {% if id %}autofocus{% endif %}
-    aria-label="{{ placeholder }}" placeholder="{{ placeholder }}"></textarea>
-  {% if id %}
-  <div class="voices">
-    <button type="button" class="icon photo" {% if has_photos %}title="Fotoğraftaki yazıyı ekle"{% else %}title="Fotoğraf için model anahtarı gerekiyor" disabled{% endif %} aria-label="Fotoğraf">{{ line("camera") }}</button>
-    <button type="button" class="icon dictate" {{ voice_state("Dikte") }} aria-label="Dikte" aria-pressed="false">{{ line("mic") }}</button>
-    <button type="button" class="converse" {{ voice_state("Konuşarak sor, cevabı dinle") }}>{{ line("talk") }}Sesli konuş</button>
-  </div>
-  {% endif %}
-  {% if id %}
-  <div class="photos" popover>
-    <label>Fotoğraf çek<input type="file" accept="image/*" capture="environment"></label>
-    <label>Galeriden seç<input type="file" accept="image/*"></label>
-  </div>
-  {% endif %}
-  <button class="send" title="Gönder" aria-label="Gönder">{{ line("up") }}</button>
-</form>
-{% endmacro %}
-{% macro conversation(icon) %}
-<section id="conversation" aria-label="Sesli konuşma" hidden>
-  <button class="listener">{{ shape(icon) }}</button>
-  <p role="status"></p>
-  <button class="icon end" title="Yazıya dön" aria-label="Sesli konuşmayı bitir">{{ line("close") }}</button>
-</section>
-{% endmacro %}
-{% macro sources(places) %}
-{% if places %}
-<ul class="sources" aria-label="Kaynaklar">
-  {% for place in places %}
-  <li><form class="source" action="/source" method="post">
-    <input type="hidden" name="chunk" value="{{ place.chunk_id }}">
-    {% for quote in place.quotes %}<input type="hidden" name="quote" value="{{ quote }}">{% endfor %}
-    <button>{{ line("file") }}{{ place.title }} <span class="place">{{ place.place }}</span></button>
-  </form></li>
-  {% endfor %}
-</ul>
-{% endif %}
-{% endmacro %}
-{% macro pin(user, bot) %}
-<form class="pin" action="/bots/{{ bot.id }}/pin" method="post">
-  <input type="hidden" name="user" value="{{ user.id }}">
-  <button class="icon" name="pinned" value="{{ "false" if bot.pinned else "true" }}" aria-pressed="{{ bot.pinned | lower }}"
-    title="{{ "Sabitlemeyi kaldır" if bot.pinned else "Sabitle" }}" aria-label="{{ bot.name }} botunu sabitle">{{ line("pin") }}</button>
-</form>
-{% endmacro %}
 {# Geri alınmayan iş: düğme pencereyi açar, form ancak pencerede onaylanınca gider. #}
 {% macro confirmed(id, label, title, action, user, yes, document="") %}
 <button type="button" class="quiet" command="show-modal" commandfor="{{ id }}">{{ label }}</button>
@@ -69,6 +19,3 @@
 {%- if document.shared_with %} ve paylaştığın {{ document.shared_with }} kişi{% endif %}
 {%- endif %}
 {%- endmacro %}
-{% macro test_note() %}
-{% if test_model %}<p class="note">Model anahtarı yok. Cevaplar deneme amaçlı, yapay zekâdan gelmiyor.</p>{% endif %}
-{% endmacro %}
