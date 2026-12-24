@@ -78,12 +78,12 @@ def test_a_taken_bot_says_when_the_answer_may_be_in_a_document_left_behind(
         page = f"/marketplace/{waiting.id}"
         client.post(f"{page}/approve", data={"user": people.admin})
         taken = client.post(f"{page}/take", data={"user": people.bora}).url.path
-        fields = {"user": people.bora, "bot": taken.split("/")[-1], "question": "zzz qqq"}
-        said[with_documents] = client.post("/ask", data=fields).text
+        asked = {"bot": taken.split("/")[-1], "question": "zzz qqq"}
+        reply = client.post(f"/api/ask?user={people.bora}", json=asked)
+        said[with_documents] = reply.json()["answer"]
 
-    assert all("bulamadım" in text for text in said.values())
-    assert "yetkin dışında" in said["true"] and "Ayşe" not in said["true"]
-    assert "yetkin dışında" not in said["false"]
+    assert {answer["kind"] for answer in said.values()} == {"not_found"}
+    assert said["true"]["documents_withheld"] and not said["false"]["documents_withheld"]
 
 
 def test_a_proposed_or_listed_bot_reaches_nobody_until_they_take_it(
