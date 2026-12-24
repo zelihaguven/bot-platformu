@@ -183,6 +183,14 @@ def test_an_answer_without_sentences_is_not_found(filled: psycopg.Connection) ->
     assert _ask(filled, ScriptedModel(said())).kind is AnswerKind.NOT_FOUND
 
 
+def test_sentences_sent_with_not_found_are_not_shown(filled: psycopg.Connection) -> None:
+    unsure = said((1, "once every 24 hours", "24 saatte bir."), kind="not_found")
+
+    reply = _ask(filled, ScriptedModel(unsure))
+
+    assert (reply.kind, reply.sentences) == (AnswerKind.NOT_FOUND, ())
+
+
 @pytest.mark.parametrize("number", [0, 7])
 def test_a_source_that_was_not_sent_is_an_error(filled: psycopg.Connection, number: int) -> None:
     with pytest.raises(ModelUnavailable):

@@ -140,8 +140,8 @@ nav .line:last-child:not(:first-child) { width: 13px; height: 13px; fill: curren
 .who { position: relative; flex: 1; min-width: 0; color: var(--side-strong); }
 .who select { width: 100%; height: 30px; padding: 0 28px 0 32px; border: 1px solid var(--side-text); border-radius: var(--radius); background: var(--side); color: inherit; font-weight: 500; }
 .who > .line:first-child { position: absolute; top: 7px; left: 8px; width: 16px; height: 16px; pointer-events: none; }
-:is(.who, .picker) select { appearance: none; }
-:is(.who, .picker) select + .line { position: absolute; right: 8px; width: 14px; height: 14px; pointer-events: none; }
+.who select { appearance: none; }
+.who select + .line { position: absolute; right: 8px; width: 14px; height: 14px; pointer-events: none; }
 .who select + .line { top: 8px; }
 
 /* Beyaz alan: konuşma ve belge yan yana, aralarında tek çizgi */

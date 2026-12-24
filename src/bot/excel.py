@@ -59,7 +59,7 @@ def sheet_elements(name: str, grid: Grid, *, numbered: bool) -> list[Element]:
     titles = _title_rows(grid, header_index) if header_index >= 0 else []
     section = SECTION_SEPARATOR.join([name, *titles])
     # Her sayfa en üst düzey başlıktır: önceki sayfanın adı bu sayfanın bölüm yoluna girmez.
-    heading = Element(ElementKind.HEADING, section, SourceLocation(sheet=name), level=1)
+    heading = Element(ElementKind.HEADING, section, SourceLocation(), level=1)
     elements = [heading]
     for offset, row in enumerate(grid[header_index + 1 :], start=header_index + 2):
         # Tek sütunlu sayfada hücre olduğu gibi yazılır (boş sütun "(boş)" işareti almaz).
@@ -67,6 +67,6 @@ def sheet_elements(name: str, grid: Grid, *, numbered: bool) -> list[Element]:
             next((cell for cell in row if cell), "") if single_column else labeled_row(labels, row)
         )
         if text:
-            location = SourceLocation(sheet=name, row=offset if numbered else None)
+            location = SourceLocation(row=offset if numbered else None)
             elements.append(Element(ElementKind.TABLE_ROW, text, location))
     return elements

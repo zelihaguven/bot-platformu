@@ -43,12 +43,6 @@ class NoInternet(ModelBusy):
     """Servisin adresine hiç bağlanılamadı."""
 
 
-class ImageModel(Protocol):
-    def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
-        """Resme bakar, şemaya uyan JSON metni döndürür."""
-        ...
-
-
 class Model(Protocol):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         """Şemaya uyan JSON metni döndürür."""

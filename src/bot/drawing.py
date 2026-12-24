@@ -57,9 +57,8 @@ class Area(NamedTuple):
 class Page:
     """Bir PDF sayfasının çizimi."""
 
-    def __init__(self, page: Any, number: int) -> None:
+    def __init__(self, page: Any) -> None:
         self._page = page
-        self.number = number
 
     def needs_model(self, letters: int, has_table: bool) -> bool:
         """Sayfanın yazısı yetmiyor mu: `letters` az, resmi ya da `has_table` ile okunamamış çizili
@@ -209,7 +208,7 @@ def _page(document: Any, number: int) -> Iterator[Page]:
     with _PDFIUM:
         page = document[number - 1]
     try:
-        yield Page(page, number)
+        yield Page(page)
     finally:
         with _PDFIUM:
             page.close()

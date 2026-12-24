@@ -56,7 +56,8 @@ Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer
 | `POST /api/bots/{id}/uploads` | form: `files` (birden çok), `visibility` | 202 ve `Upload` listesi |
 | `GET /api/bots/{id}/uploads` | | `Upload` listesi: `id`, `name`, `state`, `message` |
 | `DELETE /api/uploads/{dosya}` | | bekleyen ya da okunamayan dosyayı kaldırır |
-| `PUT`, `DELETE /api/bots/{id}/documents/{belge}` | | bota ekler, bottan çıkarır |
+| `POST /api/bots/{id}/documents` | `{documents}` | kütüphaneden bota ekler |
+| `DELETE /api/bots/{id}/documents/{belge}` | | bottan çıkarır |
 | `POST /api/documents/{belge}/close` | | belge yalnız sahibine kalır |
 | `DELETE /api/documents/{belge}` | | kütüphaneden siler |
 

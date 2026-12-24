@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import psycopg
 
 from bot.chunking import build_chunks
-from bot.document import Chunk, DocumentMeta
+from bot.document import Chunk
 from bot.embedding import Embed, Vector, embedder
 from bot.model import ModelUnavailable
 from bot.reading import read_file
@@ -142,7 +142,7 @@ def read_again(
 
 def _prepare(path: Path, tika: Tika, embed: Embed) -> _Content:
     elements, warnings = read_file(path, tika)
-    chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
+    chunks = build_chunks(elements, path.stem)
     if not chunks and not warnings:
         raise ValueError(f"Belge boş: {path.name}")
     vectors = embed([chunk.embed_text for chunk in chunks], "search_document")
