@@ -335,6 +335,7 @@ dialog form h2, dialog form input { flex: 0 0 100%; }
 .offer > .main { margin-top: 20px; }
 .plain li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; overflow-wrap: anywhere; }
 .plain span { color: var(--soft); font-size: var(--small); text-align: right; }
+.plain a { color: var(--accent); text-underline-offset: 3px; }
 fieldset .plain { padding: 4px 0 8px 22px; }
 .queue li + li { padding-top: 14px; border-top: 1px solid var(--line); }
 .queue > li { padding-bottom: 14px; }

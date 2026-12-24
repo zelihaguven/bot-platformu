@@ -114,7 +114,7 @@ export type Listing = {
   rejection: string | null;
   mine: boolean;
   documents: string[];
-  documents_withheld: boolean;
+  documents_withheld: number;
 };
 
 export type BotForm = {
@@ -129,7 +129,7 @@ export type Upload = { id: number; name: string; state: "waiting" | "reading" | 
 
 export type SharePreview = { going: Titled[]; staying: Titled[]; opening: number[] };
 
-export type Waiting = { listing: Listing; text: BotText; documents: (Access & { title: string })[] };
+export type Waiting = { listing: Listing; text: BotText; documents: (Access & { id: number; title: string })[] };
 
 // message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur.
 export class Refused extends Error {

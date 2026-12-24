@@ -105,7 +105,7 @@ export function ListingOffer({ id }: { id: number }) {
       from={t.listedBy(listing.submitter, listing.state)}
       documents={documents}
       noDocuments={withheld ? undefined : t.addYourOwn}
-      withheld={withheld ? t.documentsWithheld(documents.length > 0) : undefined}
+      withheld={withheld ? t.documentsWithheld(withheld) : undefined}
       onTake={listing.state === "listed" ? () => takeListing(user.id, id) : undefined}
     >
       {(listing.mine || user.is_admin) && (

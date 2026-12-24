@@ -1,7 +1,9 @@
 """Ekranın uygulaması: React sayfası (frontend/) ve verisini veren uçlar (`api.py`)."""
 
 from collections.abc import Awaitable, Callable
+from mimetypes import guess_type
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -9,8 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from bot.building import ICONS
+from bot.drawing import PAGE_KINDS
 from bot.embedding import Embed
-from bot.marketplace import DESCRIPTION_LIMIT
+from bot.marketplace import DESCRIPTION_LIMIT, listing_file
 from bot.model import Model
 from bot.photo import PhotoModel
 from bot.reading import READABLE_KINDS
@@ -32,6 +35,8 @@ HOST = "127.0.0.1"
 _FOLDER = Path(__file__).parent
 _BUILT = _FOLDER / "built"
 """frontend/ klasörünün derlenmiş hali."""
+_FILES = {"/page-image", "/listing-file"}
+"""Belge içeriği veren adresler; yalnız bu ekrandan açılır."""
 
 
 def create_app(
@@ -83,6 +88,23 @@ def create_app(
             image = read_page_image(db, user, bot, chunk)
         return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
 
+    @app.get("/listing-file")
+    def file_of_listing(user: int, listing: int, document: int) -> Response:
+        with connect() as db:
+            name, content = listing_file(db, user, listing, document)
+        # PDF ve resim yeni sekmede açılır, tarayıcının gösteremediği dosya iner.
+        kind = Path(name).suffix.lower()
+        shown = "inline" if kind in PAGE_KINDS else "attachment"
+        return Response(
+            content,
+            media_type=guess_type(name)[0] or "application/octet-stream",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Disposition": f"{shown}; filename*=utf-8''{quote(name)}",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     return app
 
 
@@ -92,9 +114,9 @@ def _guard(app: FastAPI) -> None:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         # Giriş olmadığı için, açık duran başka bir site bu ekrana gizlice form gönderebilir ya
-        # da sayfa resmini kendi sayfasına koyabilirdi.
+        # da sayfa resmini ve belgeyi kendi sayfasına koyabilirdi.
         site = request.headers.get("sec-fetch-site", "same-origin")
-        guarded = request.method != "GET" or request.url.path == "/page-image"
+        guarded = request.method != "GET" or request.url.path in _FILES
         if guarded and site != "same-origin":
             return Response(status_code=403)
         return await call_next(request)

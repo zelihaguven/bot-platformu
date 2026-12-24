@@ -220,9 +220,10 @@ export const english: typeof turkish = {
 
   onlyOwnerSubmits: "Only the owner can suggest a bot.",
   sureToSubmit: (bot) => `Put ${bot} in Marketplace?`,
-  submitText: "Once an admin approves it, everyone sees it and can take a copy.",
+  submitText:
+    "An admin reviews the bot and the documents you send. Once approved, everyone sees the bot and can take a copy.",
   whatIsThisFor: "What is this bot for?",
-  yesToAllowed: "Yes, to people allowed to see them. Others are only told that there are hidden documents",
+  yesToAllowed: "Yes, to people allowed to see them. Others are only told how many are left out",
   goesToNobody: ", goes to nobody",
   sendForApproval: "Send for approval",
 
@@ -233,8 +234,8 @@ export const english: typeof turkish = {
     ({ listed: "Added by ", waiting: "Waiting for approval, ", rejected: "Not accepted, " })[state] + person,
   addYourOwn: "It has no documents you can see, you can add your own.",
   answersWithoutDocuments: "It has no documents and answers from general knowledge.",
-  documentsWithheld: (others) =>
-    `This bot ${others ? "also " : ""}has documents you may not see. They do not come with your copy, you can add your own.`,
+  documentsWithheld: (count) =>
+    `Your copy comes without ${count === 1 ? "1 document" : `${count} documents`} you may not see. You can add your own.`,
   removeTitle: (name) => `Remove ${name}?`,
   removeText: "Nobody can take a copy any more. Copies already taken and the original bot stay.",
 

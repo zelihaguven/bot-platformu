@@ -64,7 +64,7 @@ export function WaitingScreen() {
 type ProposalProps = { item: Waiting; busy: boolean; onApprove: () => void; onReject: (reason: string) => void };
 
 function Proposal({ item: { listing, text, documents }, busy, onApprove, onReject }: ProposalProps) {
-  const { home } = useNav();
+  const { home, user } = useNav();
   const dialog = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
 
@@ -90,8 +90,11 @@ function Proposal({ item: { listing, text, documents }, busy, onApprove, onRejec
           <h3>{t.documents}</h3>
           <ul className="plain">
             {documents.map((document) => (
-              <li key={document.title}>
-                {document.title} <span>{t.allowed(document)}</span>
+              <li key={document.id}>
+                <a href={`/listing-file?user=${user.id}&listing=${listing.id}&document=${document.id}`} target="_blank">
+                  {document.title}
+                </a>{" "}
+                <span>{t.allowed(document)}</span>
               </li>
             ))}
           </ul>
