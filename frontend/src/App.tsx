@@ -19,11 +19,12 @@ type View = { home: Home; place: Place; carried?: Carried; key: number };
 
 let shownViews = 0;
 
-// Soru kutusu ana ekrandan sohbetteki yerine kayar (style.css, view-transition-name).
-function withTransition(change: () => void): void {
+// Soru kutusu ana ekrandan sohbetteki yerine kayar (style.css, view-transition-name). Kutusu
+// olmayan ekranlar geçişsiz açılır; yoksa iki ekran bir an üst üste görünür.
+function withTransition(to: Place, change: () => void): void {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // İlk açılışta kayacak bir kutu yoktur; geçiş yalnız boş yeşil sayfayı gösterirdi.
-  if (still || !shownViews || !document.startViewTransition) change();
+  const slides = document.getElementById("ask-place") && ["home", "talk"].includes(to.at);
+  if (still || !slides || !document.startViewTransition) change();
   else document.startViewTransition(() => flushSync(change));
 }
 
@@ -37,7 +38,7 @@ export function App() {
     try {
       const home = await readHome(userId, "bot" in place ? place.bot : undefined);
       if (mine !== asked.current) return; // Beklerken başka ekrana geçildi.
-      withTransition(() => setView({ home, place, carried, key: ++shownViews }));
+      withTransition(place, () => setView({ home, place, carried, key: ++shownViews }));
       const { user, bots } = home.side;
       if (user)
         forgetOtherBots(

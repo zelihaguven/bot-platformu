@@ -277,6 +277,7 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 .fields { display: grid; gap: 6px; }
 fieldset select { margin-top: 6px; }
 .fields > label, .fields > fieldset, .fields > div { margin-top: 14px; }
+.fields > h3 + .row { margin-top: 0; }
 .fields .errors { margin: 14px 0 0; }
 .fields > label, legend { font-weight: 600; }
 .page h3 { margin-top: 28px; }
@@ -385,6 +386,8 @@ fieldset .plain { padding: 4px 0 8px 22px; }
   input[type="file"] { width: 100%; min-width: 0; }
   .bar > .soft { display: none; }
   .elsewhere { padding-block: 10px; margin-block: -10px; }
+  .documents li { flex-direction: column; gap: 0; }
+  .actions { justify-content: start; margin: 0 0 0 -11px; }
   .home { padding: 64px 16px 32px; }
   .bots a { grid-template-columns: 20px minmax(0, 1fr); }
   .bots a span { display: none; }

@@ -24,7 +24,7 @@ type Props = { bot: Bot; documents: BotDocument[]; addable: Titled[]; reload: ()
 export function Documents({ bot, documents, addable, reload }: Props) {
   const { user, refresh } = useNav();
   const { busy, error, run } = useAction();
-  const { uploads, follow } = useUploads(user.id, bot.id, () => void Promise.all([reload(), refresh()]));
+  const { uploads, follow } = useUploads(user.id, bot.id, () => Promise.all([reload(), refresh()]));
   const act = (change: () => Promise<unknown>) =>
     run(async () => {
       await change();
@@ -95,18 +95,20 @@ export function Documents({ bot, documents, addable, reload }: Props) {
                 )}
               </div>
               {upload.state !== "reading" && (
-                <button
-                  className="quiet"
-                  aria-label={t.removeUpload(upload.name)}
-                  onClick={() =>
-                    run(async () => {
-                      await removeUpload(user.id, upload.id);
-                      follow(uploads.filter((other) => other !== upload));
-                    })
-                  }
-                >
-                  {t.remove}
-                </button>
+                <div className="actions">
+                  <button
+                    className="quiet"
+                    aria-label={t.removeUpload(upload.name)}
+                    onClick={() =>
+                      run(async () => {
+                        await removeUpload(user.id, upload.id);
+                        follow(uploads.filter((other) => other !== upload));
+                      })
+                    }
+                  >
+                    {t.remove}
+                  </button>
+                </div>
               )}
             </li>
           ))}
@@ -126,7 +128,7 @@ export function Documents({ bot, documents, addable, reload }: Props) {
 const isMoving = (upload: Upload) => upload.state !== "failed";
 
 // Okunan dosya listeden düşer ve belge olur; liste kısalınca onRead çağrılır.
-function useUploads(user: number, bot: number, onRead: () => void) {
+function useUploads(user: number, bot: number, onRead: () => Promise<unknown>) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [round, setRound] = useState(0);
   const shown = useRef(0);
@@ -145,7 +147,9 @@ function useUploads(user: number, bot: number, onRead: () => void) {
       try {
         const next = await readUploads(user, bot);
         if (over) return;
-        if (next.length < shown.current) read.current();
+        // Önce belge listesi tazelenir; biten dosya iki listede de yokken görünmez olmasın.
+        if (next.length < shown.current) await read.current();
+        if (over) return;
         take(next);
         moving = next.some(isMoving);
       } catch {}
