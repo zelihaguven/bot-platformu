@@ -5,6 +5,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pypdfium2
 import pytest
 from PIL import Image, ImageOps
 from test_ingest import make_pdf
@@ -105,3 +106,31 @@ def test_a_failed_page_stops_the_waiting_ones(tmp_path: Path) -> None:
         read_pdf(make_pdf(tmp_path / "a.pdf", [["Bel"]] * 60), Reader())
 
     assert len(seen) < 60
+
+
+def test_photo_taken_sideways_is_opened_upright_as_one_page() -> None:
+    photo = Image.new("RGB", (400, 200), "white")
+    photo.paste("red", (0, 0, 200, 200))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Telefon dik tutulmuş: gösterirken saat yönünde çeyrek dönecek.
+    file = io.BytesIO()
+    photo.save(file, "JPEG", exif=exif)
+
+    with open_page(file.getvalue(), 1) as page:
+        assert page.size() == (200, 400) and page.needs_model()
+        shown = Image.open(io.BytesIO(page.image())).convert("RGB")
+    top, bottom = shown.resize((1, 2), Image.Resampling.BOX).tobytes()[2::3]
+    assert top < 60 and bottom > 200  # Üst yarı kırmızı, alt yarı beyaz: mavisi böyle ayrılır.
+
+
+def test_small_print_in_a_picture_does_not_change() -> None:
+    noise = Image.effect_noise((2576, 1000), 80).convert("RGB")
+    file = io.BytesIO()
+    noise.save(file, "PNG")
+    with open_page(file.getvalue(), 1) as page:
+        assert Image.open(io.BytesIO(page.image())).convert("RGB").tobytes() == noise.tobytes()
+
+
+def test_broken_picture_is_an_error() -> None:
+    with pytest.raises(pypdfium2.PdfiumError), open_page(b"\x89PNG bozuk", 1):
+        pass

@@ -162,3 +162,43 @@ def test_a_waiting_person_gets_the_failure_without_a_second_try(waits: list[floa
         _in_turn([_busy(429)]).complete("kural", "soru", {})
 
     assert waits == []
+
+
+def _streamed(*parts: dict[str, Any]) -> httpx.Response:
+    lines = [f"data: {json.dumps(part)}" for part in parts]
+    return httpx.Response(
+        200, text="\n\n".join([": OPENROUTER PROCESSING", *lines, "data: [DONE]"])
+    )
+
+
+def _piece(text: str, finish: str | None = None) -> dict[str, Any]:
+    return {"choices": [{"delta": {"content": text}, "finish_reason": finish}]}
+
+
+def test_streamed_reply_comes_in_pieces_from_the_same_strict_providers() -> None:
+    sent: list[httpx.Request] = []
+    reply = _streamed(_piece('{"a'), _piece('": 1}'), _piece("", "stop"))
+
+    assert list(_client([KEEPS_NOTHING], reply, sent).stream("kural", "soru", {})) == [
+        '{"a',
+        '": 1}',
+    ]
+
+    body = json.loads(sent[-1].content)
+    assert body["stream"] is True
+    assert body["provider"] == {"zdr": True, "data_collection": "deny", "only": ["google-vertex"]}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _streamed(_piece("{")),
+        _streamed(_piece("{", "length")),
+        _streamed(_piece("", "stop")),
+        _streamed(_piece("{"), {"error": {"code": 502, "message": "hata"}}),
+        httpx.Response(503),
+    ],
+)
+def test_stream_that_breaks_is_an_error(reply: httpx.Response) -> None:
+    with pytest.raises(ModelUnavailable):
+        list(_client([KEEPS_NOTHING], reply, []).stream("kural", "soru", {}))

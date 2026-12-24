@@ -29,12 +29,12 @@ METAL_SENTENCE = {"quote": "1,0 mm", "text": "Hassasiyet 1,0 mm."}
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
-class BrokenModel:
+class BrokenModel(Model):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         raise ModelUnavailable("gizli ayrıntı")
 
 
-class Says:
+class Says(Model):
     """Verilen cümleleri söyler; "source" her zaman alıntının geçtiği kaynaktır."""
 
     def __init__(self, *statements: Mapping[str, Any]) -> None:

@@ -17,13 +17,20 @@ from bot.document import Chunk, DocumentMeta, Element
 from bot.embedding import Embed, Vector, embedder
 from bot.excel import parse_workbook
 from bot.model import ModelUnavailable
-from bot.reading import PageReader, read_pdf
+from bot.plain import parse_plain
+from bot.reading import PAGE_KINDS, PageReader, read_pdf
 from bot.text import guess_language
 from bot.tika import TIKA_KINDS, read_with_tika
 from bot.vision import page_reader
 from bot.word import parse_word
 
-_OFFICE = {".docx": parse_word, ".xlsx": parse_workbook, ".xlsm": parse_workbook}
+_PARSERS = {
+    ".docx": parse_word,
+    ".xlsx": parse_workbook,
+    ".xlsm": parse_workbook,
+    ".txt": parse_plain,
+    ".md": parse_plain,
+}
 _BROKEN = "Dosya bozuk ya da şifreli, açılamadı: {}"
 
 
@@ -45,7 +52,7 @@ class _Content:
 
 def readable_kinds() -> list[str]:
     """Bu kurulumda yüklenebilen dosya uzantıları."""
-    return sorted([".pdf", *_OFFICE, *(TIKA_KINDS if "TIKA_URL" in os.environ else ())])
+    return sorted([*PAGE_KINDS, *_PARSERS, *(TIKA_KINDS if "TIKA_URL" in os.environ else ())])
 
 
 def add_document(
@@ -195,7 +202,7 @@ def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content:
 
 def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
     kind = path.suffix.lower()
-    if kind == ".pdf":
+    if kind in PAGE_KINDS:
         try:
             pages = read_pdf(path, reader)
         except PdfiumError as error:
@@ -203,19 +210,17 @@ def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
         missing = ", ".join(str(page.number) for page in pages if not page.complete)
         warnings = [f"Resim ya da tablo var, tam okunamadı: sayfa {missing}"] if missing else []
         return [element for page in pages for element in page.elements], warnings
-    office = read_with_tika if kind in TIKA_KINDS else _OFFICE.get(kind)
-    if office is None:
-        raise ValueError(f"Yalnız PDF, Word, Excel ve PowerPoint yüklenebilir: {path.name}")
+    parse = read_with_tika if kind in TIKA_KINDS else _PARSERS.get(kind)
+    if parse is None:
+        raise ValueError(f"Bu dosya türü yüklenemiyor: {path.name}")
     try:
-        return office(path)
+        return parse(path)
     except (BadZipFile, KeyError, PackageNotFoundError) as error:
         raise ValueError(_BROKEN.format(path.name)) from error
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="PDF, Excel ve Word belgelerini kütüphaneye yükler"
-    )
+    parser = argparse.ArgumentParser(description="Belgeleri kütüphaneye yükler")
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--owner", type=int, required=True, help="yükleyen kişi (users.id)")
     parser.add_argument("--bot", type=int, help="belgenin bağlanacağı bot (bots.id)")
