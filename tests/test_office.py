@@ -14,6 +14,7 @@ from openpyxl.drawing.image import Image
 
 from bot.answering import Source
 from bot.document import Element, ElementKind
+from bot.embedding import without_vectors
 from bot.excel import display_number, parse_workbook
 from bot.ingest import add_document
 from bot.reading import TextLayerReader
@@ -170,7 +171,7 @@ def test_uploaded_excel_row_and_word_section_are_shown_as_the_place(
     document.save(str(tmp_path / "dikim.docx"))
 
     for path in (excel, tmp_path / "dikim.docx"):
-        add_document(db, path, row[0], TextLayerReader(), lambda texts: [[1.0] * 1024] * len(texts))
+        add_document(db, path, row[0], TextLayerReader(), without_vectors)
 
     chunks = db.execute(
         "SELECT d.title, c.page, c.section, c.sheet_row, c.content, d.id, c.id, "
@@ -187,4 +188,4 @@ def test_unreadable_file_is_refused(db: psycopg.Connection, tmp_path: Path, name
     (tmp_path / name).write_text("bozuk")
 
     with pytest.raises(ValueError, match=name):
-        add_document(db, tmp_path / name, 1, TextLayerReader(), lambda texts: [])
+        add_document(db, tmp_path / name, 1, TextLayerReader(), without_vectors)

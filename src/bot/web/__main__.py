@@ -1,19 +1,34 @@
 """Ekranı bu bilgisayarda açar: python -m bot.web"""
 
 import argparse
+import logging
 import os
+import threading
 
 import httpx
 import psycopg
 import uvicorn
 
 from bot.ask import DEFAULT_MODEL
-from bot.embedding import BgeM3
-from bot.model import Model, OpenRouter, OpenRouterClient
+from bot.embedding import CohereEmbedder, Embed, without_vectors
+from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.stand_in import StandInModel
+from bot.vectors import fill_vectors
 from bot.vision import page_reader
 from bot.voice import OpenRouterVoice
 from bot.web.app import HOST, create_app
+
+_log = logging.getLogger(__name__)
+
+
+def _complete(url: str, embed: Embed) -> None:
+    """Arama modeli değiştiyse ya da belge anahtarsız yüklendiyse vektörler arkada tamamlanır;
+    ekran o sırada kelime aramasıyla çalışır."""
+    with psycopg.connect(url, autocommit=True) as db:
+        try:
+            fill_vectors(db, embed)
+        except ModelUnavailable as error:
+            _log.warning("Arama vektörleri tamamlanamadı, açılışta yeniden denenir: %s", error)
 
 
 def main() -> None:
@@ -27,14 +42,17 @@ def main() -> None:
     key = os.environ.get("OPENROUTER_API_KEY")
     with httpx.Client() as http:
         model: Model = StandInModel()
+        embed: Embed = without_vectors
         voice = photos = None
         if key:
             client = OpenRouterClient(http, key)
             model = photos = OpenRouter(client, options.model)
             voice = OpenRouterVoice(client)
+            embed = CohereEmbedder(client)
+            threading.Thread(target=_complete, args=(url, embed), daemon=True).start()
         app = create_app(
             lambda: psycopg.connect(url),
-            BgeM3(),
+            embed,
             model,
             page_reader(),
             voice,

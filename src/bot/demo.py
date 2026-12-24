@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 
 from bot.building import BotText, create_bot
-from bot.embedding import BgeM3, Embed
+from bot.embedding import Embed, embedder
 from bot.ingest import add_document
 from bot.reading import TextLayerReader
 
@@ -71,7 +71,7 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
 def main() -> None:
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         try:
-            load(db, BgeM3())
+            load(db, embedder())
         except ValueError as error:
             raise SystemExit(str(error)) from error
     print("Örnek kullanıcılar, botlar ve belgeler yüklendi.")

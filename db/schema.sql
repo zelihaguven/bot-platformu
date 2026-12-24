@@ -143,8 +143,7 @@ CREATE TABLE chunks (
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,
     numbers_unconfirmed boolean NOT NULL DEFAULT false,  -- sayısı sayfanın metin katmanında yok
-    area        float8[],                  -- yalnız resimde duran parçanın yeri: sol, üst, en, boy
-    embedding   vector(1024) NOT NULL,
+    embedding   vector(1024),              -- boşsa parça yalnız kelimeyle aranır (bot.vectors)
     terms       tsvector NOT NULL
 );
 CREATE INDEX ON chunks (document_id);
@@ -188,7 +187,7 @@ LANGUAGE sql STABLE ROWS 20 AS $$
       AND bd.document_id IN (SELECT visible_documents(p_user_id))
 $$;
 
--- Anlam araması: soruya anlamca en yakın parçalar.
+-- Anlam araması: soruya anlamca en yakın parçalar. Sorunun ya da parçanın vektörü yoksa boş.
 CREATE FUNCTION search_meaning(p_user_id bigint, p_bot_id bigint,
                                p_query vector(1024), p_limit int)
 RETURNS TABLE (chunk_id bigint, rank bigint)
@@ -196,6 +195,7 @@ LANGUAGE sql STABLE AS $$
     SELECT c.id, row_number() OVER (ORDER BY c.embedding <=> p_query, c.id)
     FROM chunks c
     WHERE c.document_id IN (SELECT searchable_documents(p_user_id, p_bot_id))
+      AND c.embedding <=> p_query IS NOT NULL
     ORDER BY 2
     LIMIT p_limit
 $$;

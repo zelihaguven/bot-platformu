@@ -11,7 +11,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
 - `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
-- `src/bot/locating.py`: yalnız resimde duran satırın sayfadaki yerini bulur; bilgisayarda çalışır
+- `src/bot/embedding.py`: arama modeli; metni anlam vektörüne çevirir
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/answering.py`: soru akışı; kaynaklı cevap, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
@@ -47,7 +47,7 @@ docker compose up -d --build                         # http://localhost:8000
 docker compose exec app python -m bot.demo           # yalnız ilk seferde, örnek veri
 ```
 
-Vektör modeli ilk açılışta iner ve `models` biriminde kalır. GPU gerekmez. Container yalnız çalıştığı
+GPU gerekmez. Container yalnız çalıştığı
 bilgisayardan açılır: giriş eklenmeden `ports` satırı değiştirilmemelidir.
 
 Testler ayrı ve boş bir veritabanında çalışır; tabloları kendileri kurar ve sonunda geri alır:
@@ -86,8 +86,10 @@ Belge yükleme (`--owner` kullanıcı, `--bot` bot numarasıdır):
 uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 ```
 
-İlk yüklemede vektör modeli (yaklaşık 2,3 GB) iner ve bilgisayarda kalır. Model yerelde çalışır.
-Soru sorulunca bulunan parçalar dil modeline gider.
+`OPENROUTER_API_KEY` tanımlıysa belgenin metni, anlamca aranabilsin diye arama modeline
+(`src/bot/embedding.py`) gider; yalnız veri saklamayan sağlayıcı kullanılır. Anahtar yoksa ya da servis
+cevap vermiyorsa yalnız kelimeyle aranır. Anahtarsız yüklenen belgeleri ekran açılırken kendisi
+tamamlar; elle: `uv run python -m bot.vectors`. Soru sorulunca bulunan parçalar dil modeline gider.
 
 PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
 olmayan formül) yüklemede yazılır.
@@ -110,7 +112,7 @@ uv run python -m bot.ask "Metal dedektörünün hassasiyeti kaç mm?" --user 1 -
 Soru sorma ekranı:
 
 ```sh
-uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında; vektör modeli iner
+uv run python -m bot.demo   # yalnız ilk seferde ve boş veritabanında
 uv run python -m bot.web    # http://localhost:8000
 ```
 
@@ -143,9 +145,7 @@ yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`
 `src/bot/web/marketplace.py`, ekranda görünen ad `src/bot/web/app.py` içindeki `MARKET`.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
-dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfada satırın yeri yüklemede,
-bilgisayarda çalışan bir yazı tanıyıcıyla (RapidOCR) bulunur; yerinden emin olunamayan satır
-işaretlenmez. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
+dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfa işaretsiz açılır. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
 aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da tablo olarak açılır.
 
 Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları

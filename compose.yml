@@ -25,11 +25,8 @@ services:
     # Giriş olmadığı için yalnız bu bilgisayardan açılır.
     ports:
       - "127.0.0.1:8000:8000"
-    volumes:
-      - models:/home/bot/.cache/huggingface
     depends_on:
       db:
         condition: service_healthy
 volumes:
   db:
-  models:

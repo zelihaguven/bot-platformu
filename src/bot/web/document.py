@@ -132,7 +132,7 @@ def _picture(
     """Alıntı metin katmanındaysa cümlenin, yalnız resimdeyse parçanın yükleme sırasında bulunan
     yeri işaretlenir."""
     row = db.execute(
-        "SELECT f.content, c.area FROM document_files f JOIN chunks c USING (document_id) "
+        "SELECT f.content FROM document_files f JOIN chunks c USING (document_id) "
         "WHERE document_id = %s AND c.id = %s AND lower(f.name) LIKE '%%.pdf'",
         (here.document_id, cited),
     ).fetchone()
@@ -140,8 +140,6 @@ def _picture(
         return None
     with open_page(row[0], here.page) as page:
         marks = [area for quote in quotes for area in page.find(quote)]
-        if quotes and not marks and row[1] is not None:
-            marks = [Area(*row[1])]
         return Picture(*page.size(), marks)
 
 

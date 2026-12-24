@@ -17,7 +17,7 @@ from bot.web.app import create_app
 from bot.web.sidebar import read_sidebar
 
 
-def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [[1.0] * 1024 for _ in texts]
 
 

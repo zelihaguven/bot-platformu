@@ -7,7 +7,7 @@ import httpx
 import psycopg
 
 from bot.answering import Answer, AnswerKind, Earlier, answer
-from bot.embedding import BgeM3
+from bot.embedding import embedder
 from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient
 
 DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
@@ -32,7 +32,7 @@ def main() -> None:
     parser.add_argument("--model", default=DEFAULT_MODEL)
     options = parser.parse_args()
 
-    embed = BgeM3()
+    embed = embedder()
     with psycopg.connect(os.environ["DATABASE_URL"]) as db, httpx.Client() as http:
         model = OpenRouter(OpenRouterClient(http, os.environ["OPENROUTER_API_KEY"]), options.model)
         try:

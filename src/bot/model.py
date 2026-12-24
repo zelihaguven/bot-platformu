@@ -6,7 +6,7 @@ import base64
 import random
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 import httpx
@@ -105,6 +105,19 @@ class OpenRouterClient:
         return response
 
 
+def retried[T](ask: Callable[[], T]) -> T:
+    """Yalnız belge yüklerken: soran kişi beklemesin, yükleme tek hatayla düşmesin."""
+    for wait in _WAITS:
+        try:
+            return ask()
+        except ModelBusy as busy:
+            if busy.retry_after > _LONGEST_WAIT:
+                raise
+            # Birlikte geri çevrilen istekler yeniden aynı anda gitmesin.
+            time.sleep(max(wait, busy.retry_after) * random.uniform(1, 1.5))
+    return ask()
+
+
 def read_json(response: httpx.Response) -> dict[str, Any]:
     try:
         result: dict[str, Any] = response.json()
@@ -127,16 +140,7 @@ class OpenRouter:
 
     def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
         content = _picture("png", png)
-        # Yalnız sayfa okuma yeniden dener: soran kişi beklemesin, yükleme tek hatayla düşmesin.
-        for wait in _WAITS:
-            try:
-                return self._reply(system, content, schema, *_PAGE_LIMITS)
-            except ModelBusy as busy:
-                if busy.retry_after > _LONGEST_WAIT:
-                    raise
-                # Birlikte geri çevrilen sayfalar yeniden aynı anda gitmesin.
-                time.sleep(max(wait, busy.retry_after) * random.uniform(1, 1.5))
-        return self._reply(system, content, schema, *_PAGE_LIMITS)
+        return retried(lambda: self._reply(system, content, schema, *_PAGE_LIMITS))
 
     def read_photo(self, system: str, jpeg: bytes, schema: Mapping[str, Any]) -> str:
         return self._reply(system, _picture("jpeg", jpeg), schema, *_ANSWER_LIMITS)

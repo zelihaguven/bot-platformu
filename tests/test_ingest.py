@@ -44,7 +44,7 @@ def make_pdf(path: Path, pages: Sequence[Sequence[str]], drawing: str = "") -> P
     return path
 
 
-def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [[1.0] * 1024 for _ in texts]
 
 

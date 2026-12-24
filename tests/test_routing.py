@@ -17,7 +17,7 @@ NEEDLE = [1.0, *[0.0] * 1023]
 METAL = [0.0, 1.0, *[0.0] * 1022]
 
 
-def embed(texts: Sequence[str]) -> list[list[float]]:
+def embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [NEEDLE if "iğne" in text else METAL for text in texts]
 
 
@@ -54,7 +54,7 @@ def _document(db: psycopg.Connection, owner: int, text: str, visibility: str = "
     db.execute(
         "INSERT INTO chunks (document_id, content, embedding, terms) "
         "SELECT id, title, %s, search_terms(language, title) FROM documents WHERE id = %s",
-        (str(embed([text])[0]), document),
+        (str(embed([text], "")[0]), document),
     )
     return document
 
@@ -96,7 +96,7 @@ def test_bots_and_documents_of_others_change_nothing(db: psycopg.Connection, ays
 
 
 def test_only_bot_is_used_without_searching(db: psycopg.Connection, ayse: int) -> None:
-    def no_search(texts: Sequence[str]) -> list[list[float]]:
+    def no_search(texts: Sequence[str], purpose: str) -> list[list[float]]:
         raise AssertionError("aranmamalı")
 
     only = _bot(db, ayse)

@@ -187,7 +187,7 @@ def test_failed_question_does_not_stop_the_run() -> None:
 
 
 def test_list_is_asked_to_a_real_bot_and_written(db: psycopg.Connection, tmp_path: Path) -> None:
-    def embed(texts: Sequence[str]) -> list[list[float]]:
+    def embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
         return [[1.0] * 1024 for _ in texts]
 
     load(db, embed)

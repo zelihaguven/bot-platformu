@@ -11,7 +11,7 @@ import psycopg
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from bot.document import SECTION_SEPARATOR
-from bot.embedding import Embed
+from bot.embedding import Embed, question_vectors
 from bot.model import Model, ModelUnavailable, NoInternet
 from bot.text import numbers_in, product_codes
 
@@ -98,7 +98,7 @@ class Earlier:
 
 
 class Unanswered(ModelUnavailable):
-    """Modele ulaşılamadı; arama bu bilgisayarda çalıştığı için bulunan yerler yine gösterilir."""
+    """Modele ulaşılamadı; kelimeyle bulunan yerler yine gösterilir."""
 
     def __init__(self, cause: ModelUnavailable, found: Sequence[Source]) -> None:
         super().__init__(str(cause))
@@ -240,11 +240,12 @@ def _with_absent_codes(reply: Answer, words: str, full_question: str) -> Answer:
 
 
 def _without_sources(db: psycopg.Connection, user_id: int, bot_id: int) -> Answer:
-    # Anlam araması parçası olan her belgeden sonuç verir; sonuç yoksa parça da yoktur.
-    sees_document = db.execute(
-        "SELECT FROM searchable_documents(%s, %s) LIMIT 1", (user_id, bot_id)
-    ).fetchone()
-    if sees_document is not None:
+    readable = db.execute(
+        "SELECT EXISTS (SELECT FROM chunks WHERE document_id = d) "
+        "FROM searchable_documents(%s, %s) d",
+        (user_id, bot_id),
+    ).fetchall()
+    if readable and (True,) not in readable:
         return Answer(AnswerKind.UNREADABLE, UNREADABLE_TEXT)
     return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
 
@@ -270,15 +271,18 @@ def _search(
 ) -> list[Source]:
     """Her metnin en iyi parçaları, sırayla birer birer. Sayı bölüşülmez: bölüşülünce konu değişen
     gerçek soruların daha azında doğru sayfa geliyordu (42 soruda 41 yerine 36)."""
+    vectors, failure = question_vectors(embed, texts)
     found = [
         db.execute(
             "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
             "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
-            (user_id, bot_id, str(vector), text, _SOURCE_LIMIT),
+            (user_id, bot_id, vector, text, _SOURCE_LIMIT),
         ).fetchall()
-        for text, vector in zip(texts, embed(texts), strict=True)
+        for text, vector in zip(texts, vectors, strict=True)
     ]
     rows = dict.fromkeys(row for rank in zip_longest(*found) for row in rank if row)
+    if failure and not rows:  # Anlamıyla aranmadan "bulamadım" denmez.
+        raise Unanswered(failure, [])
     return [Source(*row) for row in rows]
 
 
