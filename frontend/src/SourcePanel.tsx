@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { type Cited, type Part, readSource, Refused } from "./api";
 import { Line, type LineName } from "./icons";
 import { t, fromServer } from "./texts";
+import { shortTitle } from "./titles";
 
-type Props = { user: number; bot: number; cited: Cited; onClose: () => void };
+type Props = { user: number; bot: number; titles: string[]; cited: Cited; onClose: () => void };
 
-export function SourcePanel({ user, bot, cited, onClose }: Props) {
+export function SourcePanel({ user, bot, titles, cited, onClose }: Props) {
   // Önceki ve sonraki yere geçince de cevabın dayandığı parça ve alıntılar taşınır.
   const [asked, setAsked] = useState(cited);
   const [part, setPart] = useState<Part>();
@@ -77,11 +78,12 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
     </button>
   );
   const picture = part?.picture;
+  const short = part && shortTitle(part.title, titles);
   return (
     <aside id="document" className="panel" aria-label={t.sourceDocument}>
       <header className="bar">
         <Line name="file" />
-        <h2>{part?.title}</h2>
+        <h2>{short}</h2>
         <div className="tools">
           {go(part?.previous, "left", t.previousPlace)}
           <span className="soft">{part && fromServer(part.place)}</span>
@@ -102,6 +104,7 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
           </button>
         </div>
       </header>
+      {short !== part?.title && <p className="soft full">{part?.title}</p>}
       <div className="paper" tabIndex={0} ref={paper}>
         {part && picture && !showsText && (
           <button className="sheet" aria-pressed={zoomed} aria-label={t.zoom} onClick={() => setZoomed(!zoomed)}>
