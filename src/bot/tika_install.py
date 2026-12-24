@@ -2,11 +2,10 @@
 yönetici izni gerekmez. İnen dosya, burada yazan özetle aynı değilse kullanılmaz."""
 
 import hashlib
-import os
 import platform
 import tarfile
+from io import BytesIO
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import httpx
@@ -63,7 +62,8 @@ def installed() -> tuple[Path, Path]:
 
 def _unpacked(name: str, url: str, method: str, expected: str) -> Path:
     folder = _FOLDER / name
-    if folder.exists():
+    finished = folder / "kurulum-tamam"
+    if finished.exists():
         return folder
     try:
         content = httpx.get(url, timeout=120, follow_redirects=True).raise_for_status().content
@@ -71,18 +71,15 @@ def _unpacked(name: str, url: str, method: str, expected: str) -> Path:
         raise ValueError("Belge okuyucu (Tika) indirilemedi, internete bağlanıp dene.") from error
     if hashlib.new(method, content).hexdigest() != expected:
         raise ValueError("İndirilen belge okuyucu (Tika) beklenen dosya değil, kullanılmadı.")
-    _FOLDER.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=_FOLDER) as temporary:
-        archive, unpacked = Path(temporary, "archive"), Path(temporary, "content")
-        archive.write_bytes(content)
-        if url.endswith(".zip"):
-            with ZipFile(archive) as zipped:
-                zipped.extractall(unpacked)
-        else:
-            with tarfile.open(archive) as packed:
-                packed.extractall(unpacked, filter="data")
-        # Yarıda kalan kurulum bitmiş sanılmasın: klasör adını ancak tamamlanınca alır.
-        os.replace(unpacked, folder)
+    if url.endswith(".zip"):
+        with ZipFile(BytesIO(content)) as zipped:
+            zipped.extractall(folder)
+    else:
+        with tarfile.open(fileobj=BytesIO(content)) as packed:
+            packed.extractall(folder, filter="data")
+    # Yarıda kalan kurulum bitmiş sanılmasın. Geçici klasörün adını değiştirmek Windows'ta olmuyor:
+    # virüs tarayıcı yeni dosyaları tutarken "Access is denied" veriyor.
+    finished.touch()
     return folder
 
 
