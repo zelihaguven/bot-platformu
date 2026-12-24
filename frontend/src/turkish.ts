@@ -220,7 +220,7 @@ export const turkish = {
   sureToSubmit: (bot: string) => `${bot} Marketplace'e konsun mu?`,
   submitText: "Yönetici onaylayınca herkes görür ve kopyasını alabilir.",
   whatIsThisFor: "Bu bot ne işe yarar?",
-  yesToAllowed: "Evet, görmeye izni olanlara. Diğerlerine yalnız gizli belge olduğu söylenir",
+  yesToAllowed: "Evet, görmeye izni olanlara. Diğerlerine yalnız kaç belgenin gelmediği söylenir",
   goesToNobody: ", kimseye gitmez",
   sendForApproval: "Onaya gönder",
 
@@ -231,8 +231,8 @@ export const turkish = {
     person + { listed: " koydu", waiting: ", onay bekliyor", rejected: ", alınmadı" }[state],
   addYourOwn: "Görebildiğin belge yok, kendi belgeni ekleyebilirsin.",
   answersWithoutDocuments: "Belgesiz, genel bilgiyle cevap verir.",
-  documentsWithheld: (others: boolean) =>
-    `Bu botta yetkin dışında belgeler ${others ? "de " : ""}var. Kopyana gelmez, kendi belgeni ekleyebilirsin.`,
+  documentsWithheld: (count: number) =>
+    `Görme iznin olmayan ${count} belge kopyana gelmez. Kendi belgeni ekleyebilirsin.`,
   removeTitle: (name: string) => `${name} kaldırılsın mı?`,
   removeText: "Artık kimse kopyasını alamaz. Alınmış kopyalar ve asıl bot kalır.",
 

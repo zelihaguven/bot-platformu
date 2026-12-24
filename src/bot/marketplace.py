@@ -39,8 +39,8 @@ class Listing:
     mine: bool
     documents: list[str]
     """Yalnız bakan kişinin görebildikleri."""
-    documents_withheld: bool
-    """Göremediği belge de var. Adı ve sayısı söylenmez."""
+    documents_withheld: int
+    """Göremediği belge sayısı. Adları söylenmez."""
 
 
 @dataclass(frozen=True)
@@ -255,7 +255,7 @@ def _read(db: psycopg.Connection, user_id: int, which: str, **values: int) -> li
         "ARRAY(SELECT title FROM documents JOIN listing_documents ON document_id = id "
         "WHERE listing_id = l.id AND id IN (SELECT visible_documents(%(user)s)) "
         "ORDER BY title) AS documents, "
-        "EXISTS (SELECT FROM listing_documents WHERE listing_id = l.id "
+        "(SELECT count(*) FROM listing_documents WHERE listing_id = l.id "
         "AND document_id NOT IN (SELECT visible_documents(%(user)s))) AS documents_withheld "
         "FROM bot_listings l JOIN users u ON u.id = l.submitted_by WHERE " + which
     )

@@ -108,8 +108,7 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
 - **Yeniden öneri yeni kayıttır.** Yönetici bir öneriyi incelerken sahibi yenisini yollarsa eski
   sayfadan verilen onay geçmez.
 - **İlan kimseye belge izni vermez.** Öneren, belgeler de gelsin mi diye seçer. Bakan da alan da yalnız
-  zaten görebildiği belgeleri görür; başka belge olduğu yazar, adı ve sayısı yazmaz. Bu,
-  bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+  zaten görebildiği belgeleri görür; göremediği kaç belgenin gelmediği yazar, adları yazmaz. Bu, bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
 - **Kaldırma:** öneren ya da yönetici kaldırır, alınmış kopyalar kalır.
 
 ## Bilinen sınırlar

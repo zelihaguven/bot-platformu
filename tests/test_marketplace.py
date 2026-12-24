@@ -68,6 +68,8 @@ def test_each_person_sees_and_gets_only_documents_already_open_to_them(
         people.can: ["Can", "Şirket"],
         people.bora: ["Şirket"],
     }
+    assert read_listing(db, people.bora, listing).documents_withheld == 2
+    assert read_listing(db, people.ayse, listing).documents_withheld == 0
     copy = take_listing(db, people.bora, listing)
     links = db.execute("SELECT document_id FROM bot_documents WHERE bot_id = %s", (copy,))
     assert links.fetchall() == [(people.of_company,)]

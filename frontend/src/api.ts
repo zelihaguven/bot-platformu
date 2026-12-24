@@ -114,7 +114,7 @@ export type Listing = {
   rejection: string | null;
   mine: boolean;
   documents: string[];
-  documents_withheld: boolean;
+  documents_withheld: number;
 };
 
 export type BotForm = {
