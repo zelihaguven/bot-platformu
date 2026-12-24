@@ -37,6 +37,15 @@ class TikaFailed(Exception):
     """Tika çalışıyor ama bu dosyayı okuyamadı."""
 
 
+_KEEPER = """
+import os, subprocess, sys, threading
+tika = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL)
+threading.Thread(target=lambda: (os.read(0, 1), tika.terminate()), daemon=True).start()
+tika.wait()
+"""
+"""Tika'yı açan küçük süreç. Uygulama zorla kapatılsa da aradaki boru kapanır, Tika açık kalmaz."""
+
+
 class Tika(Protocol):
     @property
     def keeps_blank_rows(self) -> bool:
@@ -111,7 +120,15 @@ class TikaServer:
         folder = TemporaryDirectory(prefix="bot-tika-", ignore_cleanup_errors=True)
         config = Path(folder.name, "tika.json")
         config.write_text(json.dumps(_config(self._eyes.url)), encoding="utf-8")
-        command = [str(java), f"-Djava.io.tmpdir={folder.name}", "-jar", str(jar)]
+        command = [
+            sys.executable,
+            "-c",
+            _KEEPER,
+            str(java),
+            f"-Djava.io.tmpdir={folder.name}",
+            "-jar",
+            str(jar),
+        ]
         command += ["-p", str(port), "-c", str(config)]
         # Excel'deki sayılar 1.234,50 biçiminde gelsin, yoksa 1,234 yanlış okunabilir. Ortam
         # değişkeniyle verilir: Tika dosyaları okuyan alt süreçlerine komuttaki ayarı geçirmiyor.
@@ -119,12 +136,16 @@ class TikaServer:
         environment = {**os.environ, "JAVA_TOOL_OPTIONS": language}
         with Path(folder.name, "tika.log").open("wb") as log:
             process = subprocess.Popen(
-                command, cwd=jar.parent, env=environment, stdout=log, stderr=log
+                command,
+                cwd=jar.parent,
+                env=environment,
+                stdin=subprocess.PIPE,
+                stdout=log,
+                stderr=log,
             )
 
         def stop() -> None:
-            process.terminate()
-            process.wait()
+            process.communicate()  # Borunun kapanması bekçiye Tika'yı kapattırır.
             folder.cleanup()
 
         atexit.register(stop)

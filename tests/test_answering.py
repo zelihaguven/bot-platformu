@@ -15,6 +15,7 @@ from bot.answering import (
     Answer,
     AnswerKind,
     Earlier,
+    Source,
     answer,
 )
 from bot.ask import as_text
@@ -303,6 +304,32 @@ def test_a_code_missing_from_the_source_is_warned_about(
     assert (reply.kind, reply.absent_codes) == (AnswerKind.ANSWER, absent)
 
 
+def test_two_codes_each_in_its_own_source_are_not_warned_about(filled: psycopg.Connection) -> None:
+    filled.execute(
+        "INSERT INTO chunks (document_id, page, section, content, embedding, terms) "
+        "SELECT document_id, 22, 'QM-22 ayarları', content, embedding, terms FROM chunks "
+        "WHERE content = %s",
+        (TEXT,),
+    )
+    filled.execute("UPDATE chunks SET section = 'QM-21 ayarları' WHERE page = 21")
+    model = ScriptedModel(
+        said((1, "1.0 mm", "Birinde 1.0 mm."), (2, "1.0 mm", "Ötekinde 1.0 mm.")),
+        said((1, "1.0 mm", "Birinde 1.0 mm."), (2, "1.0 mm", "Ötekinde 1.0 mm.")),
+    )
+
+    both = _ask(filled, model, "QM-21 ve QM-22 için hassasiyet kaç?")
+    other = _ask(filled, model, "QM-21 ve KX-450 için hassasiyet kaç?")
+
+    assert both.absent_codes == ()
+    assert "KX-450" in other.absent_codes
+
+
+def test_an_answer_not_found_carries_no_code_warning(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, ScriptedModel(said(kind="not_found")), "KX-450 hassasiyeti kaç?")
+
+    assert (reply.kind, reply.absent_codes) == (AnswerKind.NOT_FOUND, ())
+
+
 def test_a_code_from_the_question_before_is_warned_about_too(filled: psycopg.Connection) -> None:
     sentence = (1, "set at 1.0 mm", "Hassasiyet 1.0 mm.")
     model = ScriptedModel(said(sentence, full_question="KX-450 hassasiyeti kaç?"))
@@ -352,3 +379,9 @@ def test_a_whole_table_never_comes_from_a_hidden_document(filled: psycopg.Connec
     _ask(filled, model, "parti büyüklüğü")
 
     assert "Lot Size:" not in model.calls[0][1]
+
+
+def test_text_without_a_heading_still_has_a_place_to_show() -> None:
+    source = Source("Not", None, "", None, "Bel 42 cm", 1, 1, numbers_unconfirmed=False)
+
+    assert source.place == "başlıksız metin"

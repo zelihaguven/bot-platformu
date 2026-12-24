@@ -4,6 +4,7 @@ import { AskBox } from "./AskBox";
 import { Line, Shape } from "./icons";
 import { ReadAloud } from "./ReadAloud";
 import { t, fromServer } from "./texts";
+import { shortTitle } from "./titles";
 
 export type Turn = {
   id: number;
@@ -21,6 +22,8 @@ export type Turn = {
 
 type SourcesProps = {
   places: Place[];
+  // Botun belgeleri; uzun ad bunlardan ayrılan yerinden başlar.
+  titles: string[];
   open?: string;
   name: number;
   onOpen: (key: string, cited: Cited) => void;
@@ -120,7 +123,7 @@ function Clarify({ limit, onAsk }: { limit: number; onAsk: (reply: string) => vo
   return <AskBox text={text} onText={setText} onAsk={onAsk} limit={limit} placeholder={t.yourReply} box={box} />;
 }
 
-function Sources({ places, name, open, onOpen }: SourcesProps) {
+function Sources({ places, titles, name, open, onOpen }: SourcesProps) {
   if (!places.length) return null;
   return (
     <ul className="sources" aria-label={t.sources}>
@@ -130,11 +133,13 @@ function Sources({ places, name, open, onOpen }: SourcesProps) {
           <li key={key}>
             <button
               data-source={key}
+              title={`${place.title}, ${fromServer(place.place)}`}
               aria-current={open === key ? "true" : undefined}
               onClick={() => onOpen(key, { chunk: place.chunk_id, quotes: place.quotes })}
             >
               <Line name="file" />
-              {place.title} <span className="place">{fromServer(place.place)}</span>
+              <span className="title">{shortTitle(place.title, titles)}</span>{" "}
+              <span className="place">{fromServer(place.place)}</span>
             </button>
           </li>
         );

@@ -261,6 +261,7 @@ export const serverSentences: Record<string, string> = {
     "I did not understand the question. Could you put it another way?",
   "Bana şu belgelerle ilgili soru sorabilirsin:": "You can ask me about these documents:",
   "sayfa {}": "page {}",
+  "başlıksız metin": "text without a heading",
   "{} sayfası, satır {}": "sheet {}, row {}",
   "Bu bir deneme cevabı. Gerçek model bağlanınca burada genel bilgiyle cevap yazacak.":
     "This is a test answer. Once a real model is connected, it answers here from general knowledge.",

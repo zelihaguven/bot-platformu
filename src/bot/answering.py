@@ -67,7 +67,7 @@ class Source:
             return f"sayfa {self.page}"
         if self.sheet_row is not None:
             return f"{self.section.split(SECTION_SEPARATOR)[0]} sayfası, satır {self.sheet_row}"
-        return self.section
+        return self.section or "başlıksız metin"
 
 
 @dataclass(frozen=True)
@@ -283,12 +283,15 @@ def _from_sources(
 
 def _with_absent_codes(reply: Answer, words: str, full_question: str) -> Answer:
     """Modelin tamamladığı soruya da bakılır: "peki 40 beden?" sorusunda kod önceki sorudadır."""
+    if not reply.sentences:
+        return replace(reply, question=full_question)
     asked = product_codes(f"{full_question} {words}")
-    absent = {
-        code
+    written = [
+        asked.keys() & product_codes(f"{source.title} {source.section} {source.text}")
         for source in {sentence.source for sentence in reply.sentences}
-        for code in asked.keys() - product_codes(f"{source.title} {source.section} {source.text}")
-    }
+    ]
+    # İki model birlikte sorulunca her kaynakta yalnız kendi kodu yazar; bu eksik sayılmaz.
+    absent = asked.keys() - set().union(*written) if all(written) else asked.keys()
     spellings = tuple(spelling for code, spelling in asked.items() if code in absent)
     return replace(reply, question=full_question, absent_codes=spellings)
 

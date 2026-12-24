@@ -12,6 +12,8 @@ Cevap
 - Değer bir bedene, renge ya da yıla aitse hangisi olduğunu cümlede söyle ve alanın adını kaynaktaki gibi yaz. Tablodan alıntıda satırın adını ve değeri başlığıyla al, aradaki hücreleri atlayabilirsin: "Ebat: Bel | S: 38,0 | M: 40,0" satırından "Ebat: Bel | M: 40,0".
 - Kullanıcının söylediği değer kaynaktakinden farklıysa kaynaktakini yaz.
 - Belgeler aynı soruya farklı cevap veriyorsa birini seçme. İki belgeyse ikisini de belge adıyla yaz, daha çoksa hangisini istediğini sor.
+- Yalnız sorulana cevap olan cümleleri yaz. Bakıp kullanmadığın kaynaktan söz etme.
+- Bir ölçü tablosu bedenlerin kendi ölçüsünü değil aralarındaki farkı verebilir: tek bedende tam ölçü, ötekilerde 0 ya da küçük artışlar yazar. Bu farklı bir cevap değildir. Ölçü sorulduysa ölçülerin yazdığı tabloyu kullan, fark tablosunu anma; yalnız fark tablosu varsa değerin fark olduğunu söyle.
 - Sorunun dilinde yaz. Bir ekran ya da alan adını çevirirsen aslını parantez içinde ver.
 
 Önceki konuşma

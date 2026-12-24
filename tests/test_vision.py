@@ -2,6 +2,10 @@
 
 import base64
 import json
+import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -136,6 +140,24 @@ def test_a_reader_that_died_is_opened_again() -> None:
     with pytest.raises(ValueError, match="cevap vermiyor"):
         tika.read(b"Bel 42 cm")
     assert b"Bel 42 cm" in tika.read(b"Bel 42 cm")
+
+
+def test_tika_closes_even_when_the_program_is_killed() -> None:
+    program = (
+        "from bot.tika import TikaServer; from bot.vision import Eyes; import time;"
+        "tika = TikaServer(Eyes(None)); tika.read(b'Bel');"
+        "print(tika._url, flush=True); time.sleep(60)"
+    )
+    with subprocess.Popen([sys.executable, "-c", program], stdout=subprocess.PIPE) as running:
+        assert running.stdout
+        url = running.stdout.readline().decode().strip()
+        httpx.get(f"{url}/version").raise_for_status()
+        running.kill()
+    deadline = time.monotonic() + 15
+    with pytest.raises(ConnectionRefusedError):
+        while time.monotonic() < deadline:
+            socket.create_connection(("127.0.0.1", int(url.rpartition(":")[2]))).close()
+            time.sleep(0.2)
 
 
 def test_two_programs_cannot_share_the_bridge() -> None:

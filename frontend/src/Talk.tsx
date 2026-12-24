@@ -192,6 +192,7 @@ export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
                   icon={bot.icon}
                   limit={limit}
                   readable={home.options.has_voice && !talkingNow}
+                  titles={bot.documents}
                   open={source?.key}
                   onOpen={(key, cited) => setSource({ key, cited })}
                   onClarify={
@@ -240,7 +241,14 @@ export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
         </div>
       </main>
       {source && (
-        <SourcePanel key={source.key} user={user.id} bot={bot.id} cited={source.cited} onClose={closeSource} />
+        <SourcePanel
+          key={source.key}
+          user={user.id}
+          bot={bot.id}
+          titles={bot.documents}
+          cited={source.cited}
+          onClose={closeSource}
+        />
       )}
     </>
   );
