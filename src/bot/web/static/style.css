@@ -135,7 +135,9 @@ nav em { color: var(--side-strong); font-size: 12px; font-style: normal; }
 .new { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shape-2); }
 nav a:has(.new) { color: var(--side-strong); }
 nav .line:last-child:not(:first-child) { width: 13px; height: 13px; fill: currentColor; }
-.who { position: relative; color: var(--side-strong); }
+.settings { display: flex; align-items: center; gap: 4px; }
+.settings .icon { width: 30px; height: 30px; font-size: var(--small); font-weight: 500; }
+.who { position: relative; flex: 1; min-width: 0; color: var(--side-strong); }
 .who select { width: 100%; height: 30px; padding: 0 28px 0 32px; border: 1px solid var(--side-text); border-radius: var(--radius); background: var(--side); color: inherit; font-weight: 500; }
 .who > .line:first-child { position: absolute; top: 7px; left: 8px; width: 16px; height: 16px; pointer-events: none; }
 :is(.who, .picker) select { appearance: none; }
@@ -248,6 +250,7 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .sources button:hover { border-color: var(--line); }
 .sources button[aria-current] { border-color: var(--accent); background: var(--tint); }
 .sources button[aria-current] :is(.line, .place) { color: var(--accent); }
+.read { display: flex; align-items: center; gap: 4px; margin-left: -6px; color: var(--alert); font-size: var(--small); }
 .foot { width: min(100%, 792px); margin: 0 auto; padding: 8px 16px 16px; }
 
 /* Belge */

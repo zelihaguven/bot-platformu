@@ -137,8 +137,9 @@ npm run dev     # http://localhost:5173, sunucu 8000'de açıkken; kaydedince ek
 npm run check   # biçim, testler ve derleme; derlenen dosyalar da commit edilir
 ```
 
-Ekrandaki bütün yazılar `frontend/src/texts.ts` içindedir. Sunucuyla konuşma biçimi
-`docs/ekran-sunucu.md` içinde yazar.
+Ekrandaki yazılar `frontend/src/turkish.ts` ve `english.ts` içindedir; sunucunun Türkçe hazır
+cümlelerinin İngilizcesi de `english.ts` sonundadır. Dili kişi sol altta seçer, seçim tarayıcıda durur.
+Sunucuyla konuşma biçimi `docs/ekran-sunucu.md` içinde yazar.
 
 Ana ekranda bot seçilmez: soru, belgesi en çok uyan botun sohbetinde açılır (`src/bot/routing.py`).
 Birkaç bot uyuyorsa ya da hiçbiri uymuyorsa kişi listeden seçer. Sorunun altındaki "Başka bota sor"
@@ -162,7 +163,7 @@ Marketplace'te şirket botları ile yöneticinin onayladığı kişisel botlar d
 alır. Botun sayfasındaki "Marketplace'e koy" botun o anki halini onaya gönderir; bot sonradan
 değişirse yayındaki hal, yenisi önerilip onaylanana kadar kalır. Belge izni kimseye geçmez: herkes
 yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, ekranlar
-`frontend/src/MarketScreen.tsx`, ekranda görünen ad `frontend/src/texts.ts` içindedir.
+`frontend/src/MarketScreen.tsx`, ekranda görünen ad `frontend/src/turkish.ts` içindedir.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
 dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfa işaretsiz açılır. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan

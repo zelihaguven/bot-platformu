@@ -9,7 +9,7 @@ import { Pin } from "./Pin";
 import { Confirm, Problem, useAction } from "./parts";
 import { Reply, type Turn } from "./Reply";
 import { SourcePanel } from "./SourcePanel";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 import { useConversation } from "./useConversation";
 
 const NEAR_END_PX = 80;
@@ -39,7 +39,7 @@ export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
         clarifying: clarifies,
         routed: !!carried?.talking && turns.every((turn) => turn.restored),
       });
-      return answer?.speech ?? [t.noAnswerSpoken];
+      return answer?.speech.map(fromServer) ?? [t.noAnswerSpoken];
     },
     onEnd: (failure) => setTold(failure ? { text: failure } : undefined),
   });
@@ -191,6 +191,7 @@ export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
                   turn={turn}
                   icon={bot.icon}
                   limit={limit}
+                  readable={home.options.has_voice && !talkingNow}
                   open={source?.key}
                   onOpen={(key, cited) => setSource({ key, cited })}
                   onClarify={
@@ -250,5 +251,5 @@ function aboutBot(bot: Bot): string {
   let documents = t.noDocuments;
   if (bot.uses_documents)
     documents = bot.documents.length ? t.documentCount(bot.documents.length) : t.noVisibleDocument;
-  return whose ? `${whose}, ${documents.charAt(0).toLocaleLowerCase("tr")}${documents.slice(1)}` : documents;
+  return whose ? `${whose}, ${documents.charAt(0).toLocaleLowerCase(t.language)}${documents.slice(1)}` : documents;
 }

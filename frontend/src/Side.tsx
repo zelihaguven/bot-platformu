@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Bot } from "./api";
 import { Line, Shape } from "./icons";
 import { Link, useNav } from "./nav";
-import { t } from "./texts";
+import { switchLanguage, t } from "./texts";
 
 const PHONE = "(max-width: 720px)";
 
@@ -83,16 +83,31 @@ export function Side() {
             {waiting > 0 && <em aria-label={t.waiting(waiting)}>{waiting}</em>}
           </Link>
         </nav>
-        <div className="who">
-          <Line name="person" />
-          <select aria-label={t.testUser} value={user.id} onChange={(event) => switchUser(Number(event.target.value))}>
-            {users.map((item) => (
-              <option key={item.id} value={item.id}>
-                {[item.name, item.department].filter(Boolean).join(", ")}
-              </option>
-            ))}
-          </select>
-          <Line name="down" />
+        <div className="settings">
+          <div className="who">
+            <Line name="person" />
+            <select
+              aria-label={t.testUser}
+              value={user.id}
+              onChange={(event) => switchUser(Number(event.target.value))}
+            >
+              {users.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {[item.name, item.department].filter(Boolean).join(", ")}
+                </option>
+              ))}
+            </select>
+            <Line name="down" />
+          </div>
+          <button
+            className="icon"
+            lang={t.otherLanguage.code}
+            title={t.otherLanguage.name}
+            aria-label={t.otherLanguage.name}
+            onClick={switchLanguage}
+          >
+            {t.otherLanguage.code.toUpperCase()}
+          </button>
         </div>
       </div>
     </>

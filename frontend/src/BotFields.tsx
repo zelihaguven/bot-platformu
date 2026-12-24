@@ -3,7 +3,7 @@ import type { Audience, BotText, OldInstructions, Term } from "./api";
 import { Shape } from "./icons";
 import { useNav } from "./nav";
 import { Problem, useAction } from "./parts";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 
 type Props = {
   text: BotText;
@@ -49,11 +49,11 @@ export function BotFields({ text: saved, old = [], isNew, onSave }: Props) {
       <fieldset className="shapes">
         <legend>{t.icon}</legend>
         {Object.entries(icons).map(([icon, label]) => (
-          <label key={icon} title={label}>
+          <label key={icon} title={fromServer(label)}>
             <input
               type="radio"
               name="icon"
-              aria-label={label}
+              aria-label={fromServer(label)}
               checked={icon === text.icon}
               onChange={() => change({ icon })}
             />

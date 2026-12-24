@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Cited, type Part, readSource, Refused } from "./api";
 import { Line, type LineName } from "./icons";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 
 type Props = { user: number; bot: number; cited: Cited; onClose: () => void };
 
@@ -84,7 +84,7 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
         <h2>{part?.title}</h2>
         <div className="tools">
           {go(part?.previous, "left", t.previousPlace)}
-          <span className="soft">{part?.place}</span>
+          <span className="soft">{part && fromServer(part.place)}</span>
           {go(part?.next, "right", t.nextPlace)}
           {picture && (
             <button
@@ -109,7 +109,7 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
               src={`/page-image?user=${user}&bot=${bot}&chunk=${part.chunk}`}
               width={Math.round(picture.width)}
               height={Math.round(picture.height)}
-              alt={`${part.title}, ${part.place}`}
+              alt={`${part.title}, ${fromServer(part.place)}`}
             />
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
               {picture.marks.map(([x, y, width, height], index) => (

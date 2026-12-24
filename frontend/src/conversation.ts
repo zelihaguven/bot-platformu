@@ -4,12 +4,10 @@
 import { t } from "./texts";
 import { type Microphone, NoMicrophone, openMicrophone, speak, transcribe } from "./voice";
 
-const GOODBYE = /^(tamam|teşekkürler|teşekkür ederim)?\s*(kapat|kapatabilirsin|görüşürüz|hoşça kal)$/;
-
 const isGoodbye = (text: string) =>
-  GOODBYE.test(
+  t.goodbye.test(
     text
-      .toLocaleLowerCase("tr")
+      .toLocaleLowerCase(t.language)
       .replace(/[.,!?]/g, "")
       .trim(),
   );

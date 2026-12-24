@@ -4,12 +4,16 @@ import { type Bot, copyBot, type Listing, readListing, readMarket, removeListing
 import { Line, Shape } from "./icons";
 import { Link, useNav } from "./nav";
 import { Confirm, Notice, Problem, useAction, useLoaded } from "./parts";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 
 // Kopyası alınabilen bot: şirket botu ya da yayındaki ilan.
 type Offer = { to: Place; name: string; icon: string; description: string; source: string };
 
-const ofCompany = (bot: Bot): Offer => ({ ...bot, to: { at: "company", bot: bot.id }, source: bot.audience });
+const ofCompany = (bot: Bot): Offer => ({
+  ...bot,
+  to: { at: "company", bot: bot.id },
+  source: fromServer(bot.audience),
+});
 const ofListing = (listing: Listing): Offer => ({
   ...listing,
   to: { at: "listing", listing: listing.id },
@@ -80,7 +84,7 @@ export function CompanyOffer({ bot }: { bot: Bot }) {
   return (
     <OfferPage
       offer={ofCompany(bot)}
-      from={bot.audience}
+      from={fromServer(bot.audience)}
       documents={bot.documents}
       noDocuments={bot.uses_documents ? t.addYourOwn : t.answersWithoutDocuments}
       onTake={() => copyBot(user.id, bot.id)}

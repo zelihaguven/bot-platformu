@@ -1,5 +1,7 @@
 // Mikrofon, konuşmanın bittiğini anlama ve cevabı sırayla okuma. Ekranı bilmez.
 
+import { t } from "./texts";
+
 const TICK_MS = 50;
 const MIN_THRESHOLD = 0.02;
 const NOISE_FACTOR = 3;
@@ -10,9 +12,13 @@ const MAX_UTTERANCE_MS = 30_000;
 const RESTART_MS = 15_000;
 const DICTATION_LIMIT_MS = 60_000;
 
+// Aynı anda tek ses çalar: yeni okuma ve açılan mikrofon öncekini susturur.
+let playing = new AbortController();
+
 export class NoMicrophone extends Error {}
 
 async function openStream(options: MediaTrackConstraints | true): Promise<MediaStream> {
+  playing.abort();
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: options });
   } catch {
@@ -37,7 +43,7 @@ function record(stream: MediaStream): () => Promise<Blob> {
 
 export async function transcribe(audio: Blob): Promise<string> {
   // Tür açıkça verilir; kayıt form yerine olduğu gibi gider ve sunucuda diske düşmez.
-  const response = await fetch("/transcribe", {
+  const response = await fetch(`/transcribe?language=${t.language}`, {
     method: "POST",
     headers: { "Content-Type": audio.type },
     body: audio,
@@ -154,7 +160,10 @@ function play(blob: Blob, signal: AbortSignal): Promise<void> {
 }
 
 // Bütün cümleler aynı anda istenir, sırayla çalınır: ilki gelir gelmez okuma başlar.
-export async function speak(texts: string[], signal: AbortSignal, onStart: () => void): Promise<void> {
+export async function speak(texts: string[], stop: AbortSignal, onStart = () => {}): Promise<void> {
+  playing.abort();
+  playing = new AbortController();
+  const signal = AbortSignal.any([stop, playing.signal]);
   const sounds = texts.map((text) => fetchSpeech(text, signal));
   sounds.forEach((sound) => sound.catch(() => {}));
   for (const sound of sounds) {

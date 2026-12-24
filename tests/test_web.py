@@ -291,10 +291,10 @@ def test_excel_and_word_sources_have_no_page_image(filled: psycopg.Connection, t
 
 class FakeVoice:
     def __init__(self) -> None:
-        self.heard: list[tuple[bytes, str]] = []
+        self.heard: list[tuple[bytes, str, str]] = []
 
-    def transcribe(self, audio: bytes, audio_format: str) -> str:
-        self.heard.append((audio, audio_format))
+    def transcribe(self, audio: bytes, audio_format: str, language: str) -> str:
+        self.heard.append((audio, audio_format, language))
         return "Metal dedektörünün hassasiyeti kaç mm?"
 
     def speak(self, text: str) -> bytes:
@@ -344,11 +344,13 @@ def test_recording_becomes_text_without_touching_the_disk(
     recording = b"x" * 2_000_000
 
     reply = _client(db, voice=voice).post(
-        "/transcribe", content=recording, headers={"content-type": "audio/webm;codecs=opus"}
+        "/transcribe?language=en",
+        content=recording,
+        headers={"content-type": "audio/webm;codecs=opus"},
     )
 
     assert reply.json() == {"text": "Metal dedektörünün hassasiyeti kaç mm?"}
-    assert voice.heard == [(recording, "webm")]
+    assert voice.heard == [(recording, "webm", "en")]
 
 
 @pytest.mark.parametrize(

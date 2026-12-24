@@ -18,7 +18,9 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 | `POST /api/ask` | `{bot, question, earlier?: {question, reply, clarifying}}` | satır satır, aşağıda |
 | `POST /api/source` | `{bot, chunk, quotes, cited?}` | `Part` |
 | `GET /page-image?user=&bot=&chunk=` | | PNG |
-| `POST /transcribe`, `/speak`, `/read-photo` | eski ekrandakiyle aynı | |
+| `POST /transcribe?language=` | ses kaydı; dil `tr` ya da `en` | `{text}` |
+| `POST /speak` | form: `text` | MP3 |
+| `POST /read-photo` | resim | `{text}` |
 
 `/api/ask` `application/x-ndjson` döner, her satır bir JSON'dur:
 

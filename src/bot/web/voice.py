@@ -7,7 +7,7 @@ from fastapi import APIRouter, Form, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from bot.model import ModelUnavailable
-from bot.voice import Voice
+from bot.voice import Language, Voice
 from bot.web.body import read_body
 
 _RECORDING_LIMIT = 5 * 1024 * 1024
@@ -20,13 +20,13 @@ def voice_routes(voice: Voice) -> APIRouter:
     routes = APIRouter()
 
     @routes.post("/transcribe")
-    async def transcribe(request: Request) -> dict[str, str]:
+    async def transcribe(request: Request, language: Language = "tr") -> dict[str, str]:
         kind = request.headers.get("content-type", "").split(";")[0]
         if kind not in _FORMATS:
             raise HTTPException(415)
         audio = await read_body(request, _RECORDING_LIMIT)
         try:
-            text = await run_in_threadpool(voice.transcribe, audio, _FORMATS[kind])
+            text = await run_in_threadpool(voice.transcribe, audio, _FORMATS[kind], language)
         except ModelUnavailable as error:
             _log.warning("Ses yazıya çevrilemedi: %s", error)
             raise HTTPException(503) from error

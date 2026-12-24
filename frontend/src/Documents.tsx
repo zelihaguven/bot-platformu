@@ -15,7 +15,7 @@ import {
 } from "./api";
 import { useNav } from "./nav";
 import { Confirm, Problem, useAction } from "./parts";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 
 const POLL_MS = 2000;
 
@@ -48,7 +48,7 @@ export function Documents({ bot, documents, addable, reload }: Props) {
                 {!document.readable && <p className="unread">{t.nothingRead}</p>}
                 {document.unread.map((place) => (
                   <p className="unread" key={place}>
-                    {place}
+                    {fromServer(place)}
                   </p>
                 ))}
               </div>
@@ -89,7 +89,7 @@ export function Documents({ bot, documents, addable, reload }: Props) {
               <div role="status">
                 <p>{upload.name}</p>
                 {upload.state === "failed" ? (
-                  <p className="unread">{t.notRead(upload.message)}</p>
+                  <p className="unread">{t.notRead(fromServer(upload.message))}</p>
                 ) : (
                   <p className="note">{upload.state === "reading" ? t.reading : t.inQueue}</p>
                 )}

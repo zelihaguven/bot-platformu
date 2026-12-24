@@ -5,7 +5,7 @@ import { Shape } from "./icons";
 import { Media, Tell, type Told } from "./Media";
 import { type Carried, Link, useNav } from "./nav";
 import { Pin } from "./Pin";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
 import { useConversation } from "./useConversation";
 
 // Seçim beklenirken listede yalnız bu botlar durur, basılan bota soru da gider.
@@ -103,7 +103,7 @@ export function HomeScreen({ carried }: { carried?: Carried }) {
                     <Shape name={bot.icon} />
                     <b>{bot.name}</b>
                     <span>{documentsOf(bot)}</span>
-                    <span className="audience">{bot.audience}</span>
+                    <span className="audience">{fromServer(bot.audience)}</span>
                   </Link>
                   <Pin bot={bot} />
                 </li>

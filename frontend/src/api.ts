@@ -1,5 +1,7 @@
 // Sunucuyla konuşma. Alan adları docs/ekran-sunucu.md ile aynıdır.
 
+import { fromServer } from "./texts";
+
 export type User = { id: number; name: string; department: string | null; is_admin: boolean };
 
 export type Bot = {
@@ -129,15 +131,14 @@ export type SharePreview = { going: Titled[]; staying: Titled[]; opening: number
 
 export type Waiting = { listing: Listing; text: BotText; documents: (Access & { title: string })[] };
 
-// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur. code, ikinci dilde
-// kendi cümlemizi seçmek içindir.
+// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur.
 export class Refused extends Error {
   constructor(
     message = "",
     readonly code = "",
     readonly places: Place[] = [],
   ) {
-    super(message);
+    super(fromServer(message));
   }
 }
 
