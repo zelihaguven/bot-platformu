@@ -56,7 +56,7 @@ class _Verdict(BaseModel):
     veto: bool
 
 
-class _Overheard:
+class _Overheard(Model):
     """Modele giden son mesajı saklar: hakem, cevabı yazan modelin gördüğü kaynakları görmeli."""
 
     def __init__(self, model: Model) -> None:
