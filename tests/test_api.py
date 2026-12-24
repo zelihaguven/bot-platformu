@@ -124,6 +124,14 @@ def test_listing_goes_from_offer_to_a_copy(db: psycopg.Connection, people: Peopl
     (waiting,) = client.get(f"/api/marketplace/waiting?{admin}").json()
     listing = waiting["listing"]["id"]
     assert waiting["text"]["instructions"] == "Kısa yaz."
+    document = {"user": people.admin, "listing": listing, "document": people.of_company}
+    opened = client.get("/listing-file", params=document)
+    assert opened.headers["content-type"] == "application/pdf"
+    assert opened.headers["content-disposition"].startswith("inline")
+    other_site = client.get(
+        "/listing-file", params=document, headers={"sec-fetch-site": "cross-site"}
+    )
+    assert other_site.status_code == 403
     empty = client.post(f"/api/marketplace/{listing}/reject?{admin}", json={"reason": " "})
     assert empty.status_code == 422
     assert client.post(f"/api/marketplace/{listing}/approve?{admin}").status_code == 204

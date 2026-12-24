@@ -218,7 +218,7 @@ export const turkish = {
 
   onlyOwnerSubmits: "Bir botu yalnız sahibi önerebilir.",
   sureToSubmit: (bot: string) => `${bot} Marketplace'e konsun mu?`,
-  submitText: "Yönetici onaylayınca herkes görür ve kopyasını alabilir.",
+  submitText: "Yönetici botu ve yolladığın belgeleri inceler. Onaylayınca herkes botu görür ve kopyasını alabilir.",
   whatIsThisFor: "Bu bot ne işe yarar?",
   yesToAllowed: "Evet, görmeye izni olanlara. Diğerlerine yalnız kaç belgenin gelmediği söylenir",
   goesToNobody: ", kimseye gitmez",

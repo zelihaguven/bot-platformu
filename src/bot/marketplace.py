@@ -43,8 +43,19 @@ class Listing:
     """Göremediği belge sayısı. Adları söylenmez."""
 
 
+# Yöneticinin incelerken açabildiği belgeler. Öneren, başkasının ona açtığı özel belgeyi de
+# seçmiş olabilir: sahibi bunu istemediği için o belge yöneticiye gösterilmez.
+_REVIEWED = (
+    "FROM documents d JOIN listing_documents ON document_id = d.id "
+    "JOIN bot_listings l ON l.id = listing_id "
+    "WHERE l.id = %(listing)s AND l.approved_at IS NULL AND l.rejection IS NULL "
+    "AND (d.owner_id = l.submitted_by OR d.id IN (SELECT visible_documents(%(admin)s)))"
+)
+
+
 @dataclass(frozen=True)
 class ListingDocument:
+    id: int
     title: str
     visibility: str
     department: str | None
@@ -106,17 +117,31 @@ def listing_text(db: psycopg.Connection, admin_id: int, listing_id: int) -> BotT
 def listing_documents(
     db: psycopg.Connection, admin_id: int, listing_id: int
 ) -> list[ListingDocument]:
-    """İlandaki belgelerden yöneticinin görebildikleri ve kimlere açık oldukları.
+    """Bekleyen önerinin belgeleri ve kimlere açık oldukları; önerenin özel belgeleri de içinde.
 
     Tek tek kişilere verilen izin burada yazmaz, onu yalnız belgenin sahibi görür."""
     _check_admin(db, admin_id)
     with db.cursor(row_factory=class_row(ListingDocument)) as cursor:
         return cursor.execute(
-            "SELECT title, visibility, department FROM documents "
-            "JOIN listing_documents ON document_id = id "
-            "WHERE listing_id = %s AND id IN (SELECT visible_documents(%s)) ORDER BY title, id",
-            (listing_id, admin_id),
+            f"SELECT d.id, d.title, d.visibility, d.department {_REVIEWED} "
+            "ORDER BY d.title, d.id".encode(),
+            {"listing": listing_id, "admin": admin_id},
         ).fetchall()
+
+
+def listing_file(
+    db: psycopg.Connection, admin_id: int, listing_id: int, document_id: int
+) -> tuple[str, bytes]:
+    """Önerilen belgenin adı ve kendisi. Öneri sonuçlanınca özel belge yöneticiye yine kapanır."""
+    _check_admin(db, admin_id)
+    row = db.execute(
+        "SELECT name, content FROM document_files WHERE document_id = %(document)s "
+        f"AND document_id IN (SELECT d.id {_REVIEWED})".encode(),
+        {"listing": listing_id, "admin": admin_id, "document": document_id},
+    ).fetchone()
+    if row is None:
+        raise PermissionError("Bu öneri artık beklemiyor ya da belge sana açık değil")
+    return row[0], row[1]
 
 
 def submit_listing(

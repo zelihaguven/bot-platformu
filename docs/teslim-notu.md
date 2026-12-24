@@ -48,7 +48,8 @@ bulunamayan cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini d
 - **İzin aramada uygulanır.** Kişinin göremediği parça modele hiç gitmez. Arama, kaynak paneli ve
   sayfa resmi aynı SQL işlevinden geçer: `searchable_documents(kişi, bot)`.
 - **Değiştirme yetkisi tek yerdedir:** `manages(kişi, sahip)`. Sahibi boş olan bot ve belge şirketindir,
-  onu yönetici görür ve değiştirir. Kişilerin belgeleri, izni yoksa yöneticiye de kapalıdır.
+  onu yönetici görür ve değiştirir. Kişilerin belgeleri, izni yoksa yöneticiye de
+  kapalıdır; yalnız sahibi botuyla marketplace'e önerince, öneri beklerken açılır.
 - **Belge kopyalanmaz.** Bot kopyaları aynı belgeye bağlanır; belge yenilenir, kapatılır ya da
   silinirse hepsinde değişir.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;
@@ -109,6 +110,10 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
   sayfadan verilen onay geçmez.
 - **İlan kimseye belge izni vermez.** Öneren, belgeler de gelsin mi diye seçer. Bakan da alan da yalnız
   zaten görebildiği belgeleri görür; göremediği kaç belgenin gelmediği yazar, adları yazmaz. Bu, bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+- **Yönetici önerilen belgeleri açar.** Öneri beklerken önerenin özel belgeleri de yöneticiye
+  açılır, sonuçlanınca kapanır. Başkasının önerene açtığı özel belge gösterilmez. Kişisel
+  belgelerin denetimi böylece paylaşınca başlar; ekip başka bir yol seçerse kural
+  `marketplace.py` içindeki `_REVIEWED` satırlarıdır.
 - **Kaldırma:** öneren ya da yönetici kaldırır, alınmış kopyalar kalır.
 
 ## Bilinen sınırlar

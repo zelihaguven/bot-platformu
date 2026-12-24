@@ -11,6 +11,8 @@ from bot.marketplace import (
     State,
     approve_listing,
     bot_listings,
+    listing_documents,
+    listing_file,
     listing_text,
     listings,
     read_listing,
@@ -76,12 +78,27 @@ def test_each_person_sees_and_gets_only_documents_already_open_to_them(
     assert db.execute("SELECT FROM document_permissions").fetchone() is None
 
 
-def test_the_admin_is_not_shown_a_document_closed_to_them(
+def test_the_admin_reviews_private_documents_only_while_the_submission_waits(
     db: psycopg.Connection, people: People
 ) -> None:
-    _submit(db, people)
+    listing = _submit(db, people)
 
-    assert waiting_listings(db, people.admin)[0].documents == ["Şirket"]
+    def titles() -> list[str]:
+        return [document.title for document in listing_documents(db, people.admin, listing)]
+
+    # Can'ın belgesini Can değil Ayşe önerdi, yönetici onu zaten göremiyordu.
+    assert titles() == ["Ayşe", "Şirket"]
+    name, content = listing_file(db, people.admin, listing, people.own)
+    assert name == "Ayşe.pdf" and content.startswith(b"%PDF")
+    for person, document in ((people.bora, people.own), (people.admin, people.of_can)):
+        with pytest.raises(PermissionError):
+            listing_file(db, person, listing, document)
+
+    approve_listing(db, people.admin, listing)
+
+    assert titles() == []
+    with pytest.raises(PermissionError):
+        listing_file(db, people.admin, listing, people.own)
 
 
 def test_a_document_the_submitter_did_not_choose_or_cannot_see_is_left_out(

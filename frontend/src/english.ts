@@ -220,7 +220,8 @@ export const english: typeof turkish = {
 
   onlyOwnerSubmits: "Only the owner can suggest a bot.",
   sureToSubmit: (bot) => `Put ${bot} in Marketplace?`,
-  submitText: "Once an admin approves it, everyone sees it and can take a copy.",
+  submitText:
+    "An admin reviews the bot and the documents you send. Once approved, everyone sees the bot and can take a copy.",
   whatIsThisFor: "What is this bot for?",
   yesToAllowed: "Yes, to people allowed to see them. Others are only told how many are left out",
   goesToNobody: ", goes to nobody",
