@@ -278,20 +278,20 @@ def _location(element: Element, section: str) -> SourceLocation:
     return location
 
 
-def document_identity(chunks: Sequence[Chunk]) -> str:
+def document_identity(chunks: Iterable[tuple[int | None, str, bool]]) -> str:
     """Belgenin ilk sayfasındaki, sayfalarının en az %60'ında (en az 3 sayfada) aynen yinelenen,
     harf taşıyan tablo hücreleri; ilk sayfadaki sırayla, " | " ile. Föyde
-    ürün adı ve ürün kodu; sayfasız ya da bandı olmayan belgede boş."""
+    ürün adı ve ürün kodu; sayfasız ya da bandı olmayan belgede boş.
+    Her parçanın sayfası, metni ve tablo satırı olup olmadığı verilir."""
     pages: set[int] = set()
     cells: dict[str, set[int]] = {}
-    for chunk in chunks:
-        page = chunk.location.page
+    for page, text, in_table in chunks:
         if page is None:
             continue
         pages.add(page)
-        if chunk.kind is not ChunkKind.TABLE_ROW:
+        if not in_table:
             continue
-        for cell in (cell.strip() for cell in chunk.text.split("|")):
+        for cell in (cell.strip() for cell in text.split("|")):
             if cell != EMPTY_CELL and _LETTER_RE.search(cell):
                 cells.setdefault(cell, set()).add(page)
     if not pages:
@@ -316,7 +316,9 @@ def build_chunks(elements: Iterable[Element], meta: DocumentMeta) -> list[Chunk]
         )
         for index, (element, section, section_uncertain) in enumerate(_sectioned_chunks(elements))
     ]
-    identity = document_identity(chunks)
+    identity = document_identity(
+        (chunk.location.page, chunk.text, chunk.kind is ChunkKind.TABLE_ROW) for chunk in chunks
+    )
     if not identity:
         return chunks
     return [chunk.model_copy(update={"document_identity": identity}) for chunk in chunks]

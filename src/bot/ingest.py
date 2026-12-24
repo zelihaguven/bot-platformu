@@ -2,6 +2,7 @@
 
 import argparse
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,11 +14,10 @@ from pypdfium2 import PdfiumError
 
 from bot.chunking import build_chunks
 from bot.document import Chunk, DocumentMeta, Element
-from bot.embedding import BgeM3, Embed
+from bot.embedding import Embed, Vector, embedder
 from bot.excel import parse_workbook
-from bot.locating import FindWriting, find_writing, place_chunks
 from bot.model import ModelUnavailable
-from bot.reading import Area, PageReader, read_pdf
+from bot.reading import PageReader, read_pdf
 from bot.text import guess_language
 from bot.vision import page_reader
 from bot.word import parse_word
@@ -36,8 +36,7 @@ class Added:
 @dataclass(frozen=True)
 class _Content:
     chunks: list[Chunk]
-    vectors: list[list[float]]
-    areas: list[Area | None]
+    vectors: Sequence[Vector | None]
     language: str
     warnings: list[str]
 
@@ -52,13 +51,12 @@ def add_document(
     bot_id: int | None = None,
     visibility: str = "private",
     department: str | None = None,
-    writing_in: FindWriting = find_writing,
 ) -> Added:
     """Belge ya bütün parçalarıyla yazılır ya hiç yazılmaz. `bot_id` verilirse o bota bağlanır
     ve botun sahibinin olur: şirket botuna yüklenen belge şirketindir. Sahibinin o botta aynı adlı
     dosyası varsa yenisi onun yerine geçer, öbür botlarda da.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
-    content = _prepare(path, reader, embed, writing_in)
+    content = _prepare(path, reader, embed)
 
     with db.transaction(), db.cursor() as cursor:
         owner_id: int | None = user_id
@@ -130,7 +128,6 @@ def read_again(
     document_id: int,
     reader: PageReader,
     embed: Embed,
-    writing_in: FindWriting = find_writing,
 ) -> Added:
     """Belgeyi saklanan dosyasından yeniden okur; parçaları ya bütünüyle değişir ya hiç."""
     row = db.execute(
@@ -142,22 +139,21 @@ def read_again(
     with TemporaryDirectory() as folder:
         path = Path(folder, name)
         path.write_bytes(file)
-        content = _prepare(path, reader, embed, writing_in)
+        content = _prepare(path, reader, embed)
 
     with db.transaction(), db.cursor() as cursor:
         _write_content(cursor, document_id, name, content)
     return Added(document_id, len(content.chunks), content.warnings)
 
 
-def _prepare(path: Path, reader: PageReader, embed: Embed, writing_in: FindWriting) -> _Content:
+def _prepare(path: Path, reader: PageReader, embed: Embed) -> _Content:
     elements, warnings = _read(path, reader)
     chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
     if not chunks and not warnings:
         raise ValueError(f"Belge boş: {path.name}")
-    vectors = embed([chunk.embed_text for chunk in chunks]) if chunks else []
-    areas = place_chunks(path, chunks, writing_in)
+    vectors = embed([chunk.embed_text for chunk in chunks], "search_document")
     language = guess_language(chunk.text for chunk in chunks)
-    return _Content(chunks, vectors, areas, language, warnings)
+    return _Content(chunks, vectors, language, warnings)
 
 
 def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content: _Content) -> None:
@@ -171,8 +167,8 @@ def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content:
     )
     cursor.executemany(
         "INSERT INTO chunks (document_id, page, section, sheet_row, content, numbers_unconfirmed, "
-        "area, embedding, terms) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+        "embedding, terms) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
         [
             (
                 document_id,
@@ -181,14 +177,11 @@ def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content:
                 chunk.location.row,
                 chunk.text,
                 chunk.numbers_unconfirmed,
-                area and list(area),
-                str(vector),
+                vector and str(vector),
                 content.language,
                 chunk.embed_text,
             )
-            for chunk, vector, area in zip(
-                content.chunks, content.vectors, content.areas, strict=True
-            )
+            for chunk, vector in zip(content.chunks, content.vectors, strict=True)
         ],
     )
 
@@ -225,7 +218,7 @@ def main() -> None:
     parser.add_argument("--department")
     options = parser.parse_args()
 
-    embed = BgeM3()
+    embed = embedder()
     reader = page_reader()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         for path in options.files:

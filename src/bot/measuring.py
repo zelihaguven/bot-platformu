@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from bot.answering import Answer, AnswerKind, answer
 from bot.ask import DEFAULT_MODEL
-from bot.embedding import BgeM3
+from bot.embedding import embedder
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.scoring import (
     Cause,
@@ -231,7 +231,7 @@ def main() -> None:
     if not questions:
         raise SystemExit("Sorulacak soru yok")
     output = options.questions.with_name(f"{options.questions.stem}-sonuc-{time.time():.0f}.xlsx")
-    embed = BgeM3()
+    embed = embedder()
     by_model: dict[str, list[Result]] = {}
     with psycopg.connect(os.environ["DATABASE_URL"]) as db, httpx.Client() as http:
         client = OpenRouterClient(http, os.environ["OPENROUTER_API_KEY"])

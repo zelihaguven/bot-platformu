@@ -1,7 +1,6 @@
 FROM python:3.12-slim-trixie
 RUN pip install --no-cache-dir uv==0.14.0 && useradd --create-home bot && mkdir /app && chown bot /app
 USER bot
-RUN mkdir -p /home/bot/.cache/huggingface
 WORKDIR /app
 ENV UV_LINK_MODE=copy
 COPY --chown=bot pyproject.toml uv.lock ./

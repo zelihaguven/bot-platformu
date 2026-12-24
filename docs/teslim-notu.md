@@ -56,7 +56,7 @@ cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
   geçmişinde `verifying.py`, `cell_bond.py`). Yerine hakem, yani cevaba bakan ikinci bir model
   gelebilir; `bot.measuring` hakemin etkisini ölçer.
 - **Sorulan ürün kodu kaynakta yazmıyorsa cevap uyarıyla gösterilir.**
-- **Modele ulaşılamazsa bulunan yerler yine gösterilir.** Arama bu bilgisayarda çalışır.
+- **Modele ulaşılamazsa bulunan yerler yine gösterilir.** O sırada yalnız kelimeyle aranır.
 
 ## Sunucuya almadan önce
 

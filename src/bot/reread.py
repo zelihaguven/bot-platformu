@@ -4,14 +4,14 @@ import os
 
 import psycopg
 
-from bot.embedding import BgeM3
+from bot.embedding import embedder
 from bot.ingest import read_again
 from bot.model import ModelUnavailable
 from bot.vision import page_reader
 
 
 def main() -> None:
-    embed = BgeM3()
+    embed = embedder()
     reader = page_reader()
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         waiting = db.execute(

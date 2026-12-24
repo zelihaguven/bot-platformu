@@ -49,7 +49,7 @@ class Says:
         return json.dumps({"kind": "answer", "question": "", "statements": said})
 
 
-def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [[1.0] * 1024 for _ in texts]
 
 
@@ -332,15 +332,6 @@ def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Conn
     assert answer["kind"] == "answer" and "42" in answer["text"]
     assert [sentence["unconfirmed"] for sentence in answer["sentences"]] == [True]
     assert answer["speech"] == ["Değer ekranda gösteriliyor."]
-
-
-def test_row_of_a_scan_is_marked_on_its_page_image(filled: psycopg.Connection) -> None:
-    _read_the_scan(filled, ["Özellik", "Değer"], [["Gramaj", "180 g/m²"], ["Paça ağzı", "18 cm"]])
-
-    part = _open_source(filled, "Paça ağzı kaç cm?", "Taranmış föy botu")
-
-    ((_, top, _, height),) = part["picture"]["marks"]
-    assert 0.22 < top < top + height < 0.27  # sayfada "Paça ağzı: 18 cm" satırı
 
 
 def test_recording_becomes_text_without_touching_the_disk(

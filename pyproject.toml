@@ -6,10 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.4",
     "httpx>=0.28",
-    "huggingface-hub>=0.34",
     "jinja2>=3.1.6",
-    "numpy>=2",
-    "onnxruntime>=1.20",
     "openpyxl>=3.1.5",
     "pillow>=11",
     "psycopg[binary]>=3.2",
@@ -17,13 +14,12 @@ dependencies = [
     "pypdfium2>=5",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.37",
-    "rapidocr>=3.10.1",
-    "tokenizers>=0.21,<0.24",
     "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.2",
     "mypy>=1.13",
     "pytest>=8.3",
     "ruff>=0.8",
@@ -51,5 +47,5 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime", "pypdfium2.*", "rapidocr"]
+module = ["pypdfium2.*"]
 ignore_missing_imports = true

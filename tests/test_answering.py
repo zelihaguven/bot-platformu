@@ -35,7 +35,7 @@ class ScriptedModel:
         return json.dumps(self.replies.pop(0))
 
 
-def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [[1.0] * 1024 for _ in texts]
 
 
@@ -239,9 +239,9 @@ def test_a_follow_up_searches_with_and_without_the_question_before_it(
 ) -> None:
     searched: list[str] = []
 
-    def embed(texts: Sequence[str]) -> list[list[float]]:
+    def embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
         searched.extend(texts)
-        return fake_embed(texts)
+        return fake_embed(texts, purpose)
 
     ids = filled.execute(
         "SELECT u.id, b.id FROM users u, bots b WHERE u.name = 'Okur' AND b.name = 'Belgeli'"

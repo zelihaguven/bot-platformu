@@ -70,10 +70,12 @@ class Chunk(FrozenModel):
 
     @property
     def embed_text(self) -> str:
-        heading = f"{self.title} | {self.section}" if self.section else self.title
-        if self.document_identity:
-            heading = f"{heading}\n{self.document_identity}"
-        return f"{heading}\n{self.text}"
+        return text_to_search(self.title, self.section, self.document_identity, self.text)
+
+
+def text_to_search(title: str, section: str, identity: str, text: str) -> str:
+    heading = f"{title} | {section}" if section else title
+    return "\n".join(part for part in (heading, identity, text) if part)
 
 
 class ElementKind(StrEnum):
