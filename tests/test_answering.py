@@ -310,3 +310,45 @@ def test_a_code_from_the_question_before_is_warned_about_too(filled: psycopg.Con
     reply = _ask(filled, model, "peki hassasiyet?", earlier=Earlier("KX-450 iğnesi?", "24 saat."))
 
     assert reply.absent_codes == ("KX-450",)
+
+
+def _add_table(db: psycopg.Connection, title: str, rows: int) -> None:
+    """Satırları soruya hiç benzemeyen tablo; yalnız ilk satırı anlamıyla bulunur."""
+    for row in range(rows):
+        text = f"Lot Size: {row}00 | Sample Size: {row}"
+        vector = str([1.0] * 1024) if row == 0 else None
+        db.execute(
+            "INSERT INTO chunks (document_id, page, section, content, embedding, terms) "
+            "SELECT id, 29, 'AQL', %s, %s, search_terms('english', %s) "
+            "FROM documents WHERE title = %s",
+            (text, vector, text, title),
+        )
+
+
+def test_a_table_goes_whole_when_one_row_is_found(filled: psycopg.Connection) -> None:
+    _add_table(filled, "El kitabı", 12)
+    model = ScriptedModel(said(kind="not_found"))
+
+    reply = _ask(filled, model, "parti büyüklüğü")
+
+    assert all(f"Lot Size: {row}00 |" in model.calls[0][1] for row in range(12))
+    assert TEXT in model.calls[0][1]
+    assert sorted(source.place for source in reply.nearby) == ["sayfa 21", "sayfa 29"]
+
+
+def test_a_very_long_table_sends_only_the_rows_found(filled: psycopg.Connection) -> None:
+    _add_table(filled, "El kitabı", 41)
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "parti büyüklüğü")
+
+    assert model.calls[0][1].count("Lot Size:") == 1
+
+
+def test_a_whole_table_never_comes_from_a_hidden_document(filled: psycopg.Connection) -> None:
+    _add_table(filled, "Fiyatlar", 5)
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "parti büyüklüğü")
+
+    assert "Lot Size:" not in model.calls[0][1]

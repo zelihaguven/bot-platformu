@@ -7,6 +7,7 @@ from itertools import groupby
 from bot.document import EMPTY_CELL, Element, ElementKind, SourceLocation
 
 Grid = list[list[str]]
+CELL_SEPARATOR = " | "
 
 NUMERIC_TEXT_RE = re.compile(r"^[\d.,\s%±/-]+$")
 """Yalnız sayıdan oluşan hücre: tablo başlığı sayılmaz."""
@@ -17,8 +18,8 @@ def labeled_row(labels: Sequence[str], values: Sequence[str]) -> str:
     Hiç başlığı olmayan satırda aradaki boş hücre "(boş)" yazılır; yoksa etiket sonraki hücrenin
     değerini kendi değeri gibi gösterir."""
     if not any(labels):
-        return " | ".join(_with_empty_cells_marked(values))
-    return " | ".join(
+        return CELL_SEPARATOR.join(_with_empty_cells_marked(values))
+    return CELL_SEPARATOR.join(
         f"{label}: {value}" if label else value
         for label, value in zip(labels, values, strict=True)
         if value
