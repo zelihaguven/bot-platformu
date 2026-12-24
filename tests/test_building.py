@@ -1,279 +1,197 @@
-"""Bot kurma sayfası gerçek DB'de, elde üretilen dosyalar ve sahte vektörlerle denenir."""
+"""Bot kurma, belge ve paylaşma: ekranın çağırdığı uçlar gerçek veritabanında."""
 
-import re
-from collections.abc import Sequence
-from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from test_ingest import LONG, make_pdf
+from people import People, upload
+from test_web import _client
 
-from bot.model import ModelUnavailable
-from bot.reading import Page, PageReader, ReadPage, TextLayerReader
-from bot.stand_in import StandInModel
-from bot.web.app import create_app
-from bot.web.sidebar import read_sidebar
+from bot.web.sidebar import Bot, read_sidebar
 
-
-def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
-    return [[1.0] * 1024 for _ in texts]
+TEXT = {"name": "Depo botu", "instructions": "Kısa yaz.", "icon": "leaf"}
 
 
 @pytest.fixture
-def owner(db: psycopg.Connection) -> str:
-    db.execute("INSERT INTO users (name, department) VALUES ('Sahip', 'Dikim'), ('Diğer', NULL)")
-    return _user(db, "Sahip")
+def client(db: psycopg.Connection, people: People) -> TestClient:
+    return _client(db)
 
 
-@pytest.fixture
-def client(db: psycopg.Connection) -> TestClient:
-    return _client(db, TextLayerReader())
+def _create(client: TestClient, user: int, **fields: Any) -> int:
+    return int(client.post(f"/api/bots?user={user}", json=TEXT | fields).json()["id"])
 
 
-def _client(db: psycopg.Connection, reader: PageReader) -> TestClient:
-    app = create_app(
-        lambda: nullcontext(db),
-        fake_embed,
-        StandInModel(),
-        reader,
-        None,
-        test_model=True,
+def _form(client: TestClient, user: int, bot: int) -> Any:
+    return client.get(f"/api/bots/{bot}?user={user}").json()
+
+
+def _bot(db: psycopg.Connection, user: int, bot: int) -> Bot | None:
+    return next((item for item in read_sidebar(db, user).bots if item.id == bot), None)
+
+
+def test_new_bot_is_private(db: psycopg.Connection, client: TestClient, people: People) -> None:
+    bot = _create(client, people.ayse)
+
+    assert db.execute("SELECT owner_id FROM bots WHERE id = %s", (bot,)).fetchone() == (
+        people.ayse,
     )
-    return TestClient(app, base_url="http://localhost")
-
-
-def _user(db: psycopg.Connection, name: str) -> str:
-    row = db.execute("SELECT id FROM users WHERE name = %s", (name,)).fetchone()
-    assert row is not None
-    return str(row[0])
-
-
-def _create(client: TestClient, user: str) -> str:
-    """Kurulan botun sayfasının adresi."""
-    fields = {
-        "user": user,
-        "name": "Depo botu",
-        "instructions": "Kısa yaz.",
-        "icon": "leaf",
-    }
-    return client.post("/bots", data=fields).url.path
-
-
-def _upload(client: TestClient, page: str, user: str, *paths: Path, visibility: str) -> str:
-    return client.post(
-        f"{page}/upload",
-        data={"user": user, "visibility": visibility},
-        files=[("files", (path.name, path.read_bytes())) for path in paths],
-    ).text
-
-
-def test_new_bot_is_private(db: psycopg.Connection, client: TestClient, owner: str) -> None:
-    _create(client, owner)
-
-    assert db.execute("SELECT name, owner_id FROM bots").fetchall() == [("Depo botu", int(owner))]
-
-
-def test_saving_the_form_keeps_terms_written_before_it_lost_the_glossary(
-    db: psycopg.Connection, client: TestClient, owner: str
-) -> None:
-    page = _create(client, owner)
-    db.execute("INSERT INTO glossary_terms SELECT id, 'raf', 'shelf' FROM bots")
-    assert "Sözlük" not in client.get(page, params={"user": owner}).text
-
-    fields = {"user": owner, "name": "Yeni ad", "instructions": "Uzun yaz.", "icon": "leaf"}
-    assert "Yeni ad" in client.post(page, data=fields).text
-    assert db.execute("SELECT term, equivalent FROM glossary_terms").fetchall() == [
-        ("raf", "shelf")
-    ]
-
-
-def test_upload_tells_which_pages_could_not_be_read(
-    db: psycopg.Connection, client: TestClient, owner: str, tmp_path: Path
-) -> None:
-    page = _create(client, owner)
-    partly = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4, []])
-    image = make_pdf(tmp_path / "Resim.pdf", [[]])
-
-    html = _upload(client, page, owner, partly, image, visibility="department")
-
-    assert "tam okunamadı: sayfa 2" in html
-    assert html.count("Hiç yazı okunamadı") == 1
-    assert db.execute("SELECT DISTINCT visibility, department FROM documents").fetchall() == [
-        ("department", "Dikim")
-    ]
-
-
-def test_an_unreachable_model_is_told_on_the_form(
-    db: psycopg.Connection, owner: str, tmp_path: Path
-) -> None:
-    class NoService:
-        def read(self, page: Page) -> ReadPage:
-            raise ModelUnavailable("Model servisine ulaşılamadı")
-
-    client = _client(db, NoService())
-    paper = make_pdf(tmp_path / "K.pdf", [[]])
-
-    html = _upload(client, _create(client, owner), owner, paper, visibility="private")
-
-    assert "Yüklenmedi. Model servisine ulaşılamadı" in html
-
-
-def test_a_bad_file_does_not_stop_the_others(
-    client: TestClient, owner: str, tmp_path: Path
-) -> None:
-    page = _create(client, owner)
-    broken, unknown = tmp_path / "Bozuk.pdf", tmp_path / "not.txt"
-    broken.write_bytes(b"pdf")
-    unknown.write_bytes(b"metin")
-    good = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4])
-
-    html = _upload(client, page, owner, broken, unknown, good, visibility="private")
-
-    assert "açılamadı: Bozuk.pdf" in html and "yüklenebilir: not.txt" in html
-    assert "<p>Kitap</p>" in html
+    assert _bot(db, people.admin, bot) is None
 
 
 def test_document_can_be_taken_out_and_added_back_from_the_library(
-    client: TestClient, owner: str, db: psycopg.Connection, tmp_path: Path
+    client: TestClient, people: People
 ) -> None:
-    page = _create(client, owner)
-    _upload(client, page, owner, make_pdf(tmp_path / "K.pdf", [[LONG] * 4]), visibility="private")
-    (document,) = db.execute("SELECT id FROM documents").fetchone() or (0,)
-    fields = {"user": owner, "document": str(document)}
+    address = f"/api/bots/{people.bot}/documents/{people.own}?user={people.ayse}"
 
-    emptied = client.post(f"{page}/detach", data=fields).text
-    assert "Kütüphaneden ekle" in emptied and "genel bilgiyle cevap vermez" in emptied
-    assert "<p>K</p>" in client.post(f"{page}/attach", data=fields).text
+    client.delete(address)
+    form = _form(client, people.ayse, people.bot)
+    assert [people.own, "Ayşe"] in form["addable"]
+    assert people.own not in [document["id"] for document in form["documents"]]
 
-
-def test_only_the_owner_can_change_a_bot(
-    db: psycopg.Connection, client: TestClient, owner: str, tmp_path: Path
-) -> None:
-    page = _create(client, owner)
-    db.execute("UPDATE bots SET owner_id = NULL")
-    other = _user(db, "Diğer")
-    fields = {"user": other, "name": "x", "instructions": "x", "icon": "leaf", "document": "1"}
-
-    assert client.get(page, params={"user": other}).status_code == 403
-    for path in (page, f"{page}/attach", f"{page}/detach"):
-        assert client.post(path, data=fields).status_code == 403
-    _upload(client, page, other, make_pdf(tmp_path / "K.pdf", [[LONG] * 4]), visibility="private")
-    assert db.execute("SELECT FROM documents").fetchone() is None
-
-
-def test_old_instructions_can_be_brought_back(
-    db: psycopg.Connection, client: TestClient, owner: str
-) -> None:
-    page = _create(client, owner)
-    fields = {"user": owner, "name": "Depo botu", "icon": "leaf"}
-    client.post(page, data=fields | {"instructions": "Uzun yaz.\nHer şeyi anlat."})
-    client.post(page, data=fields | {"instructions": "Uzun yaz.\r\nHer şeyi anlat."})
-
-    shown = client.get(page, params={"user": owner}).text
-    links = re.findall(r"old=(\d+)", shown)
-    assert len(links) == 1  # yalnız satır sonu değişen kayıt yeni bir hal değildir
-
-    old = client.get(page, params={"user": owner, "old": links[0]}).text
-    assert "Kısa yaz.</textarea>" in old
-    assert _instructions(db) == "Uzun yaz.\r\nHer şeyi anlat."  # kaydedilmeden bot değişmez
-
-    client.post(page, data=fields | {"instructions": "Kısa yaz."})
-    assert _instructions(db) == "Kısa yaz."
-    again = client.get(page, params={"user": owner}).text
-    assert len(re.findall(r"old=\d+", again)) == 2  # geri getirmek de geri alınabilir
-
-
-def test_old_instructions_of_another_bot_or_a_copy_are_not_shown(
-    db: psycopg.Connection, client: TestClient, owner: str
-) -> None:
-    page = _create(client, owner)
-    fields = {"user": owner, "name": "Depo botu", "icon": "leaf", "instructions": "Yeni."}
-    client.post(page, data=fields)
-    row = db.execute("SELECT id FROM old_instructions").fetchone()
-    assert row is not None
-    db.execute("UPDATE bots SET owner_id = NULL")
-    copy = client.post(f"{page}/copy", data={"user": _user(db, "Diğer")}).text
-    mine = _create(client, owner)
-
-    assert "Kısa yaz." not in copy
-    text = client.get(mine, params={"user": owner, "old": row[0]}).text
-    assert "Önceki halleri" not in text
-
-
-def _instructions(db: psycopg.Connection) -> str:
-    row = db.execute("SELECT instructions FROM bots").fetchone()
-    assert row is not None
-    return str(row[0])
+    client.post(
+        f"/api/bots/{people.bot}/documents?user={people.ayse}", json={"documents": [people.own]}
+    )
+    form = _form(client, people.ayse, people.bot)
+    assert people.own in [document["id"] for document in form["documents"]]
 
 
 def test_a_hidden_document_is_neither_listed_nor_added(
-    db: psycopg.Connection, client: TestClient, owner: str
+    db: psycopg.Connection, client: TestClient, people: People
 ) -> None:
-    page = _create(client, owner)
-    (document,) = db.execute(
-        "INSERT INTO documents (owner_id, title) VALUES (%s, 'Gizli') RETURNING id",
-        (_user(db, "Diğer"),),
-    ).fetchone() or (0,)
+    bot = _create(client, people.bora)
+    client.post(
+        f"/api/bots/{bot}/documents?user={people.bora}",
+        json={"documents": [people.own, people.of_company]},
+    )
 
-    assert "Gizli" not in client.get(page, params={"user": owner}).text
-    client.post(f"{page}/attach", data={"user": owner, "document": str(document)})
-    assert db.execute("SELECT FROM bot_documents").fetchone() is None
+    form = _form(client, people.bora, bot)
+    linked = db.execute("SELECT document_id FROM bot_documents WHERE bot_id = %s", (bot,))
+    assert linked.fetchall() == [(people.of_company,)]
+    assert "Ayşe" not in [title for _, title in form["addable"]]
 
 
-def test_icon_is_kept_and_an_unknown_one_is_refused(
-    db: psycopg.Connection, client: TestClient, owner: str
+def test_old_instructions_are_kept_and_a_copy_does_not_carry_them(
+    client: TestClient, people: People
 ) -> None:
-    page = _create(client, owner)
-    fields = {"user": owner, "name": "Depo", "instructions": "Yaz.", "icon": "cloud"}
+    bot = _create(client, people.admin, company=True)
+    for text in ("Uzun yaz.\nHer şeyi anlat.", "Uzun yaz.\r\nHer şeyi anlat."):
+        client.put(f"/api/bots/{bot}?user={people.admin}", json=TEXT | {"instructions": text})
 
-    client.post(page, data=fields)
-    assert client.post(page, data=fields | {"icon": "roket"}).status_code == 422
-    assert db.execute("SELECT icon FROM bots").fetchall() == [("cloud",)]
+    old = _form(client, people.admin, bot)["old_instructions"]
+    # Yalnız satır sonu değişen kayıt yeni bir hal değildir.
+    assert [version["instructions"] for version in old] == ["Kısa yaz."]
+
+    copy = client.post(f"/api/bots/{bot}/copy?user={people.bora}").json()["id"]
+    assert _form(client, people.bora, copy)["old_instructions"] == []
 
 
 def test_pinned_bot_comes_first_only_for_that_person(
-    db: psycopg.Connection, client: TestClient, owner: str
+    db: psycopg.Connection, client: TestClient, people: People
 ) -> None:
-    client.post(
-        "/bots", data={"user": owner, "name": "Arşiv", "instructions": "Yaz.", "icon": "leaf"}
-    )
-    page = _create(client, owner)
-    db.execute("UPDATE bots SET owner_id = NULL")
-    bot, other = int(page.rsplit("/", 1)[1]), int(_user(db, "Diğer"))
+    first, last = (_create(client, people.admin, name=n, company=True) for n in ("Arşiv", "Zımba"))
+    before = [bot.id for bot in read_sidebar(db, people.bora).bots]
+    assert before.index(first) < before.index(last)
 
-    client.post(f"{page}/pin", data={"user": owner, "pinned": "true"})
-    client.post(f"{page}/pin", data={"user": owner, "pinned": "true"})
+    for _ in range(2):
+        client.put(f"/api/bots/{last}/pin?user={people.bora}", json={"pinned": True})
+    assert read_sidebar(db, people.bora).bots[0].id == last
+    assert not any(bot.pinned for bot in read_sidebar(db, people.can).bots)
 
-    assert _listed(db, int(owner)) == [("Depo botu", True), ("Arşiv", False)]
-    assert _listed(db, other) == [("Arşiv", False), ("Depo botu", False)]
-
-    client.post(f"{page}/pin", data={"user": owner, "pinned": "false"})
-    assert _listed(db, int(owner)) == [("Arşiv", False), ("Depo botu", False)]
-
-    client.post(f"{page}/pin", data={"user": str(other), "pinned": "true"})
-    db.execute("UPDATE bots SET owner_id = %s WHERE id = %s", (owner, bot))
-    assert _listed(db, other) == [("Arşiv", False)]
+    client.put(f"/api/bots/{last}/pin?user={people.bora}", json={"pinned": False})
+    assert [bot.id for bot in read_sidebar(db, people.bora).bots] == before
 
 
 def test_a_bot_one_cannot_use_is_not_pinned(
-    db: psycopg.Connection, client: TestClient, owner: str
+    db: psycopg.Connection, client: TestClient, people: People
 ) -> None:
-    page = _create(client, owner)
-    client.post(f"{page}/pin", data={"user": _user(db, "Diğer"), "pinned": "true"})
+    client.put(f"/api/bots/{people.bot}/pin?user={people.bora}", json={"pinned": True})
+
     assert db.execute("SELECT FROM pinned_bots").fetchone() is None
 
 
-def _listed(db: psycopg.Connection, user: int) -> list[tuple[str, bool]]:
-    return [(bot.name, bot.pinned) for bot in read_sidebar(db, user).bots]
-
-
-def test_another_site_cannot_send_a_form(
-    db: psycopg.Connection, client: TestClient, owner: str
+def test_only_an_admin_builds_changes_and_deletes_a_company_bot(
+    db: psycopg.Connection, client: TestClient, people: People
 ) -> None:
-    fields = {"user": owner, "name": "x", "instructions": "x", "icon": "leaf"}
-    reply = client.post("/bots", data=fields, headers={"sec-fetch-site": "cross-site"})
+    refused = client.post(f"/api/bots?user={people.ayse}", json=TEXT | {"company": True})
+    assert refused.status_code == 403
 
-    assert reply.status_code == 403
-    assert db.execute("SELECT FROM bots").fetchone() is None
+    bot = _create(client, people.admin, company=True)
+    seen = _bot(db, people.ayse, bot)
+    assert seen and not seen.editable
+    assert client.delete(f"/api/bots/{bot}?user={people.ayse}").status_code == 403
+    assert client.delete(f"/api/bots/{bot}?user={people.admin}").status_code == 204
+    assert _bot(db, people.ayse, bot) is None
+
+
+def test_a_department_bot_is_used_only_by_that_department(
+    db: psycopg.Connection, client: TestClient, people: People
+) -> None:
+    bot = _create(client, people.admin, company=True, department="Satış")
+    assert _bot(db, people.bora, bot) and not _bot(db, people.ayse, bot)
+
+    unknown = TEXT | {"company": True, "department": "Uzay"}
+    reply = client.post(f"/api/bots?user={people.admin}", json=unknown)
+    assert (reply.status_code, reply.json()["detail"]) == (422, "Böyle bir departman yok.")
+
+
+def test_a_shared_document_is_closed_and_deleted_everywhere(
+    db: psycopg.Connection, client: TestClient, people: People, folder: Path
+) -> None:
+    bot = _create(client, people.ayse)
+    document = upload(db, folder, "İğne", people.ayse, bot)
+    share = {"to": people.bora, "documents": [document]}
+    client.post(f"/api/bots/{bot}/share?user={people.ayse}", json=share)
+    copy = next(item for item in read_sidebar(db, people.bora).bots if item.shared_by)
+    assert copy.documents == ["İğne"]
+
+    (mine,) = _form(client, people.ayse, bot)["documents"]
+    (theirs,) = _form(client, people.bora, copy.id)["documents"]
+    assert (mine["owned"], mine["managed"], mine["shared_with"], mine["bots"]) == (True, True, 1, 2)
+    assert not theirs["owned"] and not theirs["managed"]
+
+    client.post(f"/api/documents/{document}/close?user={people.ayse}")
+    assert _form(client, people.bora, copy.id)["documents"] == []
+    client.delete(f"/api/documents/{document}?user={people.ayse}")
+    assert _form(client, people.ayse, bot)["documents"] == []
+
+
+def test_a_taken_bot_says_when_the_answer_may_be_in_a_document_left_behind(
+    client: TestClient, people: People
+) -> None:
+    said = []
+    for documents in ([people.own], []):
+        offer = {"description": "Dikim soruları", "documents": documents}
+        client.post(f"/api/bots/{people.bot}/submit?user={people.ayse}", json=offer)
+        (waiting,) = client.get(f"/api/marketplace/waiting?user={people.admin}").json()
+        listing = f"/api/marketplace/{waiting['listing']['id']}"
+        client.post(f"{listing}/approve?user={people.admin}")
+        taken = client.post(f"{listing}/take?user={people.bora}").json()["id"]
+        asked = {"bot": taken, "question": "zzz qqq"}
+        said.append(client.post(f"/api/ask?user={people.bora}", json=asked).json()["answer"])
+
+    assert [answer["kind"] for answer in said] == ["not_found", "not_found"]
+    assert [answer["documents_withheld"] for answer in said] == [True, False]
+
+
+def test_the_waiting_list_is_empty_for_anyone_but_an_admin(
+    client: TestClient, people: People
+) -> None:
+    offer = {"description": "Dikim soruları"}
+    client.post(f"/api/bots/{people.bot}/submit?user={people.ayse}", json=offer)
+
+    def waits_for(user: int) -> tuple[int, int]:
+        listed = client.get(f"/api/marketplace/waiting?user={user}").json()
+        counted = client.get(f"/api/home?user={user}").json()["side"]["waiting"]
+        return len(listed), counted
+
+    assert waits_for(people.admin) == (1, 1)
+    assert waits_for(people.ayse) == waits_for(people.bora) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "address", ["/bots/new", "/bots/1/share", "/marketplace", "/marketplace/1"]
+)
+def test_every_screen_address_opens_the_same_page(client: TestClient, address: str) -> None:
+    assert client.get(address).text == client.get("/").text

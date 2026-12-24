@@ -1,20 +1,16 @@
 import { useEffect, useRef } from "react";
-import { homeAddress, onPlainClick, talkAddress } from "./address";
-import type { Bot, Home } from "./api";
+import type { Bot } from "./api";
 import { Line, Shape } from "./icons";
-import { t } from "./texts";
+import { Link, useNav } from "./nav";
+import { switchLanguage, t } from "./texts";
 
 const PHONE = "(max-width: 720px)";
 
-type Props = {
-  home: Home;
-  botId?: number;
-  onHome: (user: number) => void;
-  onTalk: (bot: number) => void;
-};
-
-export function Side({ home, botId, onHome, onTalk }: Props) {
-  const { user, bots, users, waiting } = home.side;
+export function Side() {
+  const { home, user, place, switchUser } = useNav();
+  const { bots, users, waiting } = home.side;
+  const botId = "bot" in place && place.at !== "company" ? place.bot : undefined;
+  const inMarket = ["market", "waiting", "listing", "company"].includes(place.at);
   const panel = useRef<HTMLDivElement>(null);
   const close = () => panel.current?.hidePopover();
 
@@ -24,6 +20,9 @@ export function Side({ home, botId, onHome, onTalk }: Props) {
     phone.addEventListener("change", close);
     return () => phone.removeEventListener("change", close);
   }, []);
+
+  // Başka ekrana geçince telefondaki panel kapanır.
+  useEffect(close, [place]);
 
   const rest = bots.filter((bot) => !bot.pinned);
   const groups: [string, Bot[]][] = [
@@ -41,77 +40,56 @@ export function Side({ home, botId, onHome, onTalk }: Props) {
       <div className="side" id="side" popover="auto" ref={panel}>
         <header>
           <b>{t.platform}</b>
-          {user && (
-            <a className="icon" href={`/bots/new?user=${user.id}`} title={t.newBot} aria-label={t.newBot}>
-              <Line name="plus" />
-            </a>
-          )}
+          <Link className="icon" to={{ at: "new" }} title={t.newBot} aria-label={t.newBot}>
+            <Line name="plus" />
+          </Link>
           <button className="icon shut" onClick={close} title={t.close} aria-label={t.close}>
             <Line name="close" />
           </button>
         </header>
-        {user && (
-          <nav aria-label={t.bots}>
-            <div className="list">
-              <a
-                href={homeAddress(user.id)}
-                aria-current={botId ? undefined : "page"}
-                onClick={onPlainClick(() => {
-                  close();
-                  onHome(user.id);
-                })}
-              >
-                <Line name="home" />
-                {t.homeScreen}
-              </a>
-              {groups.map(
-                ([label, items]) =>
-                  items.length > 0 && (
-                    <div key={label}>
-                      {label === t.sharedWithYou && <h2>{label}</h2>}
-                      <ul aria-label={label}>
-                        {items.map((bot) => (
-                          <li key={bot.id}>
-                            <a
-                              href={talkAddress(user.id, bot.id)}
-                              aria-current={bot.id === botId ? "page" : undefined}
-                              onClick={onPlainClick(() => {
-                                close();
-                                onTalk(bot.id);
-                              })}
-                            >
-                              <Shape name={bot.icon} />
-                              <span>
-                                {bot.name}
-                                {bot.shared_by && <small>{bot.shared_by}</small>}
-                              </span>
-                              {bot.unopened && <New label={t.justArrived} />}
-                              {bot.pinned && <Line name="pin" />}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ),
-              )}
-            </div>
-            <a href={`/marketplace?user=${user.id}`}>
-              <Line name="store" />
-              <span>{t.marketplace}</span>
-              {waiting > 0 && <em aria-label={t.waiting(waiting)}>{waiting}</em>}
-            </a>
-          </nav>
-        )}
-        {user && (
+        <nav aria-label={t.bots}>
+          <div className="list">
+            <Link to={{ at: "home" }} aria-current={place.at === "home" ? "page" : undefined}>
+              <Line name="home" />
+              {t.homeScreen}
+            </Link>
+            {groups.map(
+              ([label, items]) =>
+                items.length > 0 && (
+                  <div key={label}>
+                    {label === t.sharedWithYou && <h2>{label}</h2>}
+                    <ul aria-label={label}>
+                      {items.map((bot) => (
+                        <li key={bot.id}>
+                          <Link to={{ at: "talk", bot: bot.id }} aria-current={bot.id === botId ? "page" : undefined}>
+                            <Shape name={bot.icon} />
+                            <span>
+                              {bot.name}
+                              {bot.shared_by && <small>{bot.shared_by}</small>}
+                            </span>
+                            {bot.unopened && <New label={t.justArrived} />}
+                            {bot.pinned && <Line name="pin" />}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ),
+            )}
+          </div>
+          <Link to={{ at: "market" }} aria-current={inMarket ? "page" : undefined}>
+            <Line name="store" />
+            <span>{t.marketplace}</span>
+            {waiting > 0 && <em aria-label={t.waiting(waiting)}>{waiting}</em>}
+          </Link>
+        </nav>
+        <div className="settings">
           <div className="who">
             <Line name="person" />
             <select
               aria-label={t.testUser}
               value={user.id}
-              onChange={(event) => {
-                close();
-                onHome(Number(event.target.value));
-              }}
+              onChange={(event) => switchUser(Number(event.target.value))}
             >
               {users.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -121,7 +99,16 @@ export function Side({ home, botId, onHome, onTalk }: Props) {
             </select>
             <Line name="down" />
           </div>
-        )}
+          <button
+            className="icon"
+            lang={t.otherLanguage.code}
+            title={t.otherLanguage.name}
+            aria-label={t.otherLanguage.name}
+            onClick={switchLanguage}
+          >
+            {t.otherLanguage.code.toUpperCase()}
+          </button>
+        </div>
       </div>
     </>
   );

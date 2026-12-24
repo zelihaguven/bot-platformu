@@ -17,7 +17,7 @@ function usable(turn: any): turn is SavedTurn {
     Array.isArray(answer.absent_codes) &&
     Array.isArray(answer.sentences) &&
     answer.sentences.every((sentence: any) => typeof sentence?.text === "string") &&
-    [answer.places, answer.nearby].every(Array.isArray) &&
+    [answer.places, answer.nearby, answer.speech].every(Array.isArray) &&
     [...answer.places, ...answer.nearby].every(
       (place: any) => typeof place?.title === "string" && Array.isArray(place.quotes),
     )

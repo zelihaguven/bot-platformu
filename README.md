@@ -9,17 +9,21 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
   (kelime + anlam)
 - `db/shared_glossary.sql`: bütün botların ortak tekstil sözlüğü (Türkçe terim, İngilizce karşılığı)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
-- `src/bot/ingest.py`: PDF'i okur, vektörünü çıkarır ve kütüphaneye yazar
-- `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
+- `src/bot/ingest.py`: belgeyi okur, vektörünü çıkarır ve kütüphaneye yazar
+- `src/bot/reading.py`: dosyayı okur; yazıyı Tika'dan alır, resim sayfasını modele okutur
+- `src/bot/tika.py`, `src/bot/tika_install.py`: Tika'yı indirir, açar, kapatır
+- `src/bot/xhtml.py`, `src/bot/excel.py`: Tika'nın çıktısını başlık, metin ve tablo satırına çevirir
+- `src/bot/vision.py`: Tika'nın görsel modülü ile dil modeli arasındaki köprü
+- `src/bot/drawing.py`: sayfanın resmi, alıntının resimdeki yeri, sayfa modele gerek duyuyor mu
 - `src/bot/embedding.py`: arama modeli; metni anlam vektörüne çevirir
-- `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
+- `src/bot/plain.py`: metin ve Markdown okuma
 - `src/bot/answering.py`: soru akışı; kaynaklı cevap, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
-- `frontend/`: ana ekran ve sohbet, React ile; derlenmiş hali `src/bot/web/built/` içinde durur
+- `frontend/`: ekranlar, React ile; derlenmiş hali `src/bot/web/built/` içinde durur
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
 - `src/bot/update.py`, `db/updates/`: eski veritabanını verisi silinmeden günceller, önce yedek alır
@@ -92,12 +96,40 @@ uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 cevap vermiyorsa yalnız kelimeyle aranır. Anahtarsız yüklenen belgeleri ekran açılırken kendisi
 tamamlar; elle: `uv run python -m bot.vectors`. Soru sorulunca bulunan parçalar dil modeline gider.
 
-PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
-olmayan formül) yüklemede yazılır.
+PDF, resim (.png, .jpg, .webp), Word (.doc, .docx, .odt), Excel (.xls, .xlsx) ve sunum (.ppt, .pptx)
+dosyalarını [Apache Tika](https://tika.apache.org) okur; .txt ve .md olduğu gibi alınır. Tika'yı ayrıca
+kurmak gerekmez: program ilk belgede onu ve gereken Java'yı ev klasöründeki `.cache/bot-tika` içine
+indirir (115 MB, bir kez) ve kapanınca kapatır. Yönetici izni ve Docker istemez. Önceden indirmek için:
 
-PDF'te düz metin sayfasını metin katmanından kod okur. `OPENROUTER_API_KEY` tanımlıysa resimli,
-taranmış ve çizgili tablosu olan sayfaları görsel model okur: yalnız onların resmi, veri saklamayan
-sağlayıcıya gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.
+```sh
+uv run python -m bot.tika_install
+```
+
+İndirme olmadan da ekran açılır, yüklü belgeler cevap verir; yalnız yeni belge yüklenemez ve nedeni
+yazılır. Sunucuda da aynı program çalışır; container kurulurken Tika hazır indirilir. Bellek azsa
+`src/bot/tika.py` içindeki `PAGES_AT_ONCE` küçültülür.
+
+Hazır bir Tika 4 kullanılacaksa adresi `TIKA_URL` ile verilir; o zaman program kendi Tika'sını açmaz.
+O Tika bizim ayar dosyamızla ve Java'nın Türkçe bölge ayarıyla
+(`JAVA_TOOL_OPTIONS="-Duser.language=tr -Duser.country=TR"`) açılmalıdır; başka sürüm ya da ayarla sonuç
+değişebilir, örneğin 1.234,50 yerine 1,234.50 gelir. Resim sayfaları veri saklanmasın şartıyla gitsin diye
+Tika modele programdaki köprüden (9996) sorar; adres, Tika'nın programı gördüğü addır:
+
+```sh
+uv run python -m bot.tika http://app:9996 > tika.json   # Tika -c tika.json ile açılır
+```
+
+Köprüye bağlanmayan Tika'da resim sayfaları okunamadı diye yazılır, .xls satır numarası gösterilmez.
+9996 dışarıya açılmamalıdır.
+
+`OPENROUTER_API_KEY` tanımlıysa resimli, taranmış ve Tika'nın okuyamadığı çizgili tablosu olan sayfaları
+Tika'nın görsel modülü dil modeline okutur: yalnız o sayfaların resmi, veri saklamayan sağlayıcıya
+gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.
+
+Bilinen sınırlar: .xlsx dosyasında kaynak satır numarası yazılmaz (Tika boş satırları atlıyor; .xls'te
+yazılır). Word'de alt alta birleşik hücrenin değeri yalnız ilk satırda görünür; yana birleşik hücresi
+olan tabloda sütun adları satırlara yazılmaz. Sonucu dosyada kayıtlı olmayan Excel formülü uyarısız
+boş kalır.
 
 Dosyanın aslı DB'de saklanır. Okuyucu değişince `uv run python -m bot.reread`, tam okunamamış
 belgeleri yeniden yüklemeden okur.
@@ -121,7 +153,7 @@ Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı e
 cevap sunucuda kaydedilmez. Botun eski sohbeti yalnız o tarayıcıda, kişi ve bot başına son 30 soruyla
 durur; üstteki çöp kutusu siler (`frontend/src/chats.ts`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
-Ana ekran ve sohbet React ile yazılıdır. Derlenmiş hali repoda durduğu için ekranı açmaya Node
+Ekranlar React ile yazılıdır. Derlenmiş hali repoda durduğu için ekranı açmaya Node
 gerekmez; yalnız `frontend/` değiştirilince gerekir (Node 22 ya da yenisi):
 
 ```sh
@@ -131,9 +163,9 @@ npm run dev     # http://localhost:5173, sunucu 8000'de açıkken; kaydedince ek
 npm run check   # biçim, testler ve derleme; derlenen dosyalar da commit edilir
 ```
 
-Ekrandaki bütün yazılar `frontend/src/texts.ts` içindedir. Sunucuyla konuşma biçimi
-`docs/ekran-sunucu.md` içinde yazar. Bot formu, paylaşma ve marketplace sayfaları şimdilik sunucuda yazılır
-(`src/bot/web/templates/`).
+Ekrandaki yazılar `frontend/src/turkish.ts` ve `english.ts` içindedir; sunucunun Türkçe hazır
+cümlelerinin İngilizcesi de `english.ts` sonundadır. Dili kişi sol altta seçer, seçim tarayıcıda durur.
+Sunucuyla konuşma biçimi `docs/ekran-sunucu.md` içinde yazar.
 
 Ana ekranda bot seçilmez: soru, belgesi en çok uyan botun sohbetinde açılır (`src/bot/routing.py`).
 Birkaç bot uyuyorsa ya da hiçbiri uymuyorsa kişi listeden seçer. Sorunun altındaki "Başka bota sor"
@@ -156,11 +188,11 @@ durur; açılana kadar yanında nokta vardır.
 Marketplace'te şirket botları ile yöneticinin onayladığı kişisel botlar durur; alan kendi kopyasını
 alır. Botun sayfasındaki "Marketplace'e koy" botun o anki halini onaya gönderir; bot sonradan
 değişirse yayındaki hal, yenisi önerilip onaylanana kadar kalır. Belge izni kimseye geçmez: herkes
-yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, sayfalar
-`src/bot/web/marketplace.py`, ekranda görünen ad `src/bot/web/app.py` içindeki `MARKET`.
+yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, ekranlar
+`frontend/src/MarketScreen.tsx`, ekranda görünen ad `frontend/src/turkish.ts` içindedir.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
-dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfa işaretsiz açılır. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
+dayanılan cümle resmin üstünde işaretlidir. Taranmış sayfada, resmi okuyan modelin yazdığı yere göre tablo satırı işaretlenir; tablo dışındaki yazı işaretsizdir. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
 aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da tablo olarak açılır.
 
 Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları

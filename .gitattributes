@@ -1,0 +1,2 @@
+src/bot/web/built/** -text -diff linguist-generated
+*.sql text eol=lf

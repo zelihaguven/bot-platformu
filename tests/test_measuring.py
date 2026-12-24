@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 import pytest
 from openpyxl import Workbook, load_workbook
+from shared_tika import TIKA
 
 from bot.answering import Answer, AnswerKind, Sentence, Source, answer
 from bot.demo import load
@@ -86,11 +87,14 @@ def test_a_missing_answer_tells_where_it_was_lost(
 
 def test_a_wrong_answer_with_a_warning_is_counted_apart() -> None:
     sure = _answer("Bel 43 cm.")
-    read_from_picture = replace(
-        sure.sentences[0], source=replace(sure.sentences[0].source, numbers_unconfirmed=True)
+    doubtful = replace(
+        sure.sentences[0],
+        source=replace(
+            sure.sentences[0].source, text="Bel 43 cm | (okunamadı)", numbers_unconfirmed=True
+        ),
     )
-    first = replace(sure, sentences=(read_from_picture, sure.sentences[0]))
-    later = replace(sure, sentences=(sure.sentences[0], read_from_picture))
+    first = replace(sure, sentences=(doubtful, sure.sentences[0]))
+    later = replace(sure, sentences=(sure.sentences[0], doubtful))
 
     assert outcome_of(QUESTION, first) is Outcome.WARNED_WRONG
     assert outcome_of(QUESTION, later) is Outcome.WRONG
@@ -133,7 +137,7 @@ def test_source_needs_both_the_document_and_the_page() -> None:
     assert right_source(QUESTION, _answer("42", title="Kılavuz")) is False
 
 
-class Judge:
+class Judge(Model):
     """Yalnız verilen metni içeren cevabı gizler."""
 
     def __init__(self, hides: str) -> None:
@@ -145,7 +149,7 @@ class Judge:
         return json.dumps({"reason": "satır başka", "veto": self.hides in user.split("<cevap>")[1]})
 
 
-class Down:
+class Down(Model):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         raise ModelUnavailable("servis kapalı")
 
@@ -190,7 +194,7 @@ def test_list_is_asked_to_a_real_bot_and_written(db: psycopg.Connection, tmp_pat
     def embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
         return [[1.0] * 1024 for _ in texts]
 
-    load(db, embed)
+    load(db, TIKA, embed)
     ids = db.execute(
         "SELECT (SELECT id FROM users WHERE name = 'Deneme 1'), "
         "(SELECT id FROM bots WHERE name = 'Dikim botu')"

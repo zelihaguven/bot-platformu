@@ -1,6 +1,7 @@
 """React ekranının JSON uçları gerçek veritabanında, örnek belgelerle."""
 
 import json
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 import psycopg
@@ -26,7 +27,7 @@ def _home(client: TestClient, user: int) -> Any:
 def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Connection) -> None:
     client = _client(filled, Says(METAL_SENTENCE))
     user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
-    (line,) = _ask(client, user, bot)
+    *_, line = _ask(client, user, bot)
     answer = line["answer"]
     assert line["type"] == "done"
     assert (answer["kind"], answer["text"]) == ("answer", "Hassasiyet 1,0 mm.")
@@ -36,6 +37,22 @@ def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Con
     part = client.post(f"/api/source?user={user}", json=body).json()
     marked = [p["text"] for passage in part["passages"] for p in passage["pieces"] if p["marked"]]
     assert marked == ["1,0 mm"]
+
+
+class Typing(Says):
+    """Cevabı harf harf yazar."""
+
+    def stream(self, system: str, user: str, schema: Mapping[str, Any]) -> Iterator[str]:
+        yield from self.complete(system, user, schema)
+
+
+def test_answer_is_shown_while_it_is_written(filled: psycopg.Connection) -> None:
+    second = {"quote": "1,0 mm", "text": 'Bu "sınır" değişmez.'}
+    client = _client(filled, Typing(METAL_SENTENCE, second))
+    user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
+    *pieces, done = _ask(client, user, bot)
+    assert len(pieces) > 10 and {piece["type"] for piece in pieces} == {"text"}
+    assert "".join(piece["text"] for piece in pieces) == done["answer"]["text"]
 
 
 def test_silent_model_still_shows_where_to_look(filled: psycopg.Connection) -> None:
@@ -55,7 +72,7 @@ def test_other_peoples_bot_is_refused_everywhere(db: psycopg.Connection, people:
         client.delete(f"/api/bots/{bot}?{who}"),
         client.post(f"/api/bots/{bot}/copy?{who}"),
         client.post(f"/api/bots/{bot}/share?{who}", json={"to": people.can}),
-        client.put(f"/api/bots/{bot}/documents/{people.of_company}?{who}"),
+        client.post(f"/api/bots/{bot}/documents?{who}", json={"documents": [people.of_company]}),
         client.delete(f"/api/bots/{bot}/documents/{people.own}?{who}"),
         client.post(f"/api/documents/{people.own}/close?{who}"),
         client.delete(f"/api/documents/{people.own}?{who}"),
@@ -107,6 +124,14 @@ def test_listing_goes_from_offer_to_a_copy(db: psycopg.Connection, people: Peopl
     (waiting,) = client.get(f"/api/marketplace/waiting?{admin}").json()
     listing = waiting["listing"]["id"]
     assert waiting["text"]["instructions"] == "Kısa yaz."
+    document = {"user": people.admin, "listing": listing, "document": people.of_company}
+    opened = client.get("/listing-file", params=document)
+    assert opened.headers["content-type"] == "application/pdf"
+    assert opened.headers["content-disposition"].startswith("inline")
+    other_site = client.get(
+        "/listing-file", params=document, headers={"sec-fetch-site": "cross-site"}
+    )
+    assert other_site.status_code == 403
     empty = client.post(f"/api/marketplace/{listing}/reject?{admin}", json={"reason": " "})
     assert empty.status_code == 422
     assert client.post(f"/api/marketplace/{listing}/approve?{admin}").status_code == 204

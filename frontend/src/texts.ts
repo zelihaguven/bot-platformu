@@ -1,110 +1,44 @@
-// Ekrandaki bütün yazılar. İkinci dil, aynı alanları dolduran ikinci bir nesne olur.
+// Seçilen dilin yazıları. Dil bu tarayıcıda saklanır, değişince sayfa yeniden açılır.
 
-const tr = {
-  platform: "Bot platformu",
-  notOpened: "Ekran açılamadı. Sayfayı yenile.",
-  close: "Kapat",
-  cancel: "Vazgeç",
+import { english, serverSentences } from "./english";
+import { turkish } from "./turkish";
 
-  bots: "Botlar",
-  somethingNew: "Yeni var",
-  newBot: "Yeni bot",
-  homeScreen: "Ana ekran",
-  pinnedBots: "Sabitlenenler",
-  otherBots: "Diğer botlar",
-  sharedWithYou: "Seninle paylaşılanlar",
-  justArrived: "Yeni geldi",
-  marketplace: "Marketplace",
-  waiting: (count: number) => `${count} öneri onay bekliyor`,
-  testUser: "Deneme kullanıcısı",
+const KEY = "dil";
 
-  whatDoYouNeed: "Hangi konuda bilgi lazım?",
-  noBots: "Sana açık bot yok",
-  buildBot: "Yeni bot kur",
-  noUsers: "Henüz kullanıcı yok",
-  loadExamples: "Örnekleri yüklemek için:",
-  lookingForBot: "Doğru bot aranıyor…",
-  severalFit: (count: number) => `${count === 2 ? "İki" : "Üç"} botta da bununla ilgili belge var. Hangisine sorayım?`,
-  noneFits: "Bu soruya uyan bir bot bulamadım. Hangisine sorayım?",
-  searchFailed: "Doğru botu arayamadım. Hangisine sorayım?",
-  whichBot: "Hangi bota sorayım?",
-  noDocuments: "Belgesiz, genel bilgi",
-  noVisibleDocument: "Görebildiğin belge yok",
-  documentCount: (count: number) => `${count} belge`,
-  companyBot: "Şirket botu",
-  sharedBy: (name: string) => `${name} paylaştı`,
+function savedLanguage(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null; // Depo kapalıysa ekran Türkçe kalır.
+  }
+}
 
-  copyBot: "Kopyasını al",
-  copyHint: "Kendine göre değiştirebileceğin bir kopya",
-  share: "Paylaş",
-  editBot: "Botu düzenle",
-  pin: "Sabitle",
-  unpin: "Sabitlemeyi kaldır",
-  pinBot: (name: string) => `${name} botunu sabitle`,
-  forget: "Sohbeti sil",
-  forgetTitle: "Bu sohbet silinsin mi?",
-  forgetText: "Yalnız bu tarayıcıda duruyor, silinince geri gelmez.",
-  forgetYes: "Sil",
+export const t = savedLanguage() === "en" ? english : turkish;
 
-  yourQuestion: "Sorunu yaz",
-  yourReply: "Cevabını yaz",
-  send: "Gönder",
-  stop: "Durdur",
-  stopped: "Durduruldu",
-  testModel: "Model anahtarı yok. Cevaplar deneme amaçlı, yapay zekâdan gelmiyor.",
-  thinking: "Cevap hazırlanıyor",
-  answering: (name: string) => `Bu soruyu ${name} cevaplıyor`,
-  askAnother: "Başka bota sor",
-  noAnswer: "Cevap alınamadı. Yeniden sormayı dene.",
-  understood: (question: string) => `Şunu anladım: ${question}`,
-  unconfirmed: "Doğrulanamadı, kaynaktan kontrol et",
-  generalKnowledge: "Genel bilgi, belgeye dayanmaz",
-  withheld: "Bu botun asıl halinde yetkin dışında belgeler var, cevap onlarda olabilir",
-  absentCodes: (codes: string) => `Sorduğun ${codes} bu kaynakta yazmıyor, kontrol et`,
-  nearest: "Soruna en yakın yerler",
-  sources: "Kaynaklar",
+const patterns = Object.entries(serverSentences).map(([sentence, translation]) => {
+  const parts = sentence.split("{}").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return [new RegExp(`^${parts.join("(.+)")}$`, "s"), translation] as const;
+});
 
-  sourceDocument: "Kaynak belge",
-  sourceNotOpened: "Belge açılamadı",
-  previousPlace: "Önceki yer",
-  nextPlace: "Sonraki yer",
-  readText: "Okunan metin",
-  closeSource: "Belgeyi kapat",
-  zoom: "Sayfa resmini büyüt",
-  row: "Satır",
+// Sunucunun Türkçe yazdığı hazır cümle. Listede olmayan yazı, örneğin botun cevabı, aynen kalır.
+export function inEnglish(text: string): string {
+  for (const [pattern, translation] of patterns) {
+    const found = pattern.exec(text);
+    if (found) {
+      let filled = 0;
+      return translation.replace(/\{\}/g, () => found[++filled]!);
+    }
+  }
+  return text;
+}
 
-  photo: "Fotoğraf",
-  addPhoto: "Fotoğraftaki yazıyı ekle",
-  photoNeedsKey: "Fotoğraf için model anahtarı gerekiyor",
-  takePhoto: "Fotoğraf çek",
-  choosePhoto: "Galeriden seç",
-  readingPhoto: "Fotoğraf okunuyor…",
-  noWriting: "Fotoğrafta okunur yazı bulamadım.",
-  writingCut: "Yazı sığmadı, sonu eksik. Gerekmeyeni sil.",
-  checkWriting: "Yazıyı fotoğrafla karşılaştır, sorunu ekleyip gönder.",
-  notAPhoto: "Bu dosya fotoğraf olarak açılamadı.",
-  photoFailed: "Fotoğraf okunamadı.",
+export const fromServer = (text: string): string => (t === english ? inEnglish(text) : text);
 
-  dictate: "Dikte",
-  voiceNeedsKey: "Ses için model anahtarı gerekiyor",
-  converse: "Sesli konuş",
-  converseHint: "Konuşarak sor, cevabı dinle",
-  notHeard: "Anlayamadım, yeniden dene.",
-  notTranscribed: "Ses yazıya çevrilemedi.",
-  noMicrophone: "Mikrofona izin verilmedi.",
-  recordingFailed: "Kayıt başlatılamadı.",
-  conversation: "Sesli konuşma",
-  endConversation: "Sesli konuşmayı bitir",
-  backToWriting: "Yazıya dön",
-  openingMicrophone: "Mikrofon açılıyor",
-  listening: "Dinliyorum",
-  sayAgain: "Anlayamadım, yeniden söyle",
-  sendSpeech: "Bitti, gönder",
-  looking: "Bakıyorum",
-  touchToStop: "Durdurmak için dokun",
-  stopReading: "Okumayı durdur",
-  voiceFailed: "Ses servisine ulaşılamadı.",
-  noAnswerSpoken: "Cevap alınamadı.",
-};
-
-export const t = tr;
+export function switchLanguage(): void {
+  try {
+    localStorage.setItem(KEY, t.otherLanguage.code);
+  } catch {
+    return;
+  }
+  location.reload();
+}

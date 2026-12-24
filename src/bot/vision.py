@@ -1,93 +1,148 @@
-"""Sayfayı resminden okuyan okuyucu: tablo satırları başlıklarıyla, okunamayan yer işaretli."""
+"""Tika'nın görsel modülü ile dil modeli arasındaki köprü. Tika isteğe "veri saklanmasın" şartını
+yazamıyor; sayfa resmi buraya gelir ve modele o şartla buradan gider. Tika anahtarı da bilmez."""
 
+import base64
+import json
+import logging
 import os
+import re
+import threading
 from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import groupby
 from pathlib import Path
-from typing import Literal
+from typing import Protocol
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
 
-from bot.document import Element, ElementKind, SourceLocation
-from bot.model import ImageModel, OpenRouter, OpenRouterClient, ReplyIncomplete
-from bot.reading import Page, PageReader, ReadPage, TextLayerReader
-from bot.tables import labeled_row
-from bot.text import numbers_in
+from bot.model import ModelUnavailable, OpenRouter, OpenRouterClient, ReplyIncomplete
 
+UNREAD_MARK = "(okunamadı)"
 _PROMPT = Path(__file__).parent / "prompts" / "page.md"
-_UNREAD_MARK = "(okunamadı)"
 _DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
+_log = logging.getLogger(__name__)
 
 
-def page_reader() -> PageReader:
-    """Anahtar varsa resimli ve tablolu sayfayı görsel model okur, yoksa yalnız metin katmanı."""
+class ImageModel(Protocol):
+    def read_image(self, system: str, png: bytes) -> str: ...
+
+
+@dataclass
+class Seen:
+    asked: bool = False
+    failure: ModelUnavailable | None = None
+    """Tika nedenini söylemeden "okunamadı" der; asıl neden burada kalır."""
+
+
+class _Server(ThreadingHTTPServer):
+    # Aynı adresi iki program birden alırsa resimler yanlış programa gider. Windows'ta buna
+    # `allow_reuse_address` de izin verir; öbür sistemlerde yalnız kapanan programın adresini
+    # hemen yeniden kullandırır.
+    allow_reuse_port = False
+    allow_reuse_address = os.name != "nt"
+
+
+class Eyes:
+    """Yalnız beklenen resmi modele yollar. Tika, Word ya da sunum içindeki her resmi de sorar;
+    onlar boş döner, para harcanmaz."""
+
+    def __init__(self, model: ImageModel | None, host: str = "127.0.0.1", port: int = 0) -> None:
+        self._model = model
+        self._expected: list[tuple[bytes, Seen]] = []
+        self._server = _Server((host, port), self._handler())
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    @contextmanager
+    def expecting(self, png: bytes) -> Iterator[Seen]:
+        waiting = (png, Seen())
+        self._expected.append(waiting)
+        try:
+            yield waiting[1]
+        finally:
+            self._expected.remove(waiting)
+
+    def _markdown(self, png: bytes) -> str:
+        seen = next((seen for picture, seen in self._expected if picture == png), None)
+        if seen is None:
+            return " "
+        seen.asked = True
+        if self._model is None:
+            return UNREAD_MARK
+        try:
+            return tidy(self._model.read_image(_PROMPT.read_text(encoding="utf-8"), png)) or " "
+        except ReplyIncomplete:
+            return UNREAD_MARK
+        except ModelUnavailable as error:
+            seen.failure = error
+            raise
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        markdown = self._markdown
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                """Tika açılırken modelin yerinde olup olmadığına bakar; cevap yoksa hiç sormaz."""
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_POST(self) -> None:
+                asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                parts = asked["messages"][0]["content"]
+                url = next(p["image_url"]["url"] for p in parts if p["type"] == "image_url")
+                try:
+                    text = markdown(base64.b64decode(url.partition(",")[2]))
+                except Exception as error:
+                    _log.warning("Sayfa resmi okunamadı: %s", error)
+                    self.send_error(502)
+                    return
+                choice = {"message": {"content": text}, "finish_reason": "stop"}
+                body = json.dumps({"choices": [choice]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        return Handler
+
+
+def page_model() -> ImageModel | None:
+    """Anahtar yoksa resim sayfaları okunmaz, belgede okunamadı diye görünür."""
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
-        return TextLayerReader()
-    return SparingReader(
-        VisionReader(OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL))
-    )
+        return None
+    return OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL)
 
 
-class _Block(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal["heading", "text", "table"]
-    text: str
-    header: list[str]
-    rows: list[list[str]]
-
-
-class _PageReply(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    blocks: list[_Block]
-    fully_read: bool
-
-
-class VisionReader:
-    def __init__(self, model: ImageModel) -> None:
-        self._model = model
-        self._prompt = _PROMPT.read_text(encoding="utf-8")
-
-    def read(self, page: Page) -> ReadPage:
-        """Yarım ya da bozuk cevapta sayfa okunmamış sayılır. Servise ulaşılamazsa hata yükselir:
-        belge yarım yazılmaz."""
-        try:
-            reply = _PageReply.model_validate_json(
-                self._model.read_image(self._prompt, page.image(), _PageReply.model_json_schema())
-            )
-        except (ReplyIncomplete, ValidationError):
-            return ReadPage(page.number, [], complete=False)
-        location = SourceLocation(page=page.number)
-        written = numbers_in(page.text())
-        elements = [
-            Element(kind, line, location, numbers_unconfirmed=not numbers_in(line) <= written)
-            for block in reply.blocks
-            for kind, line in _lines(block)
-        ]
-        unread = any(_UNREAD_MARK in element.text for element in elements)
-        return ReadPage(page.number, elements, complete=reply.fully_read and not unread)
+def tidy(markdown: str) -> str:
+    """Tika Markdown'ı yorumlar: "2*3*4" yıldızsız, "12. dikiş" numarasız, alt alta satırlar tek
+    satır kalırdı. Başlık (#) ve tablo (|) dışında hiçbir işaret yorumlanmaz."""
+    blocks = []
+    lines = (line.strip() for line in markdown.splitlines())
+    for in_table, group in groupby(lines, lambda line: line.startswith("|")):
+        found = [re.sub(r"(?<!\\)([*_~`<&])", r"\\\1", line) for line in group if line]
+        if in_table:
+            blocks.append("\n".join(_even_table(found)))
+            continue
+        for line in found:
+            line = re.sub(r"^(\d+)([.)])(?=\s)", r"\1\\\2", line)
+            blocks.append(re.sub(r"^([-+>=])", r"\\\1", line))
+    return "\n\n".join(blocks)
 
 
-class SparingReader:
-    """Metin katmanı yeten sayfa modele gitmez."""
-
-    def __init__(self, eyes: PageReader) -> None:
-        self._eyes = eyes
-        self._text = TextLayerReader()
-
-    def read(self, page: Page) -> ReadPage:
-        return (self._eyes if page.needs_model() else self._text).read(page)
-
-
-def _lines(block: _Block) -> Iterator[tuple[ElementKind, str]]:
-    if block.kind == "table":
-        for row in block.rows:
-            # Hücre sayısı tutmayan satırda değer yanlış başlığın altına düşerdi.
-            header = block.header if len(block.header) == len(row) else []
-            if any(row):
-                yield ElementKind.TABLE_ROW, labeled_row(header, row)
-    elif block.text.strip():
-        kind = ElementKind.HEADING if block.kind == "heading" else ElementKind.TEXT
-        yield kind, block.text.strip()
+def _even_table(rows: list[str]) -> list[str]:
+    """Hücre sayısı başlıkla tutmayan satır varsa başlık da sıradan satır olur: Tika fazla hücreyi
+    atar, eksik satırda değer yanlış sütun adının altına düşerdi."""
+    widths = {len(re.findall(r"(?<!\\)\|", row.removesuffix("|"))) for row in rows}
+    if len(widths) == 1:
+        return rows
+    width = max(widths)
+    body = [row for row in rows if not re.fullmatch(r"[|:\s-]+", row)]
+    return ["|" + " |" * width, "|" + "---|" * width, *body]

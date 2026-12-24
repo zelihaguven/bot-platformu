@@ -5,6 +5,9 @@ from pathlib import Path
 import psycopg
 import pytest
 from people import People, make_people
+from shared_tika import MODEL
+
+from bot.vision import UNREAD_MARK
 
 SCHEMA = Path(__file__).parent.parent / "db" / "schema.sql"
 
@@ -31,3 +34,8 @@ def folder(tmp_path: Path) -> Path:
 @pytest.fixture
 def people(db: psycopg.Connection, folder: Path) -> People:
     return make_people(db, folder)
+
+
+@pytest.fixture(autouse=True)
+def blind_model() -> None:
+    MODEL.reply, MODEL.asked = UNREAD_MARK, 0

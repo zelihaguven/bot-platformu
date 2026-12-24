@@ -18,7 +18,10 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 | `POST /api/ask` | `{bot, question, earlier?: {question, reply, clarifying}}` | satır satır, aşağıda |
 | `POST /api/source` | `{bot, chunk, quotes, cited?}` | `Part` |
 | `GET /page-image?user=&bot=&chunk=` | | PNG |
-| `POST /transcribe`, `/speak`, `/read-photo` | eski ekrandakiyle aynı | |
+| `GET /listing-file?user=&listing=&document=` | | bekleyen önerinin belgesi, yalnız yöneticiye |
+| `POST /transcribe?language=` | ses kaydı; dil `tr` ya da `en` | `{text}` |
+| `POST /speak` | form: `text` | MP3 |
+| `POST /read-photo` | resim | `{text}` |
 
 `/api/ask` `application/x-ndjson` döner, her satır bir JSON'dur:
 
@@ -30,10 +33,12 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 
 Hata kodları: `no_internet`, `no_service`, `failed`. Durdurmak için bağlantı kesilir.
 
-`answer` alanları: `kind` (`AnswerKind`), `text`, `sentences` (`text`, `unconfirmed`), `places` ve
-`nearby` (`CitedPlace`), `understood`, `question`, `absent_codes`, `documents_withheld`, `speech`.
+`answer` alanları: `kind` (`AnswerKind`), `text`, `sentences` (`text`, `unconfirmed`: kaynağında okunamayan
+yer var, uyarı; `from_picture`: sayısı sayfanın resminden okundu, not), `places` ve
+`nearby` (`CitedPlace`), `understood`, `question`, `absent_codes`, `documents_withheld`, `speech`,
+`documents`. `nearby` yalnız `not_found`ta, `documents` (belge adları) yalnız `about`ta doludur.
 Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer.text`; `kind`
-`unclear` ise yollanmaz.
+`unclear` ya da `about` ise yollanmaz.
 `marks` içindeki yer `[sol, üst, en, boy]`dur, sayfanın boyuna oranla.
 
 ## Bot kurma, belge ve paylaşma
@@ -48,9 +53,19 @@ Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer
 | `POST /api/bots/{id}/copy` | | `{id}` |
 | `GET /api/bots/{id}/share?to=` | | `SharePreview` |
 | `POST /api/bots/{id}/share` | `{to, documents}` | |
-| `PUT`, `DELETE /api/bots/{id}/documents/{belge}` | | bota ekler, bottan çıkarır |
+| `POST /api/bots/{id}/uploads` | form: `files` (birden çok), `visibility` | 202 ve `Upload` listesi |
+| `GET /api/bots/{id}/uploads` | | `Upload` listesi: `id`, `name`, `state`, `message` |
+| `DELETE /api/uploads/{dosya}` | | bekleyen ya da okunamayan dosyayı kaldırır |
+| `POST /api/bots/{id}/documents` | `{documents}` | kütüphaneden bota ekler |
+| `DELETE /api/bots/{id}/documents/{belge}` | | bottan çıkarır |
 | `POST /api/documents/{belge}/close` | | belge yalnız sahibine kalır |
 | `DELETE /api/documents/{belge}` | | kütüphaneden siler |
+
+Yükleme hemen döner, dosyalar arkada sırayla okunur; sayfadan çıkmak ya da programı kapatmak sırayı
+bozmaz. `state`: `waiting`, `reading`, `failed` (`message` nedenidir). Okunan dosya listeden düşer ve
+`BotForm.documents` içinde belge olarak görünür, yani hazırdır. Ekran liste boşalana kadar birkaç
+saniyede bir sorar, liste kısalınca `BotForm`u yeniler. Aynı adlı dosya eski belgenin yerine geçer; yenisi
+okunurken eskisi cevap vermeye devam eder.
 
 `glossary` isteğe bağlıdır: `[["terim", "karşılık"], ...]`. `PUT` verilen listeyi eskisinin yerine
 yazar; ekran sözlüğü göstermiyorsa okuduğunu geri yollamalıdır.

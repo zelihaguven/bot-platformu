@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 from people import row_id
 
-from bot.reading import TextLayerReader
 from bot.routing import bots_for
 from bot.stand_in import StandInModel
 from bot.web.app import create_app
@@ -115,9 +114,7 @@ def test_no_bot_when_nothing_can_be_found(db: psycopg.Connection, ayse: int) -> 
 def test_page_asks_for_the_bot(db: psycopg.Connection, ayse: int) -> None:
     needle = _bot(db, ayse, _document(db, ayse, "iğne değişimi"))
     _bot(db, ayse, _document(db, ayse, "metal dedektörü"))
-    app = create_app(
-        lambda: nullcontext(db), embed, StandInModel(), TextLayerReader(), None, test_model=True
-    )
+    app = create_app(lambda: nullcontext(db), embed, StandInModel(), None, test_model=True)
     client = TestClient(app, base_url="http://localhost")
 
     reply = client.post(f"/api/find-bot?user={ayse}", json={"question": "iğne ne zaman değişir"})

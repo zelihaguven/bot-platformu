@@ -11,15 +11,14 @@ import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from test_vision import ScriptedEyes
+from shared_tika import MODEL, TIKA
 
 from bot.demo import load
+from bot.drawing import open_page
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.photo import PhotoModel
-from bot.reading import TextLayerReader, open_page
 from bot.stand_in import StandInModel
-from bot.vision import VisionReader
 from bot.voice import Voice
 from bot.web.app import create_app
 
@@ -29,12 +28,12 @@ METAL_SENTENCE = {"quote": "1,0 mm", "text": "Hassasiyet 1,0 mm."}
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
-class BrokenModel:
+class BrokenModel(Model):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         raise ModelUnavailable("gizli ayrıntı")
 
 
-class Says:
+class Says(Model):
     """Verilen cümleleri söyler; "source" her zaman alıntının geçtiği kaynaktır."""
 
     def __init__(self, *statements: Mapping[str, Any]) -> None:
@@ -55,7 +54,7 @@ def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
 
 @pytest.fixture
 def filled(db: psycopg.Connection) -> psycopg.Connection:
-    load(db, fake_embed)
+    load(db, TIKA, fake_embed)
     return db
 
 
@@ -71,7 +70,6 @@ def _client(
         lambda: nullcontext(db),
         fake_embed,
         model or StandInModel(),
-        TextLayerReader(),
         voice,
         photos,
         test_model=test_model,
@@ -123,7 +121,7 @@ def _answer(
     ("question", "text", "place"),
     [
         ("Metal dedektörünün hassasiyeti kaç mm?", "1,0 mm", "sayfa 2"),
-        ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü sayfası, satır 3"),
+        ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü"),
         ("Ara kontrolde kaç parça ölçülür?", "20 parça", "Ara kontrol"),
     ],
     ids=["pdf", "excel", "word"],
@@ -215,7 +213,7 @@ def test_excel_source_opens_as_a_table_with_the_row_marked(filled: psycopg.Conne
 
     assert len(rows) == 4 and "Bel (cm)" in rows[0]["names"]
     ((number, values),) = [(row["number"], row["values"]) for row in rows if row["marked"]]
-    assert (number, values[:2]) == (3, ["M", "78"])
+    assert (number, values[:2]) == (None, ["M", "78"])
 
 
 def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Connection) -> None:
@@ -268,7 +266,7 @@ def test_page_image_of_a_document_closed_to_the_user_is_refused(
 
     refused = _page_image(filled, chunk, "Deneme 2")
 
-    assert refused.status_code == 403 and refused.headers["content-type"].startswith("text/html")
+    assert refused.status_code == 403 and "image" not in refused.headers["content-type"]
 
 
 def test_page_image_is_not_given_to_other_sites(filled: psycopg.Connection) -> None:
@@ -292,10 +290,10 @@ def test_excel_and_word_sources_have_no_page_image(filled: psycopg.Connection, t
 
 class FakeVoice:
     def __init__(self) -> None:
-        self.heard: list[tuple[bytes, str]] = []
+        self.heard: list[tuple[bytes, str, str]] = []
 
-    def transcribe(self, audio: bytes, audio_format: str) -> str:
-        self.heard.append((audio, audio_format))
+    def transcribe(self, audio: bytes, audio_format: str, language: str) -> str:
+        self.heard.append((audio, audio_format, language))
         return "Metal dedektörünün hassasiyeti kaç mm?"
 
     def speak(self, text: str) -> bytes:
@@ -317,21 +315,39 @@ def test_answer_carries_the_sentences_to_read_aloud(filled: psycopg.Connection) 
 
 
 def _read_the_scan(db: psycopg.Connection, header: list[str], rows: list[list[str]]) -> None:
-    table = {"kind": "table", "text": "", "header": header, "rows": rows}
-    eyes = ScriptedEyes(json.dumps({"blocks": [table], "fully_read": True}))
+    lines = [header, ["---"] * len(header), *rows]
+    MODEL.reply = "\n".join(f"| {' | '.join(line)} |" for line in lines)
     row = db.execute("SELECT id FROM documents WHERE title = 'Taranmış föy'").fetchone()
     assert row is not None
-    read_again(db, row[0], VisionReader(eyes), fake_embed)
+    read_again(db, row[0], TIKA, fake_embed)
 
 
-def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Connection) -> None:
-    _read_the_scan(filled, ["Olcu", "M"], [["Bel (cm)", "42"]])
+@pytest.mark.parametrize(("hip", "doubtful"), [("50", False), ("(okunamadı)", True)])
+def test_a_scan_is_warned_about_only_where_something_could_not_be_read(
+    filled: psycopg.Connection, hip: str, doubtful: bool
+) -> None:
+    _read_the_scan(filled, ["Olcu", "M", "L"], [["Bel (cm)", "42", hip]])
 
     answer = _answer(filled, "M beden bel kaç cm?", "Taranmış föy botu")
 
     assert answer["kind"] == "answer" and "42" in answer["text"]
-    assert [sentence["unconfirmed"] for sentence in answer["sentences"]] == [True]
+    assert [(s["unconfirmed"], s["from_picture"]) for s in answer["sentences"]] == [
+        (doubtful, True)
+    ]
     assert answer["speech"] == ["Değer ekranda gösteriliyor."]
+
+
+def test_the_cited_row_of_a_scan_is_marked_on_the_page(filled: psycopg.Connection) -> None:
+    rows = [["100", "250", "Bel (cm)", "42"], ["250", "300", "Kalça (cm)", "50"]]
+    _read_the_scan(filled, ["@üst", "@alt", "Olcu", "M"], rows)
+
+    answer = _answer(filled, "M beden bel kaç cm?", "Taranmış föy botu")
+    (place,) = answer["places"]
+    asked = {"chunk": place["chunk_id"], "cited": place["chunk_id"], "quotes": place["quotes"]}
+    part = _post(filled, "source", asked, bot="Taranmış föy botu").json()
+
+    assert "100" not in str(part["passages"]) and "@" not in str(part["passages"])
+    assert part["picture"]["marks"] == [pytest.approx([0, 0.1, 1, 0.15])]
 
 
 def test_recording_becomes_text_without_touching_the_disk(
@@ -345,11 +361,13 @@ def test_recording_becomes_text_without_touching_the_disk(
     recording = b"x" * 2_000_000
 
     reply = _client(db, voice=voice).post(
-        "/transcribe", content=recording, headers={"content-type": "audio/webm;codecs=opus"}
+        "/transcribe?language=en",
+        content=recording,
+        headers={"content-type": "audio/webm;codecs=opus"},
     )
 
     assert reply.json() == {"text": "Metal dedektörünün hassasiyeti kaç mm?"}
-    assert voice.heard == [(recording, "webm")]
+    assert voice.heard == [(recording, "webm", "en")]
 
 
 @pytest.mark.parametrize(

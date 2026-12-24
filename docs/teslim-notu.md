@@ -20,7 +20,7 @@ kalır ama kaynağı açılmaz.
 
 Ana ekranda bot seçmeden sorulan sorunun botunu arama bulur (`routing.py`): kişinin kullanabildiği
 botların, görebildiği belgelerinde aranır, en yakın parçanın botu seçilir, iki bot yakınsa kişiye sorulur.
-Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenecek.
+Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek denenmedi.
 
 ## Durum
 
@@ -32,21 +32,24 @@ Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenece
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Marketplace | Testlerle denendi |
 | Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta iki kez çalıştı |
-| Cevap akışı, resim sayfası okuma, fotoğraftan yazı okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
+| Cevap akışı, resim sayfası okuma | Gerçek modelle ölçüldü: cevabı bilinen 23 sorunun 22'si doğru, belgelerde olmayan 5 sorunun 5'ine "bulamadım" dedi. İstem sonradan iki kez değişti, o hali 5-8 soruyla denendi |
+| Fotoğraftan yazı okuma, ses, sesli konuşma | Gerçek modelle, örnek belgelerle ve yapay sesle denendi |
 | `compose.yml` | Veritabanı ve ekran Linux'ta denendi: örnek veri, soru ve belge yükleme çalıştı |
 
-Gerçek model bağlanınca sıra: modelin veri saklamadığını doğrula, birkaç resim sayfasını oku ve
-ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Yeterli sayılması için
-cevabı bilinen 23 soruda uyarısız yanlış 0, doğru en az 16 olmalı. Hakem en az 2 yanlışı durduruyorsa
-ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar. Aynı özet, bulunamayan
-cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
+Model ya da istem değişince soru listesi `python -m bot.measuring` ile yeniden ölçülür. Yeterli
+sayılması için cevabı bilinen 23 soruda en az 16 doğru olmalı. "Doğrulanamadı" yalnız kaynağında
+okunamayan yer olan cevapta çıktığı için yanlış satırdan gelen cevap uyarı taşımaz; cevap değiştikçe
+yanlışlar elle okunmalıdır. Hakem (cevaba bakan ikinci model) hiç denenmedi: en az 2 yanlışı
+durduruyorsa ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar. Aynı özet,
+bulunamayan cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
 
 ## Bozulmaması gereken kurallar
 
 - **İzin aramada uygulanır.** Kişinin göremediği parça modele hiç gitmez. Arama, kaynak paneli ve
   sayfa resmi aynı SQL işlevinden geçer: `searchable_documents(kişi, bot)`.
 - **Değiştirme yetkisi tek yerdedir:** `manages(kişi, sahip)`. Sahibi boş olan bot ve belge şirketindir,
-  onu yönetici görür ve değiştirir. Kişilerin belgeleri, izni yoksa yöneticiye de kapalıdır.
+  onu yönetici görür ve değiştirir. Kişilerin belgeleri, izni yoksa yöneticiye de
+  kapalıdır; yalnız sahibi botuyla marketplace'e önerince, öneri beklerken açılır.
 - **Belge kopyalanmaz.** Bot kopyaları aynı belgeye bağlanır; belge yenilenir, kapatılır ya da
   silinirse hepsinde değişir.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;
@@ -80,7 +83,7 @@ Yazılmadı. Tablolar buna göre ayrıldı, arama ve izin kodu değişmez.
    ([belge](https://msal-python.readthedocs.io/)). Girişten sonra kişi kaydı oluşur ya da güncellenir,
    tarayıcıya oturum çerezi verilir.
 3. **Kişi oturumdan okunur.** Bugün bütün adresler kişiyi `user` alanından alıyor. `web/app.py` ve
-   `web/building.py` içindeki bu alanların hepsi kalkar, yerine oturumdaki kişi gelir. Biri unutulursa
+   `web/api.py` içindeki bu alanların hepsi kalkar, yerine oturumdaki kişi gelir. Biri unutulursa
    başkasının yerine geçilebilir; testi yazılmalıdır.
 4. **Yönetici.** Entra'da bir uygulama rolü açılır. Rol, giriş bilgisindeki `roles` alanında gelir
    ([Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps))
@@ -106,19 +109,21 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
 - **Yeniden öneri yeni kayıttır.** Yönetici bir öneriyi incelerken sahibi yenisini yollarsa eski
   sayfadan verilen onay geçmez.
 - **İlan kimseye belge izni vermez.** Öneren, belgeler de gelsin mi diye seçer. Bakan da alan da yalnız
-  zaten görebildiği belgeleri görür; başka belge olduğu yazar, adı ve sayısı yazmaz. Bu,
-  bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+  zaten görebildiği belgeleri görür; göremediği kaç belgenin gelmediği yazar, adları yazmaz. Bu, bir kişiyle paylaşmaktan farklıdır: orada alıcı izin de alır.
+- **Yönetici önerilen belgeleri açar.** Öneri beklerken önerenin özel belgeleri de yöneticiye
+  açılır, sonuçlanınca kapanır. Başkasının önerene açtığı özel belge gösterilmez. Kişisel
+  belgelerin denetimi böylece paylaşınca başlar; ekip başka bir yol seçerse kural
+  `marketplace.py` içindeki `_REVIEWED` satırlarıdır.
 - **Kaldırma:** öneren ya da yönetici kaldırır, alınmış kopyalar kalır.
 
 ## Bilinen sınırlar
 
-- Bota özel sözlük formdan kaldırıldı; eskiden yazılmış terimler ve ortak sözlük aramada çalışır.
 - PDF'te çizgisiz tablo fark edilmez; o sayfa düz metin gibi okunur ve sütunları karışabilir.
 - Word ve Excel içine yapıştırılmış resimler okunmaz, yalnız yüklemede haber verilir.
 - Aynı anda okunan sayfa sayısı (6) tahmindir, servisin sınırına göre ayarlanmalıdır.
 - Vektör indeksi yoktur. 100 bin parçada 20 belgeli bot 0,03 saniyede, bütün belgelere bağlı bot
   yaklaşık 2 saniyede arar.
-- Büyük belge yüklemesi, sayfa açık beklerken yapılır; arka plan kuyruğu yoktur. GPU'suz, 2 işlemcili
+- Yüklenen dosyalar arkada, sırayla birer birer okunur (`uploads.py`). GPU'suz, 2 işlemcili
   container'da 44 sayfalık bir kılavuz 89 saniye sürdü.
 - Ekranın container'ında `pg_dump` yoktur: `bot.update` orada yedek alamaz, bilgisayardan çalıştırılır.
 - Aynı konuda farklı belgeler farklı şey söyleyebilir; cevap bu yüzden belgenin adını gösterir.

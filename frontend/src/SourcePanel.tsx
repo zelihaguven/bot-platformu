@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { type Cited, type Part, readSource, Refused } from "./api";
 import { Line, type LineName } from "./icons";
-import { t } from "./texts";
+import { t, fromServer } from "./texts";
+import { shortTitle } from "./titles";
 
-type Props = { user: number; bot: number; cited: Cited; onClose: () => void };
+type Props = { user: number; bot: number; titles: string[]; cited: Cited; onClose: () => void };
 
-export function SourcePanel({ user, bot, cited, onClose }: Props) {
+export function SourcePanel({ user, bot, titles, cited, onClose }: Props) {
   // Önceki ve sonraki yere geçince de cevabın dayandığı parça ve alıntılar taşınır.
   const [asked, setAsked] = useState(cited);
   const [part, setPart] = useState<Part>();
@@ -77,14 +78,15 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
     </button>
   );
   const picture = part?.picture;
+  const short = part && shortTitle(part.title, titles);
   return (
     <aside id="document" className="panel" aria-label={t.sourceDocument}>
       <header className="bar">
         <Line name="file" />
-        <h2>{part?.title}</h2>
+        <h2>{short}</h2>
         <div className="tools">
           {go(part?.previous, "left", t.previousPlace)}
-          <span className="soft">{part?.place}</span>
+          <span className="soft">{part && fromServer(part.place)}</span>
           {go(part?.next, "right", t.nextPlace)}
           {picture && (
             <button
@@ -102,6 +104,7 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
           </button>
         </div>
       </header>
+      {short !== part?.title && <p className="soft full">{part?.title}</p>}
       <div className="paper" tabIndex={0} ref={paper}>
         {part && picture && !showsText && (
           <button className="sheet" aria-pressed={zoomed} aria-label={t.zoom} onClick={() => setZoomed(!zoomed)}>
@@ -109,7 +112,7 @@ export function SourcePanel({ user, bot, cited, onClose }: Props) {
               src={`/page-image?user=${user}&bot=${bot}&chunk=${part.chunk}`}
               width={Math.round(picture.width)}
               height={Math.round(picture.height)}
-              alt={`${part.title}, ${part.place}`}
+              alt={`${part.title}, ${fromServer(part.place)}`}
             />
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
               {picture.marks.map(([x, y, width, height], index) => (
@@ -139,16 +142,16 @@ function Reading({ part }: { part: Part }) {
         <table key={names}>
           <thead>
             <tr>
-              <th>{t.row}</th>
+              {rows[0]?.number && <th>{t.row}</th>}
               {rows[0]?.names.map((name, index) => (
                 <th key={index}>{name}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.number} className={row.marked ? "marked" : undefined}>
-                <td>{row.number}</td>
+            {rows.map((row, at) => (
+              <tr key={at} className={row.marked ? "marked" : undefined}>
+                {row.number && <td>{row.number}</td>}
                 {row.values.map((value, index) => (
                   <td key={index}>{value}</td>
                 ))}

@@ -76,6 +76,22 @@ CREATE TABLE bot_documents (
     PRIMARY KEY (bot_id, document_id)
 );
 
+-- Yüklenen ama henüz belgeye dönüşmemiş dosyalar; arkada sırayla okunur (uploads.py). failure dolu:
+-- okunamadı. started_at dolu: okunuyor. İkisi de boş: bekliyor.
+CREATE TABLE uploads (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    bot_id     bigint NOT NULL REFERENCES bots ON DELETE CASCADE,
+    user_id    bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    name       text NOT NULL,
+    content    bytea NOT NULL,
+    visibility text NOT NULL,
+    department text,
+    started_at timestamptz,
+    tries      int NOT NULL DEFAULT 0,
+    failure    text
+);
+CREATE INDEX ON uploads (bot_id);
+
 CREATE FUNCTION mark_uses_documents() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -139,6 +155,7 @@ CREATE TABLE chunks (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
     page        int,
+    band        float8[],                  -- resimden okunan satırın üst ve alt kenarı, sayfaya oranla
     section     text NOT NULL DEFAULT '',  -- başlık yolu; Excel'de sayfa adıyla başlar
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,
@@ -178,23 +195,26 @@ $$;
 
 -- Bir kişinin bu botta arayabildiği belgeler. İki arama da yalnız buradan geçer. Bot verilmezse
 -- (NULL) kişinin kullanabildiği bütün botların belgeleri: ana ekrandaki sorunun botu böyle bulunur.
-CREATE FUNCTION searchable_documents(p_user_id bigint, p_bot_id bigint) RETURNS SETOF bigint
+-- `p_named` verilirse yalnız onlar: sorunun numarasıyla andığı belgeler ayrıca aranır.
+CREATE FUNCTION searchable_documents(p_user_id bigint, p_bot_id bigint,
+                                     p_named bigint[] DEFAULT NULL) RETURNS SETOF bigint
 LANGUAGE sql STABLE ROWS 20 AS $$
     SELECT bd.document_id
     FROM bot_documents bd
     WHERE (bd.bot_id = p_bot_id
            OR (p_bot_id IS NULL AND bd.bot_id IN (SELECT usable_bots(p_user_id))))
       AND bd.document_id IN (SELECT visible_documents(p_user_id))
+      AND (p_named IS NULL OR bd.document_id = ANY (p_named))
 $$;
 
 -- Anlam araması: soruya anlamca en yakın parçalar. Sorunun ya da parçanın vektörü yoksa boş.
 CREATE FUNCTION search_meaning(p_user_id bigint, p_bot_id bigint,
-                               p_query vector(1024), p_limit int)
+                               p_query vector(1024), p_limit int, p_named bigint[] DEFAULT NULL)
 RETURNS TABLE (chunk_id bigint, rank bigint)
 LANGUAGE sql STABLE AS $$
     SELECT c.id, row_number() OVER (ORDER BY c.embedding <=> p_query, c.id)
     FROM chunks c
-    WHERE c.document_id IN (SELECT searchable_documents(p_user_id, p_bot_id))
+    WHERE c.document_id IN (SELECT searchable_documents(p_user_id, p_bot_id, p_named))
       AND c.embedding <=> p_query IS NOT NULL
     ORDER BY 2
     LIMIT p_limit
@@ -209,13 +229,14 @@ $$;
 
 -- Kelime araması (BM25): az parçada geçen kelime daha çok puan alır. Sayımlar da yalnız
 -- kişinin görebildiği belgelerden yapılır.
-CREATE FUNCTION search_words(p_user_id bigint, p_bot_id bigint, p_words text, p_limit int)
+CREATE FUNCTION search_words(p_user_id bigint, p_bot_id bigint, p_words text, p_limit int,
+                             p_named bigint[] DEFAULT NULL)
 RETURNS TABLE (chunk_id bigint, rank bigint)
 LANGUAGE sql STABLE AS $$
     WITH allowed AS MATERIALIZED (
         SELECT d.id, d.language
         FROM documents d
-        WHERE d.id IN (SELECT searchable_documents(p_user_id, p_bot_id))
+        WHERE d.id IN (SELECT searchable_documents(p_user_id, p_bot_id, p_named))
     ),
     total AS (
         SELECT count(*) AS chunks, avg(length(c.content))::float8 AS size
@@ -292,27 +313,29 @@ $$;
 -- İki aramanın birleşimi (RRF): parça her listede ne kadar üstteyse o kadar puan alır.
 -- 30 aday ve 2 sabiti eski projeden geldi. Kelime aramasına sorunun
 -- sözlükteki karşılıkları da girer; anlam araması zaten iki dili de anlar.
-CREATE FUNCTION fused_search(p_user_id bigint, p_bot_id bigint, p_query vector(1024), p_words text)
+CREATE FUNCTION fused_search(p_user_id bigint, p_bot_id bigint, p_query vector(1024), p_words text,
+                             p_named bigint[] DEFAULT NULL)
 RETURNS TABLE (chunk_id bigint, score numeric, meaning bigint)
 LANGUAGE sql STABLE AS $$
     SELECT chunk_id, sum(1.0 / (1 + rank)), min(meaning)
     FROM (
         SELECT chunk_id, rank, rank AS meaning
-        FROM search_meaning(p_user_id, p_bot_id, p_query, 30)
+        FROM search_meaning(p_user_id, p_bot_id, p_query, 30, p_named)
         UNION ALL
         SELECT chunk_id, rank, NULL
-        FROM search_words(p_user_id, p_bot_id, add_glossary(p_bot_id, p_words), 30)
+        FROM search_words(p_user_id, p_bot_id, add_glossary(p_bot_id, p_words), 30, p_named)
     ) lists
     GROUP BY chunk_id
 $$;
 
 CREATE FUNCTION search_chunks(p_user_id bigint, p_bot_id bigint, p_query vector(1024),
-                              p_words text, p_limit int DEFAULT 10)
+                              p_words text, p_limit int DEFAULT 10,
+                              p_named bigint[] DEFAULT NULL)
 RETURNS TABLE (chunk_id bigint, document_id bigint, title text, page int, section text,
                sheet_row int, content text, numbers_unconfirmed boolean)
 LANGUAGE sql STABLE AS $$
     SELECT c.id, d.id, d.title, c.page, c.section, c.sheet_row, c.content, c.numbers_unconfirmed
-    FROM fused_search(p_user_id, p_bot_id, p_query, p_words) f
+    FROM fused_search(p_user_id, p_bot_id, p_query, p_words, p_named) f
     JOIN chunks c ON c.id = f.chunk_id
     JOIN documents d ON d.id = c.document_id
     ORDER BY f.score DESC, f.meaning NULLS LAST, c.id

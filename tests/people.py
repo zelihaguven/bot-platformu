@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psycopg
+from shared_tika import TIKA
 from test_ingest import LONG, fake_embed, make_pdf
 
 from bot.building import BotText, create_bot
 from bot.ingest import add_document
-from bot.reading import TextLayerReader
 
 TEXT = BotText("Dikim botu", "Kısa yaz.", [("paça", "leg")], "leaf")
 
@@ -73,7 +73,7 @@ def upload(
         db,
         path,
         user,
-        TextLayerReader(),
+        TIKA,
         fake_embed,
         bot_id=bot,
         visibility=visibility,

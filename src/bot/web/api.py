@@ -1,25 +1,26 @@
-"""React ekranının JSON uçları. Biçimi docs/ekran-sunucu.md anlatır; kurallar burada yinelenmez,
-eski sayfalarla aynı işlevler çağrılır."""
+"""React ekranının JSON uçları. Biçimi docs/ekran-sunucu.md anlatır; kurallar burada değil,
+çağrılan işlevlerdedir."""
 
 import json
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
-from bot.answering import Earlier, Unanswered, answer
+from bot.answering import Answer, Earlier, Unanswered, Written, write_answer
 from bot.building import (
     BotDocument,
     BotText,
     OldInstructions,
     addable_documents,
-    attach_document,
+    attach_documents,
     bot_documents,
     create_bot,
     detach_document,
@@ -57,13 +58,22 @@ from bot.sharing import (
     take_copy,
 )
 from bot.spoken import speech
-from bot.web.building import NAME_LIMIT, TEXT_LIMIT, departments
+from bot.uploads import (
+    Upload,
+    Visibility,
+    bot_uploads,
+    file_name,
+    queue_upload,
+    remove_upload,
+)
 from bot.web.document import Part, read_part
-from bot.web.marketplace import REASON_LIMIT
 from bot.web.places import CitedPlace, Connect, cited_places, unanswered_message
-from bot.web.sidebar import Sidebar, read_sidebar, set_pinned
+from bot.web.sidebar import Sidebar, departments, read_sidebar, set_pinned
 
 QUESTION_LIMIT = 2000
+NAME_LIMIT = 80
+TEXT_LIMIT = 20_000
+REASON_LIMIT = 300
 _log = logging.getLogger(__name__)
 
 type Question = Annotated[str, Field(min_length=1, max_length=QUESTION_LIMIT)]
@@ -123,6 +133,10 @@ class ShareIn(BaseModel):
     documents: list[int] = []
 
 
+class AttachIn(BaseModel):
+    documents: list[int]
+
+
 class SubmitIn(BaseModel):
     description: Description
     documents: list[int] = []
@@ -142,6 +156,8 @@ class Options:
     text_limit: int
     description_limit: int
     reason_limit: int
+    upload_kinds: list[str]
+    """Dosya seçme penceresinin göstereceği uzantılar."""
     has_voice: bool
     has_photos: bool
     test_model: bool
@@ -212,7 +228,7 @@ def api_routes(connect: Connect, embed: Embed, model: Model, options: Options) -
         with connect() as db:
             _check_usable(db, user, body.bot)
         lines = _reply_lines(connect, embed, model, user, body, earlier)
-        return StreamingResponse(lines, media_type="application/x-ndjson")
+        return _Lines(lines)
 
     @routes.post("/source")
     def source(user: int, body: SourceIn) -> Part:
@@ -226,6 +242,20 @@ def api_routes(connect: Connect, embed: Embed, model: Model, options: Options) -
     return routes
 
 
+class _Lines(StreamingResponse):
+    """Soran durdurunca model ve veritabanı bağlantısı da hemen kapanır."""
+
+    def __init__(self, lines: Generator[str]) -> None:
+        super().__init__(lines, media_type="application/x-ndjson")
+        self._lines = lines
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._lines.close()
+
+
 def _reply_lines(
     connect: Connect,
     embed: Embed,
@@ -233,11 +263,12 @@ def _reply_lines(
     user: int,
     body: AskIn,
     earlier: Earlier | None,
-) -> Iterator[str]:
+) -> Generator[str]:
     """Akış başladıktan sonra durum kodu değişemez; hata da bir satır olarak gider."""
     try:
         with connect() as db:
-            reply = answer(db, user, body.bot, body.question, embed, model, earlier)
+            writing = write_answer(db, user, body.bot, body.question, embed, model, earlier)
+            reply = yield from _text_lines(writing)
     except Unanswered as error:
         _log.warning("Model cevap vermedi: %s", error)
         code = "no_internet" if error.no_internet else "no_service"
@@ -255,10 +286,16 @@ def _reply_lines(
                 "kind": reply.kind,
                 "text": reply.text,
                 "sentences": [
-                    {"text": s.text, "unconfirmed": s.unconfirmed} for s in reply.sentences
+                    {
+                        "text": s.text,
+                        "unconfirmed": s.unconfirmed,
+                        "from_picture": s.from_picture,
+                    }
+                    for s in reply.sentences
                 ],
                 "places": [asdict(place) for place in cited],
-                "nearby": [],
+                "nearby": [asdict(place) for place in cited_places((s, "") for s in reply.nearby)],
+                "documents": reply.documents,
                 "understood": reply.understood,
                 "question": reply.question,
                 "absent_codes": reply.absent_codes,
@@ -267,6 +304,16 @@ def _reply_lines(
             },
         }
     )
+
+
+def _text_lines(writing: Written[Answer]) -> Generator[str, None, Answer]:
+    while True:
+        try:
+            text = next(writing)
+        except StopIteration as finished:
+            reply: Answer = finished.value
+            return reply
+        yield _line({"type": "text", "text": text})
 
 
 def _error(detail: str, code: str, places: Sequence[CitedPlace] = ()) -> str:
@@ -341,10 +388,32 @@ def _sharing_routes(routes: APIRouter, connect: Connect) -> None:
 
 
 def _document_routes(routes: APIRouter, connect: Connect) -> None:
-    @routes.put("/bots/{bot}/documents/{document}", status_code=204)
-    def attach(bot: int, document: int, user: int) -> None:
+    @routes.post("/bots/{bot}/uploads", status_code=202)
+    def upload(
+        bot: int,
+        user: int,
+        files: Annotated[list[UploadFile], File()],
+        visibility: Annotated[Visibility, Form()] = "private",
+    ) -> list[Upload]:
+        with connect() as db, _told():
+            for name, file in [(file_name(file.filename), file) for file in files]:
+                queue_upload(db, user, bot, name, file.file.read(), visibility)
+            return bot_uploads(db, user, bot)
+
+    @routes.get("/bots/{bot}/uploads")
+    def uploads(bot: int, user: int) -> list[Upload]:
         with connect() as db:
-            attach_document(db, user, bot, document)
+            return bot_uploads(db, user, bot)
+
+    @routes.delete("/uploads/{upload}", status_code=204)
+    def forget(upload: int, user: int) -> None:
+        with connect() as db:
+            remove_upload(db, user, upload)
+
+    @routes.post("/bots/{bot}/documents", status_code=204)
+    def attach(bot: int, user: int, body: AttachIn) -> None:
+        with connect() as db:
+            attach_documents(db, user, bot, body.documents)
 
     @routes.delete("/bots/{bot}/documents/{document}", status_code=204)
     def detach(bot: int, document: int, user: int) -> None:

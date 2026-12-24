@@ -2,7 +2,14 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Answer } from "./api";
 import { forgetOtherBots, savedTurns, saveTurn } from "./chats";
 
-const answer = { text: "24 saatte bir", sentences: [], places: [], nearby: [], absent_codes: [] } as unknown as Answer;
+const answer = {
+  text: "24 saatte bir",
+  sentences: [],
+  places: [],
+  nearby: [],
+  absent_codes: [],
+  speech: [],
+} as unknown as Answer;
 const turn = (question: string) => ({ question, answer });
 
 let full: boolean;

@@ -135,11 +135,13 @@ nav em { color: var(--side-strong); font-size: 12px; font-style: normal; }
 .new { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shape-2); }
 nav a:has(.new) { color: var(--side-strong); }
 nav .line:last-child:not(:first-child) { width: 13px; height: 13px; fill: currentColor; }
-.who { position: relative; color: var(--side-strong); }
+.settings { display: flex; align-items: center; gap: 4px; }
+.settings .icon { width: 30px; height: 30px; font-size: var(--small); font-weight: 500; }
+.who { position: relative; flex: 1; min-width: 0; color: var(--side-strong); }
 .who select { width: 100%; height: 30px; padding: 0 28px 0 32px; border: 1px solid var(--side-text); border-radius: var(--radius); background: var(--side); color: inherit; font-weight: 500; }
 .who > .line:first-child { position: absolute; top: 7px; left: 8px; width: 16px; height: 16px; pointer-events: none; }
-:is(.who, .picker) select { appearance: none; }
-:is(.who, .picker) select + .line { position: absolute; right: 8px; width: 14px; height: 14px; pointer-events: none; }
+.who select { appearance: none; }
+.who select + .line { position: absolute; right: 8px; width: 14px; height: 14px; pointer-events: none; }
 .who select + .line { top: 8px; }
 
 /* Beyaz alan: konuşma ve belge yan yana, aralarında tek çizgi */
@@ -239,16 +241,24 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .bar + .answer { padding: 28px 32px; }
 .answer .text { white-space: pre-wrap; }
 .answer .ask { max-width: 480px; }
+.known { padding-left: 18px; list-style: disc; }
+.answer summary { cursor: pointer; }
 .is-error .text { color: var(--alert); }
 .sources { display: flex; flex-wrap: wrap; gap: 6px; }
-.sources button { display: flex; align-items: center; gap: 6px; min-height: var(--control); padding: 3px 9px; border: 1px solid transparent; border-radius: var(--radius); background: var(--fill); font-size: var(--small); font-weight: 500; text-align: left; }
+.sources li { max-width: 100%; }
+.sources button { display: flex; max-width: 100%; align-items: center; gap: 6px; min-height: var(--control); padding: 3px 9px; border: 1px solid transparent; border-radius: var(--radius); background: var(--fill); font-size: var(--small); font-weight: 500; text-align: left; }
 .sources button :is(.line, .place) { color: var(--soft); font-weight: 450; }
+.sources :is(.title, .place) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sources .title { max-width: 26ch; }
+.sources .place { flex: none; max-width: 60%; }
 .sources button:hover { border-color: var(--line); }
 .sources button[aria-current] { border-color: var(--accent); background: var(--tint); }
 .sources button[aria-current] :is(.line, .place) { color: var(--accent); }
+.read { display: flex; align-items: center; gap: 4px; margin-left: -6px; color: var(--alert); font-size: var(--small); }
 .foot { width: min(100%, 792px); margin: 0 auto; padding: 8px 16px 16px; }
 
 /* Belge */
+.full { padding: 8px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .paper { flex: 1; padding: 28px 32px; overflow: auto; outline-offset: -2px; font-size: var(--read); line-height: 1.65; overflow-wrap: anywhere; }
 .paper h3 { margin-bottom: 8px; font-size: 17px; letter-spacing: -.01em; }
 .paper p { margin-bottom: 12px; white-space: pre-line; }
@@ -273,19 +283,29 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 .page h2 { margin: 40px 0 8px; font-size: 17px; }
 .page > .fields:first-child h2:first-child { margin-top: 0; }
 .fields { display: grid; gap: 6px; }
+fieldset select { margin-top: 6px; }
 .fields > label, .fields > fieldset, .fields > div { margin-top: 14px; }
+.fields > h3 + .row { margin-top: 0; }
+.fields .errors { margin: 14px 0 0; }
 .fields > label, legend { font-weight: 600; }
 .page h3 { margin-top: 28px; }
-.page :is(input:not([type]), textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
+.page :is(input:not([type]), input[type="search"], textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
 .page textarea { resize: vertical; }
 .old summary { color: var(--soft); font-size: var(--small); cursor: pointer; }
 .old p { overflow-wrap: anywhere; white-space: pre-line; }
 .old .note { margin-bottom: 14px; }
-.old a { color: inherit; }
+.page .elsewhere { display: inline; min-height: 0; padding: 0; border: 0; background: none; font-size: inherit; font-weight: inherit; }
+.glossary { margin-top: 14px; }
+.glossary summary { font-weight: 600; cursor: pointer; }
+.glossary .row { margin-top: 6px; }
 fieldset { min-width: 0; padding: 0; border: 0; }
 fieldset label { display: block; }
 legend { margin-bottom: 6px; padding: 0; }
-input[type="radio"] { accent-color: var(--accent); }
+input:is([type="radio"], [type="checkbox"]) { accent-color: var(--accent); }
+.fields > .check, .checks .check { display: flex; align-items: start; gap: 8px; padding: 4px 0; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+.check input { flex: none; margin-top: 4px; }
+.checks { max-height: 340px; overflow-y: auto; }
+.checks li { min-width: 0; }
 .shapes { display: flex; flex-wrap: wrap; gap: 4px; }
 .shapes label { display: grid; position: relative; place-items: center; width: 44px; height: 44px; border: 1px solid transparent; border-radius: var(--radius-large); cursor: pointer; }
 .shapes input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -299,12 +319,10 @@ input[type="radio"] { accent-color: var(--accent); }
 .button.danger, .page button.danger { border-color: var(--alert); background: var(--alert); color: #fff; }
 .page button.main { border-color: var(--accent); background: var(--accent); color: #fff; }
 .page button:disabled { opacity: .7; cursor: default; }
-.row { display: flex; gap: 8px; }
+.row { display: flex; align-items: center; gap: 8px; }
 .documents li { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 8px 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex: none; flex-wrap: wrap; justify-content: end; margin: -3px -11px 0 0; }
 .end-of-bot { margin: 40px 0 0 -11px; }
-.audiences select { margin-top: 6px; }
-.audiences:not(:has([value="1"]:checked)) select { display: none; }
 .going { padding: 2px 0 8px 22px; color: var(--soft); }
 .done a { color: var(--accent); }
 .done { margin-bottom: 16px; padding: 8px 12px; border-radius: var(--radius); background: var(--tint); }
@@ -318,9 +336,10 @@ dialog form h2, dialog form input { flex: 0 0 100%; }
 .offer > .shape { width: 56px; height: 56px; }
 .offer h2 { margin: 14px 0 2px; font-size: 23px; letter-spacing: -.015em; }
 .offer .lead { margin-top: 14px; font-size: var(--read); }
-.offer > form { margin-top: 20px; }
+.offer > .main { margin-top: 20px; }
 .plain li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; overflow-wrap: anywhere; }
 .plain span { color: var(--soft); font-size: var(--small); text-align: right; }
+.plain a { color: var(--accent); text-underline-offset: 3px; }
 fieldset .plain { padding: 4px 0 8px 22px; }
 .queue li + li { padding-top: 14px; border-top: 1px solid var(--line); }
 .queue > li { padding-bottom: 14px; }
@@ -380,6 +399,8 @@ fieldset .plain { padding: 4px 0 8px 22px; }
   input[type="file"] { width: 100%; min-width: 0; }
   .bar > .soft { display: none; }
   .elsewhere { padding-block: 10px; margin-block: -10px; }
+  .documents li { flex-direction: column; gap: 0; }
+  .actions { justify-content: start; margin: 0 0 0 -11px; }
   .home { padding: 64px 16px 32px; }
   .bots a { grid-template-columns: 20px minmax(0, 1fr); }
   .bots a span { display: none; }

@@ -8,22 +8,24 @@ import psycopg
 import pytest
 
 from bot.answering import (
+    ABOUT_TEXT,
     NOT_FOUND_TEXT,
     UNCLEAR_TEXT,
     UNREADABLE_TEXT,
     Answer,
     AnswerKind,
     Earlier,
+    Source,
     answer,
 )
 from bot.ask import as_text
-from bot.model import ModelUnavailable
+from bot.model import Model, ModelUnavailable
 
 TEXT = "Needles must be changed once every 24 hours. Sensitivity is set at 1.0 mm."
 SECRET = "Secret needle price is 99 USD."
 
 
-class ScriptedModel:
+class ScriptedModel(Model):
     """Sırayla verilen cevapları döndürür ve kendisine gönderileni saklar."""
 
     def __init__(self, *replies: Mapping[str, Any]) -> None:
@@ -142,6 +144,21 @@ def test_model_never_sees_a_document_the_user_cannot(filled: psycopg.Connection)
     assert "99" not in user and "Fiyatlar" not in user
 
 
+def test_nearest_places_are_offered_when_there_is_no_answer(filled: psycopg.Connection) -> None:
+    nearby = _ask(filled, ScriptedModel(said(kind="not_found")), "needle price").nearby
+
+    assert [(source.title, source.place) for source in nearby] == [("El kitabı", "sayfa 21")]
+    found = _ask(filled, ScriptedModel(said((1, "24 hours", "24 saatte bir."))))
+    assert found.nearby == ()
+
+
+def test_document_list_names_only_what_the_user_can_see(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, ScriptedModel(said(kind="about")), "Hangi belgeler var?")
+
+    assert (reply.kind, reply.text) == (AnswerKind.ABOUT, ABOUT_TEXT)
+    assert reply.documents == ("El kitabı",)
+
+
 def test_bot_with_only_hidden_documents_says_not_found_without_the_model(
     filled: psycopg.Connection,
 ) -> None:
@@ -166,6 +183,14 @@ def test_an_answer_without_sentences_is_not_found(filled: psycopg.Connection) ->
     assert _ask(filled, ScriptedModel(said())).kind is AnswerKind.NOT_FOUND
 
 
+def test_sentences_sent_with_not_found_are_not_shown(filled: psycopg.Connection) -> None:
+    unsure = said((1, "once every 24 hours", "24 saatte bir."), kind="not_found")
+
+    reply = _ask(filled, ScriptedModel(unsure))
+
+    assert (reply.kind, reply.sentences) == (AnswerKind.NOT_FOUND, ())
+
+
 @pytest.mark.parametrize("number", [0, 7])
 def test_a_source_that_was_not_sent_is_an_error(filled: psycopg.Connection, number: int) -> None:
     with pytest.raises(ModelUnavailable):
@@ -186,7 +211,7 @@ def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
     second = _ask(filled, model, "bilmiyorum", earlier=asked)
 
     ((_, user, schema),) = model.calls
-    assert schema["properties"]["kind"]["enum"] == ["answer", "unclear", "not_found"]
+    assert schema["properties"]["kind"]["enum"] == ["answer", "unclear", "not_found", "about"]
     assert all(text in user for text in ("needle sensitivity", "Hangi makine?", "bilmiyorum"))
     assert as_text(second).startswith(
         "Şunu anladım: Dedektörün iğne hassasiyeti kaç?\nHassasiyet 1,0 mm."
@@ -287,6 +312,32 @@ def test_a_code_missing_from_the_source_is_warned_about(
     assert (reply.kind, reply.absent_codes) == (AnswerKind.ANSWER, absent)
 
 
+def test_two_codes_each_in_its_own_source_are_not_warned_about(filled: psycopg.Connection) -> None:
+    filled.execute(
+        "INSERT INTO chunks (document_id, page, section, content, embedding, terms) "
+        "SELECT document_id, 22, 'QM-22 ayarları', content, embedding, terms FROM chunks "
+        "WHERE content = %s",
+        (TEXT,),
+    )
+    filled.execute("UPDATE chunks SET section = 'QM-21 ayarları' WHERE page = 21")
+    model = ScriptedModel(
+        said((1, "1.0 mm", "Birinde 1.0 mm."), (2, "1.0 mm", "Ötekinde 1.0 mm.")),
+        said((1, "1.0 mm", "Birinde 1.0 mm."), (2, "1.0 mm", "Ötekinde 1.0 mm.")),
+    )
+
+    both = _ask(filled, model, "QM-21 ve QM-22 için hassasiyet kaç?")
+    other = _ask(filled, model, "QM-21 ve KX-450 için hassasiyet kaç?")
+
+    assert both.absent_codes == ()
+    assert "KX-450" in other.absent_codes
+
+
+def test_an_answer_not_found_carries_no_code_warning(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, ScriptedModel(said(kind="not_found")), "KX-450 hassasiyeti kaç?")
+
+    assert (reply.kind, reply.absent_codes) == (AnswerKind.NOT_FOUND, ())
+
+
 def test_a_code_from_the_question_before_is_warned_about_too(filled: psycopg.Connection) -> None:
     sentence = (1, "set at 1.0 mm", "Hassasiyet 1.0 mm.")
     model = ScriptedModel(said(sentence, full_question="KX-450 hassasiyeti kaç?"))
@@ -294,3 +345,92 @@ def test_a_code_from_the_question_before_is_warned_about_too(filled: psycopg.Con
     reply = _ask(filled, model, "peki hassasiyet?", earlier=Earlier("KX-450 iğnesi?", "24 saat."))
 
     assert reply.absent_codes == ("KX-450",)
+
+
+def _add_table(db: psycopg.Connection, title: str, rows: int) -> None:
+    """Satırları soruya hiç benzemeyen tablo; yalnız ilk satırı anlamıyla bulunur."""
+    for row in range(rows):
+        text = f"Lot Size: {row}00 | Sample Size: {row}"
+        vector = str([1.0] * 1024) if row == 0 else None
+        db.execute(
+            "INSERT INTO chunks (document_id, page, section, content, embedding, terms) "
+            "SELECT id, 29, 'AQL', %s, %s, search_terms('english', %s) "
+            "FROM documents WHERE title = %s",
+            (text, vector, text, title),
+        )
+
+
+def test_a_table_goes_whole_when_one_row_is_found(filled: psycopg.Connection) -> None:
+    _add_table(filled, "El kitabı", 12)
+    model = ScriptedModel(said(kind="not_found"))
+
+    reply = _ask(filled, model, "parti büyüklüğü")
+
+    assert all(f"Lot Size: {row}00 |" in model.calls[0][1] for row in range(12))
+    assert TEXT in model.calls[0][1]
+    assert sorted(source.place for source in reply.nearby) == ["sayfa 21", "sayfa 29"]
+
+
+def test_a_very_long_table_sends_only_the_rows_found(filled: psycopg.Connection) -> None:
+    _add_table(filled, "El kitabı", 41)
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "parti büyüklüğü")
+
+    assert model.calls[0][1].count("Lot Size:") == 1
+
+
+def _add_sheet(db: psycopg.Connection, title: str, visibility: str, text: str) -> None:
+    """Metni soruya, botun öbür belgesinin otuz parçasından daha uzak bir föy."""
+    for page in range(30):
+        db.execute(
+            "INSERT INTO chunks (document_id, page, content, embedding, terms) "
+            "SELECT id, %s, 'Similar row', %s, '' FROM documents WHERE title = 'El kitabı'",
+            (100 + page, str([1.0] * 1024)),
+        )
+    db.execute(
+        "WITH added AS (INSERT INTO documents (owner_id, title, visibility, language) "
+        "SELECT id, %s, %s, 'english' FROM users WHERE name = 'Sahip' RETURNING id), "
+        "linked AS (INSERT INTO bot_documents "
+        "SELECT b.id, a.id FROM bots b, added a WHERE b.name = 'Belgeli') "
+        "INSERT INTO chunks (document_id, page, content, embedding, terms) "
+        "SELECT id, 7, %s, %s, '' FROM added",
+        (title, visibility, text, str([1.0] * 512 + [0.0] * 512)),
+    )
+
+
+def test_the_document_whose_number_is_asked_is_always_searched(filled: psycopg.Connection) -> None:
+    _add_sheet(filled, "7041502-SS28 pantolon", "company", "Snap: Black")
+    model = ScriptedModel(said(kind="not_found"), said(kind="not_found"))
+
+    _ask(filled, model, "Çıtçıt ne renk?")
+    _ask(filled, model, "7041502'nin çıtçıtı ne renk?")
+
+    unnamed, named = (call[1] for call in model.calls)
+    assert "Snap: Black" not in unnamed
+    assert "Snap: Black" in named
+    assert "Similar row" in named
+
+
+def test_asking_for_a_number_does_not_open_a_hidden_document(filled: psycopg.Connection) -> None:
+    _add_sheet(filled, "7041502-SS28 pantolon", "private", "Snap: Black")
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "7041502'nin çıtçıtı ne renk?")
+
+    assert "Snap: Black" not in model.calls[0][1]
+
+
+def test_a_whole_table_never_comes_from_a_hidden_document(filled: psycopg.Connection) -> None:
+    _add_table(filled, "Fiyatlar", 5)
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "parti büyüklüğü")
+
+    assert "Lot Size:" not in model.calls[0][1]
+
+
+def test_text_without_a_heading_still_has_a_place_to_show() -> None:
+    source = Source("Not", None, "", None, "Bel 42 cm", 1, 1, numbers_unconfirmed=False)
+
+    assert source.place == "başlıksız metin"
