@@ -202,7 +202,11 @@ export const english: typeof turkish = {
   upload: "Upload",
   sending: "Sending…",
   fromLibrary: "Add from the library",
-  add: "Add",
+  findDocument: "Find a document",
+  noDocumentFound: "No document found.",
+  selectAll: "Select all",
+  addDocuments: (count) =>
+    count > 0 ? `Add ${count} ${count === 1 ? "document" : "documents"}` : "Add the selected ones",
 
   backToBot: "Back to the bot",
   onlyOwnerShares: "Only the owner can share a bot.",

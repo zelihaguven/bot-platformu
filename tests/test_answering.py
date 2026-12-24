@@ -372,6 +372,47 @@ def test_a_very_long_table_sends_only_the_rows_found(filled: psycopg.Connection)
     assert model.calls[0][1].count("Lot Size:") == 1
 
 
+def _add_sheet(db: psycopg.Connection, title: str, visibility: str, text: str) -> None:
+    """Metni soruya, botun öbür belgesinin otuz parçasından daha uzak bir föy."""
+    for page in range(30):
+        db.execute(
+            "INSERT INTO chunks (document_id, page, content, embedding, terms) "
+            "SELECT id, %s, 'Similar row', %s, '' FROM documents WHERE title = 'El kitabı'",
+            (100 + page, str([1.0] * 1024)),
+        )
+    db.execute(
+        "WITH added AS (INSERT INTO documents (owner_id, title, visibility, language) "
+        "SELECT id, %s, %s, 'english' FROM users WHERE name = 'Sahip' RETURNING id), "
+        "linked AS (INSERT INTO bot_documents "
+        "SELECT b.id, a.id FROM bots b, added a WHERE b.name = 'Belgeli') "
+        "INSERT INTO chunks (document_id, page, content, embedding, terms) "
+        "SELECT id, 7, %s, %s, '' FROM added",
+        (title, visibility, text, str([1.0] * 512 + [0.0] * 512)),
+    )
+
+
+def test_the_document_whose_number_is_asked_is_always_searched(filled: psycopg.Connection) -> None:
+    _add_sheet(filled, "7041502-SS28 pantolon", "company", "Snap: Black")
+    model = ScriptedModel(said(kind="not_found"), said(kind="not_found"))
+
+    _ask(filled, model, "Çıtçıt ne renk?")
+    _ask(filled, model, "7041502'nin çıtçıtı ne renk?")
+
+    unnamed, named = (call[1] for call in model.calls)
+    assert "Snap: Black" not in unnamed
+    assert "Snap: Black" in named
+    assert "Similar row" in named
+
+
+def test_asking_for_a_number_does_not_open_a_hidden_document(filled: psycopg.Connection) -> None:
+    _add_sheet(filled, "7041502-SS28 pantolon", "private", "Snap: Black")
+    model = ScriptedModel(said(kind="not_found"))
+
+    _ask(filled, model, "7041502'nin çıtçıtı ne renk?")
+
+    assert "Snap: Black" not in model.calls[0][1]
+
+
 def test_a_whole_table_never_comes_from_a_hidden_document(filled: psycopg.Connection) -> None:
     _add_table(filled, "Fiyatlar", 5)
     model = ScriptedModel(said(kind="not_found"))

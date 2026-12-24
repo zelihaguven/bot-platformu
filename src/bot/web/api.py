@@ -20,7 +20,7 @@ from bot.building import (
     BotText,
     OldInstructions,
     addable_documents,
-    attach_document,
+    attach_documents,
     bot_documents,
     create_bot,
     detach_document,
@@ -131,6 +131,10 @@ class PinIn(BaseModel):
 class ShareIn(BaseModel):
     to: int
     documents: list[int] = []
+
+
+class AttachIn(BaseModel):
+    documents: list[int]
 
 
 class SubmitIn(BaseModel):
@@ -406,10 +410,10 @@ def _document_routes(routes: APIRouter, connect: Connect) -> None:
         with connect() as db:
             remove_upload(db, user, upload)
 
-    @routes.put("/bots/{bot}/documents/{document}", status_code=204)
-    def attach(bot: int, document: int, user: int) -> None:
+    @routes.post("/bots/{bot}/documents", status_code=204)
+    def attach(bot: int, user: int, body: AttachIn) -> None:
         with connect() as db:
-            attach_document(db, user, bot, document)
+            attach_documents(db, user, bot, body.documents)
 
     @routes.delete("/bots/{bot}/documents/{document}", status_code=204)
     def detach(bot: int, document: int, user: int) -> None:

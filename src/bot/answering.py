@@ -22,15 +22,18 @@ NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
 UNCLEAR_TEXT = "Soruyu anlayamadım. Başka türlü yazıp yeniden sorar mısın?"
 ABOUT_TEXT = "Bana şu belgelerle ilgili soru sorabilirsin:"
-_SOURCE_LIMIT = 8
+_SOURCE_LIMIT = 14
 """Modele giden yer sayısı. Bütün giden tablo tek yer sayılır."""
+_NAMED_LIMIT = 12
+"""Bunun, soruda numarası geçen belgelere ayrılanı. Kalanı bütün belgelerden gelir: "7041502'nin
+etiketi nereye dikilir?" sorusunun cevabı müşterinin kılavuzunda olabilir."""
 _CANDIDATES = 60
 """Aramanın verebildiği en çok parça: anlamla 30, kelimeyle 30."""
 _WHOLE_TABLE = 40
 """Bundan çok parçalı yer bütün gitmez, yalnız bulunan satırları gider: uzun Excel sayfası."""
-_SENT_LIMIT = 40
-"""Bir aramadan modele giden en çok parça; tablolar buna sığdıkça bütün gider. 32 gerçek
-soruda 100 yerine 40 parça gidince doğru değer aynı sorularda gitti, metin %40 azaldı."""
+_TABLE_TEXT = 9_000
+"""Tablolar, modele giden metin bu kadar harfi geçmedikçe bütün gider. 67 gerçek soruda doğru
+değer, 8 yer ve 40 parça sınırıyla 59 soruda gidiyordu, böyle 65 soruda. 6 bin harfte 64."""
 _SHOWN_WITHOUT_ANSWER = 3
 """Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
 _PROMPTS = Path(__file__).parent / "prompts"
@@ -243,7 +246,9 @@ def write_answer(
         reply,
         question=reply.question or joined,
         documents_withheld=withheld and reply.kind is AnswerKind.NOT_FOUND,
-        documents=_titles(db, user_id, bot_id) if reply.kind is AnswerKind.ABOUT else (),
+        documents=tuple(_titles(db, user_id, bot_id).values())
+        if reply.kind is AnswerKind.ABOUT
+        else (),
         searched=tuple(sources),
     )
 
@@ -314,13 +319,13 @@ def _without_sources(db: psycopg.Connection, user_id: int, bot_id: int) -> Answe
     return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
 
 
-def _titles(db: psycopg.Connection, user_id: int, bot_id: int) -> tuple[str, ...]:
+def _titles(db: psycopg.Connection, user_id: int, bot_id: int) -> dict[int, str]:
     rows = db.execute(
-        "SELECT title FROM documents WHERE id IN (SELECT searchable_documents(%s, %s)) "
+        "SELECT id, title FROM documents WHERE id IN (SELECT searchable_documents(%s, %s)) "
         "ORDER BY title, id",
         (user_id, bot_id),
     ).fetchall()
-    return tuple(title for (title,) in rows)
+    return dict(rows)
 
 
 def _asked_text(question: str, earlier: Earlier | None) -> str:
@@ -345,43 +350,58 @@ def _search(
     """Her metnin en iyi parçaları, sırayla birer birer. Sayı bölüşülmez: bölüşülünce konu değişen
     gerçek soruların daha azında doğru sayfa geliyordu (42 soruda 41 yerine 36)."""
     vectors, failure = question_vectors(embed, texts)
-    found = [
-        _with_whole_tables(
-            db,
-            [
-                Source(*row)
-                for row in db.execute(
-                    "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
-                    "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
-                    (user_id, bot_id, vector, text, _CANDIDATES),
-                )
-            ],
+    titles = _titles(db, user_id, bot_id)
+
+    def found(text: str, vector: str | None, named: list[int] | None) -> list[Source]:
+        rows = db.execute(
+            "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
+            "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s, %s)",
+            (user_id, bot_id, vector, text, _CANDIDATES, named),
         )
-        for text, vector in zip(texts, vectors, strict=True)
-    ]
-    places = [place for rank in zip_longest(*found) for place in rank if place]
+        return [Source(*row) for row in rows]
+
+    ranks = []
+    for text, vector in zip(texts, vectors, strict=True):
+        named = _named_in(text, titles)
+        places = _places(db, found(text, vector, named), _NAMED_LIMIT) if named else []
+        ranks.append(_places(db, found(text, vector, None), _SOURCE_LIMIT, places))
+    places = [place for rank in zip_longest(*ranks) for place in rank if place]
     if failure and not places:  # Anlamıyla aranmadan "bulamadım" denmez.
         raise Unanswered(failure, [])
     return list(dict.fromkeys(source for place in places for source in place))
 
 
-def _with_whole_tables(db: psycopg.Connection, found: Sequence[Source]) -> list[list[Source]]:
-    """En iyi yerler, sırayla. Bir satırı bulunan tablo, aynı sayfa ve bölümdeki yazılarla birlikte
-    bütün gelir: aramada "5000 adet" ile "3200 - 10000" satırı eşleşmiyor, doğru satırı tabloya
-    bakan model seçer. Belgenin izni aramada denetlenmiştir, yalnız o belgeden okunur."""
+def _named_in(text: str, titles: dict[int, str]) -> list[int]:
+    """Adındaki model numarası ya da kodu soruda geçen belgeler."""
+    asked = product_codes(text).keys()
+    return [document for document, title in titles.items() if asked & product_codes(title).keys()]
+
+
+def _places(
+    db: psycopg.Connection,
+    found: Sequence[Source],
+    limit: int,
+    before: Sequence[list[Source]] = (),
+) -> list[list[Source]]:
+    """`before`dan sonra gelen en iyi yerler, sırayla. Bir satırı bulunan tablo, aynı sayfa ve
+    bölümdeki yazılarla birlikte bütün gelir: aramada "5000 adet" ile "3200 - 10000" satırı
+    eşleşmiyor, doğru satırı tabloya bakan model seçer. Belgenin izni aramada denetlenmiştir,
+    yalnız o belgeden okunur."""
     tables = _tables(db, [source for source in found if CELL_SEPARATOR in source.text])
-    places: list[list[Source]] = []
-    sent: set[int] = set()
+    places = list(before)
+    sent = {source.chunk_id for place in places for source in place}
+    length = sum(len(source.text) for place in places for source in place)
     for source in found:
-        if len(places) == _SOURCE_LIMIT:
+        if len(places) == limit:
             break
         if source.chunk_id in sent:
             continue
-        table = tables.get(_table_of(source), [])
-        fits = len(sent) + len(table) <= _SENT_LIMIT
-        place = [row for row in table if row.chunk_id not in sent] if table and fits else [source]
+        table = [row for row in tables.get(_table_of(source), []) if row.chunk_id not in sent]
+        fits = length + sum(len(row.text) for row in table) <= _TABLE_TEXT
+        place = table if table and fits else [source]
         places.append(place)
         sent.update(row.chunk_id for row in place)
+        length += sum(len(row.text) for row in place)
     return places
 
 

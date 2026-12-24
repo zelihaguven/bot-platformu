@@ -177,12 +177,14 @@ def addable_documents(db: psycopg.Connection, user_id: int, bot_id: int) -> list
     ).fetchall()
 
 
-def attach_document(db: psycopg.Connection, user_id: int, bot_id: int, document_id: int) -> None:
+def attach_documents(
+    db: psycopg.Connection, user_id: int, bot_id: int, document_ids: Sequence[int]
+) -> None:
     read_bot(db, user_id, bot_id)
     db.execute(
         "INSERT INTO bot_documents SELECT %s, id FROM documents "
-        "WHERE id = %s AND id IN (SELECT visible_documents(%s)) ON CONFLICT DO NOTHING",
-        (bot_id, document_id, user_id),
+        "WHERE id = ANY(%s) AND id IN (SELECT visible_documents(%s)) ON CONFLICT DO NOTHING",
+        (bot_id, list(document_ids), user_id),
     )
 
 

@@ -199,7 +199,10 @@ export const turkish = {
   upload: "Yükle",
   sending: "Gönderiliyor…",
   fromLibrary: "Kütüphaneden ekle",
-  add: "Ekle",
+  findDocument: "Belge ara",
+  noDocumentFound: "Belge bulunamadı.",
+  selectAll: "Hepsini seç",
+  addDocuments: (count: number) => (count > 0 ? `${count} belgeyi ekle` : "Seçilenleri ekle"),
 
   backToBot: "Bota dön",
   onlyOwnerShares: "Bir botu yalnız sahibi paylaşabilir.",
