@@ -3,3 +3,21 @@ __pycache__/
 .env
 .*_cache/
 node_modules/
+# Depo herkese açık, belgeler buraya girmez. examples/ uydurmadır.
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.xlsm
+*.ppt
+*.pptx
+*.odt
+*.ods
+*.odp
+*.rtf
+*.csv
+*.msg
+*.eml
+*.dump
+!examples/*

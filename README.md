@@ -10,11 +10,13 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `db/shared_glossary.sql`: bütün botların ortak tekstil sözlüğü (Türkçe terim, İngilizce karşılığı)
 - `src/bot/chunking.py`: belgeyi aranabilir küçük parçalara böler
 - `src/bot/ingest.py`: belgeyi okur, vektörünü çıkarır ve kütüphaneye yazar
-- `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
+- `src/bot/reading.py`: dosyayı okur; yazıyı Tika'dan alır, resim sayfasını modele okutur
+- `src/bot/tika.py`, `src/bot/tika_install.py`: Tika'yı indirir, açar, kapatır
+- `src/bot/xhtml.py`, `src/bot/excel.py`: Tika'nın çıktısını başlık, metin ve tablo satırına çevirir
+- `src/bot/vision.py`: Tika'nın görsel modülü ile dil modeli arasındaki köprü
+- `src/bot/drawing.py`: sayfanın resmi, alıntının resimdeki yeri, sayfa modele gerek duyuyor mu
 - `src/bot/embedding.py`: arama modeli; metni anlam vektörüne çevirir
-- `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
 - `src/bot/plain.py`: metin ve Markdown okuma
-- `src/bot/tika.py`: eski Office dosyalarını ve sunumları Tika'ya okutur
 - `src/bot/answering.py`: soru akışı; kaynaklı cevap, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
@@ -94,16 +96,40 @@ uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 cevap vermiyorsa yalnız kelimeyle aranır. Anahtarsız yüklenen belgeleri ekran açılırken kendisi
 tamamlar; elle: `uv run python -m bot.vectors`. Soru sorulunca bulunan parçalar dil modeline gider.
 
-PDF, Excel (.xlsx) ve Word (.docx) her kurulumda yüklenir. Eski Office dosyaları (.doc, .xls, .ppt),
-.pptx ve .odt için Tika container'ı gerekir (`src/bot/tika.py`): `docker compose` onu kendisi açar.
-Başka bir Tika 4 kullanılacaksa adresi `TIKA_URL` ile verilir ve Tika Türkçe bölge ayarıyla
-çalışmalıdır (`compose.yml`), yoksa .xls dosyasındaki sayılar 1,234.50 biçiminde gelir. Tika yoksa ekran
-açılır ve çalışır, yalnız bu türler yüklenemez. Okunamayan yerler (resim sayfası, sonucu kayıtlı
-olmayan formül) yüklemede yazılır.
+PDF, resim (.png, .jpg, .webp), Word (.doc, .docx, .odt), Excel (.xls, .xlsx) ve sunum (.ppt, .pptx)
+dosyalarını [Apache Tika](https://tika.apache.org) okur; .txt ve .md olduğu gibi alınır. Tika'yı ayrıca
+kurmak gerekmez: program ilk belgede onu ve gereken Java'yı ev klasöründeki `.cache/bot-tika` içine
+indirir (115 MB, bir kez) ve kapanınca kapatır. Yönetici izni ve Docker istemez. Önceden indirmek için:
 
-PDF'te düz metin sayfasını metin katmanından kod okur. `OPENROUTER_API_KEY` tanımlıysa resimli,
-taranmış ve çizgili tablosu olan sayfaları görsel model okur: yalnız onların resmi, veri saklamayan
-sağlayıcıya gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.
+```sh
+uv run python -m bot.tika_install
+```
+
+İndirme olmadan da ekran açılır, yüklü belgeler cevap verir; yalnız yeni belge yüklenemez ve nedeni
+yazılır. Sunucuda da aynı program çalışır; container kurulurken Tika hazır indirilir. Bellek azsa
+`src/bot/tika.py` içindeki `PAGES_AT_ONCE` küçültülür.
+
+Hazır bir Tika 4 kullanılacaksa adresi `TIKA_URL` ile verilir; o zaman program kendi Tika'sını açmaz.
+O Tika bizim ayar dosyamızla ve Java'nın Türkçe bölge ayarıyla
+(`JAVA_TOOL_OPTIONS="-Duser.language=tr -Duser.country=TR"`) açılmalıdır; başka sürüm ya da ayarla sonuç
+değişebilir, örneğin 1.234,50 yerine 1,234.50 gelir. Resim sayfaları veri saklanmasın şartıyla gitsin diye
+Tika modele programdaki köprüden (9996) sorar; adres, Tika'nın programı gördüğü addır:
+
+```sh
+uv run python -m bot.tika http://app:9996 > tika.json   # Tika -c tika.json ile açılır
+```
+
+Köprüye bağlanmayan Tika'da resim sayfaları okunamadı diye yazılır, .xls satır numarası gösterilmez.
+9996 dışarıya açılmamalıdır.
+
+`OPENROUTER_API_KEY` tanımlıysa resimli, taranmış ve Tika'nın okuyamadığı çizgili tablosu olan sayfaları
+Tika'nın görsel modülü dil modeline okutur: yalnız o sayfaların resmi, veri saklamayan sağlayıcıya
+gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.
+
+Bilinen sınırlar: .xlsx dosyasında kaynak satır numarası yazılmaz (Tika boş satırları atlıyor; .xls'te
+yazılır). Word'de alt alta birleşik hücrenin değeri yalnız ilk satırda görünür; yana birleşik hücresi
+olan tabloda sütun adları satırlara yazılmaz. Sonucu dosyada kayıtlı olmayan Excel formülü uyarısız
+boş kalır.
 
 Dosyanın aslı DB'de saklanır. Okuyucu değişince `uv run python -m bot.reread`, tam okunamamış
 belgeleri yeniden yüklemeden okur.

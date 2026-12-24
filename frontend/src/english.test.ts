@@ -21,6 +21,6 @@ test("karşılığı yazılan her cümle sunucuda duruyor", () => {
 
 test("ad ve sayı olduğu gibi geçer, bilinmeyen yazı aynen kalır", () => {
   expect(inEnglish("Beden tablosu sayfası, satır 12")).toBe("sheet Beden tablosu, row 12");
-  expect(inEnglish("Ölçü sayfası: 3 resim okunamadı.")).toBe("Sheet Ölçü: pictures not read: 3.");
+  expect(inEnglish("3 resim ya da gömülü dosya okunamadı.")).toBe("Pictures or embedded files not read: 3.");
   expect(inEnglish("Bel 42 cm.")).toBe("Bel 42 cm.");
 });

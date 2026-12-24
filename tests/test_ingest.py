@@ -6,10 +6,10 @@ from pathlib import Path
 import psycopg
 import pytest
 from PIL import Image
+from shared_tika import MODEL, TIKA
 
-from bot.document import Element, ElementKind, SourceLocation
 from bot.ingest import Added, add_document, read_again
-from bot.reading import Page, PageReader, ReadPage, TextLayerReader, read_pdf
+from bot.vision import UNREAD_MARK
 
 LONG = "The needle must be changed after every shift and for each new style."
 
@@ -49,17 +49,6 @@ def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
     return [[1.0] * 1024 for _ in texts]
 
 
-class FakeVisionReader:
-    """Görsel model gibi: sayfanın resmini alır, metni kendisi söyler."""
-
-    def read(self, page: Page) -> ReadPage:
-        assert page.image().startswith(b"\x89PNG")
-        element = Element(
-            ElementKind.TEXT, f"Seen page {page.number}", SourceLocation(page=page.number)
-        )
-        return ReadPage(page.number, [element], complete=True)
-
-
 @pytest.fixture
 def filled(db: psycopg.Connection) -> psycopg.Connection:
     db.execute("INSERT INTO users (name) VALUES ('A'), ('B')")
@@ -70,32 +59,11 @@ def filled(db: psycopg.Connection) -> psycopg.Connection:
     return db
 
 
-def _add(
-    db: psycopg.Connection, path: Path, reader: PageReader | None = None, bot: str | None = None
-) -> Added:
+def _add(db: psycopg.Connection, path: Path, bot: str | None = None) -> Added:
     (owner_id,) = db.execute("SELECT id FROM users WHERE name = 'A'").fetchone() or (None,)
     (bot_id,) = db.execute("SELECT id FROM bots WHERE name = %s", (bot,)).fetchone() or (None,)
     assert owner_id is not None
-    return add_document(db, path, owner_id, reader or TextLayerReader(), fake_embed, bot_id=bot_id)
-
-
-def test_text_reader_finds_headings_and_marks_image_pages(tmp_path: Path) -> None:
-    path = make_pdf(tmp_path / "a.pdf", [["5.4.2 Needle Change Policy", *[LONG] * 4], []])
-
-    first, second = read_pdf(path, TextLayerReader())
-
-    assert first.elements[0].kind is ElementKind.HEADING
-    assert [element.kind for element in first.elements[1:]] == [ElementKind.TEXT] * 4
-    assert (first.complete, second.complete) == (True, False)
-    assert second.elements == []
-
-
-def test_numbered_steps_are_not_headings(tmp_path: Path) -> None:
-    path = make_pdf(tmp_path / "a.pdf", [["1. Stop the machine", "7. METAL DETECTION"]])
-
-    (page,) = read_pdf(path, TextLayerReader())
-
-    assert [element.kind for element in page.elements] == [ElementKind.TEXT, ElementKind.HEADING]
+    return add_document(db, path, owner_id, TIKA, fake_embed, bot_id=bot_id)
 
 
 def test_uploaded_document_is_found_with_its_page(
@@ -115,12 +83,13 @@ def test_uploaded_document_is_found_with_its_page(
     assert rows == [("Kitap", "private", "english", 2)]
 
 
-def test_another_reader_can_read_image_pages(filled: psycopg.Connection, tmp_path: Path) -> None:
-    added = _add(filled, make_pdf(tmp_path / "resim.pdf", [[], []]), FakeVisionReader())
+def test_the_model_reads_the_picture_pages(filled: psycopg.Connection, tmp_path: Path) -> None:
+    MODEL.reply = "Seen"
+    added = _add(filled, make_pdf(tmp_path / "resim.pdf", [[], [LONG] * 4]))
 
     assert added.warnings == []
     chunks = filled.execute("SELECT page, content FROM chunks ORDER BY page").fetchall()
-    assert chunks == [(1, "Seen page 1"), (2, "Seen page 2")]
+    assert chunks == [(1, "Seen"), (2, " ".join([LONG] * 4))]
 
 
 def test_an_image_only_document_is_kept_with_its_original_file(
@@ -151,19 +120,20 @@ def test_a_document_cannot_be_added_to_someone_elses_bot(
     assert filled.execute("SELECT count(*) FROM documents").fetchone() == (0,)
 
 
-def test_a_better_reader_reads_the_stored_file_again(
+def test_an_unread_page_is_read_later_from_the_stored_file(
     filled: psycopg.Connection, tmp_path: Path
 ) -> None:
     path = make_pdf(tmp_path / "resim.pdf", [[LONG] * 4, []])
     added = _add(filled, path, bot="Bot A")
     path.unlink()
 
-    again = read_again(filled, added.document_id, FakeVisionReader(), fake_embed)
+    MODEL.reply = "Seen"
+    again = read_again(filled, added.document_id, TIKA, fake_embed)
 
     assert again == Added(added.document_id, 2, [])
     assert filled.execute("SELECT content FROM chunks ORDER BY page").fetchall() == [
-        ("Seen page 1",),
-        ("Seen page 2",),
+        (" ".join([LONG] * 4),),
+        ("Seen",),
     ]
     assert filled.execute("SELECT unread FROM documents").fetchone() == ([],)
     assert filled.execute("SELECT count(*) FROM bot_documents").fetchone() == (1,)
@@ -172,14 +142,12 @@ def test_a_better_reader_reads_the_stored_file_again(
 def test_an_empty_second_reading_keeps_the_first(
     filled: psycopg.Connection, tmp_path: Path
 ) -> None:
-    class BlindReader:
-        def read(self, page: Page) -> ReadPage:
-            return ReadPage(page.number, [], complete=False)
+    MODEL.reply = "Seen"
+    added = _add(filled, make_pdf(tmp_path / "a.pdf", [[]]))
 
-    added = _add(filled, make_pdf(tmp_path / "a.pdf", [[LONG] * 4]))
-
+    MODEL.reply = UNREAD_MARK
     with pytest.raises(ValueError, match="eskisi korundu"):
-        read_again(filled, added.document_id, BlindReader(), fake_embed)
+        read_again(filled, added.document_id, TIKA, fake_embed)
 
     assert filled.execute("SELECT count(*) FROM chunks").fetchone() == (added.chunks,)
 
@@ -248,7 +216,8 @@ def test_pictures_and_text_files_become_documents(
     else:
         Image.new("RGB", (300, 200), "white").save(path)
 
-    added = _add(filled, path, FakeVisionReader(), bot="Bot A")
+    MODEL.reply = "Seen"
+    added = _add(filled, path, bot="Bot A")
 
     rows = filled.execute("SELECT content FROM chunks WHERE document_id = %s", (added.document_id,))
     assert rows.fetchall() and not added.warnings

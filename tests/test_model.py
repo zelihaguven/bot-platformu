@@ -68,7 +68,7 @@ def test_unusable_replies_are_errors(reply: httpx.Response) -> None:
 def test_a_page_image_goes_only_to_providers_that_keep_nothing() -> None:
     sent: list[httpx.Request] = []
 
-    assert _client([KEEPS_NOTHING, KEEPS_FOR_SAFETY], _reply("{}"), sent).read_image("k", b"p", {})
+    assert _client([KEEPS_NOTHING, KEEPS_FOR_SAFETY], _reply("{}"), sent).read_image("k", b"p")
 
     body = json.loads(sent[-1].content)
     assert body["provider"]["only"] == ["google-vertex"]
@@ -130,12 +130,12 @@ def _in_turn(replies: list[httpx.Response | Exception]) -> OpenRouter:
 def test_a_page_is_tried_again_after_a_passing_failure(
     waits: list[float], failure: httpx.Response | Exception
 ) -> None:
-    assert _in_turn([failure, failure, _reply("{}")]).read_image("k", b"p", {}) == "{}"
+    assert _in_turn([failure, failure, _reply("{}")]).read_image("k", b"p") == "{}"
     assert len(waits) == 2
 
 
 def test_the_wait_the_service_asks_for_is_kept(waits: list[float]) -> None:
-    _in_turn([_busy(429, retry_after="20"), _reply("{}")]).read_image("k", b"p", {})
+    _in_turn([_busy(429, retry_after="20"), _reply("{}")]).read_image("k", b"p")
 
     assert waits[0] >= 20
 
@@ -147,14 +147,14 @@ def test_a_lasting_failure_is_told_at_once(
     waits: list[float], failure: httpx.Response | Exception
 ) -> None:
     with pytest.raises(ModelUnavailable):
-        _in_turn([failure]).read_image("k", b"p", {})
+        _in_turn([failure]).read_image("k", b"p")
 
     assert waits == []
 
 
 def test_a_service_that_stays_busy_is_given_up(waits: list[float]) -> None:
     with pytest.raises(ModelBusy):
-        _in_turn([_busy(503)] * 4).read_image("k", b"p", {})
+        _in_turn([_busy(503)] * 4).read_image("k", b"p")
 
 
 def test_a_waiting_person_gets_the_failure_without_a_second_try(waits: list[float]) -> None:

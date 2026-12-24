@@ -313,11 +313,17 @@ export const serverSentences: Record<string, string> = {
   "Bu bir metin dosyası değil.": "This is not a text file.",
   "Belge boş: {}": "The document is empty: {}",
   "Yeni okuma boş çıktı, eskisi korundu: {}": "The new reading came out empty, the old one was kept: {}",
-  "Tika cevap vermiyor, biraz sonra yeniden dene: {}": "Tika does not answer, try again in a while: {}",
+  "Belge okuyucu (Tika) cevap vermiyor, biraz sonra yeniden dene.":
+    "The document reader (Tika) does not answer, try again in a while.",
+  "Belge okuyucu (Tika) açılamadı.": "The document reader (Tika) could not be started.",
+  "Belge okuyucu (Tika) sayfa resmini modele sormadı.":
+    "The document reader (Tika) did not show the page picture to the model.",
+  "Belge okuyucu (Tika) bu bilgisayarda çalışmıyor: {}": "The document reader (Tika) does not run on this computer: {}",
+  "Belge okuyucu (Tika) indirilemedi, internete bağlanıp dene.":
+    "The document reader (Tika) could not be downloaded, connect to the internet and try again.",
+  "İndirilen belge okuyucu (Tika) beklenen dosya değil, kullanılmadı.":
+    "The downloaded document reader (Tika) is not the expected file and was not used.",
   "Resim ya da tablo var, tam okunamadı: sayfa {}": "It has a picture or table and was not read fully: page {}",
-  "{} sayfası {}: formülün kayıtlı değeri yok, okunamadı.":
-    "Sheet {}, {}: the formula has no saved value and was not read.",
-  "{} sayfası: {} resim okunamadı.": "Sheet {}: pictures not read: {}.",
   "{} resim okunamadı.": "Pictures not read: {}.",
   "{} resim ya da gömülü dosya okunamadı.": "Pictures or embedded files not read: {}.",
 

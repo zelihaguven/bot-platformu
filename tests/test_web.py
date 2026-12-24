@@ -11,15 +11,14 @@ import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from test_vision import ScriptedEyes
+from shared_tika import MODEL, TIKA
 
 from bot.demo import load
+from bot.drawing import open_page
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.photo import PhotoModel
-from bot.reading import open_page
 from bot.stand_in import StandInModel
-from bot.vision import VisionReader
 from bot.voice import Voice
 from bot.web.app import create_app
 
@@ -55,7 +54,7 @@ def fake_embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
 
 @pytest.fixture
 def filled(db: psycopg.Connection) -> psycopg.Connection:
-    load(db, fake_embed)
+    load(db, TIKA, fake_embed)
     return db
 
 
@@ -122,7 +121,7 @@ def _answer(
     ("question", "text", "place"),
     [
         ("Metal dedektörünün hassasiyeti kaç mm?", "1,0 mm", "sayfa 2"),
-        ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü sayfası, satır 3"),
+        ("M beden bel ölçüsü kaç cm?", "Bel (cm): 78", "Bitmiş ölçü"),
         ("Ara kontrolde kaç parça ölçülür?", "20 parça", "Ara kontrol"),
     ],
     ids=["pdf", "excel", "word"],
@@ -214,7 +213,7 @@ def test_excel_source_opens_as_a_table_with_the_row_marked(filled: psycopg.Conne
 
     assert len(rows) == 4 and "Bel (cm)" in rows[0]["names"]
     ((number, values),) = [(row["number"], row["values"]) for row in rows if row["marked"]]
-    assert (number, values[:2]) == (3, ["M", "78"])
+    assert (number, values[:2]) == (None, ["M", "78"])
 
 
 def test_source_of_a_document_closed_to_the_user_is_refused(filled: psycopg.Connection) -> None:
@@ -316,11 +315,11 @@ def test_answer_carries_the_sentences_to_read_aloud(filled: psycopg.Connection) 
 
 
 def _read_the_scan(db: psycopg.Connection, header: list[str], rows: list[list[str]]) -> None:
-    table = {"kind": "table", "text": "", "header": header, "rows": rows}
-    eyes = ScriptedEyes(json.dumps({"blocks": [table], "fully_read": True}))
+    lines = [header, ["---"] * len(header), *rows]
+    MODEL.reply = "\n".join(f"| {' | '.join(line)} |" for line in lines)
     row = db.execute("SELECT id FROM documents WHERE title = 'Taranmış föy'").fetchone()
     assert row is not None
-    read_again(db, row[0], VisionReader(eyes), fake_embed)
+    read_again(db, row[0], TIKA, fake_embed)
 
 
 def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Connection) -> None:

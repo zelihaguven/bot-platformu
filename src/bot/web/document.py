@@ -3,16 +3,18 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
-from bot.reading import PAGE_KINDS, Area, open_page
+from bot.drawing import PAGE_KINDS, Area, open_page
+from bot.xhtml import SHEET_KINDS
 
-_ROWS_AROUND = 20
+_AROUND = 50
+"""Excel sayfası ya da Word bölümü çok uzun olabilir; dayanılan parçanın yalnız çevresi açılır."""
 _PAGE_FILES = [f"%{kind}" for kind in PAGE_KINDS]
-"""Excel sayfası çok uzun olabilir; kaynak satırın yalnız çevresi açılır."""
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,8 @@ class Passage:
 
 @dataclass(frozen=True)
 class Row:
-    number: int
+    number: int | None
+    """Yalnız eski Excel'de bilinir."""
     names: tuple[str, ...]
     values: tuple[str, ...]
     marked: bool
@@ -84,15 +87,15 @@ def read_part(
                  AND document_id IN (SELECT searchable_documents(%(user)s, %(bot)s))
                  AND c.page IS NOT DISTINCT FROM t.page
                  AND (t.page IS NOT NULL OR c.section = t.section)
-                 AND (t.sheet_row IS NULL OR abs(c.sheet_row - t.sheet_row) <= %(around)s)
+                 AND (t.page IS NOT NULL OR abs(c.id - t.id) <= %(around)s)
                ORDER BY c.id""",
-            {"chunk": chunk_id, "user": user_id, "bot": bot_id, "around": _ROWS_AROUND},
+            {"chunk": chunk_id, "user": user_id, "bot": bot_id, "around": _AROUND},
         ).fetchall()
     if not sources:
         raise PermissionError("Bu belge yok ya da sana açık değil")
     here = next(source for source in sources if source.chunk_id == chunk_id)
     previous, following = _neighbours(db, here)
-    in_sheet = here.sheet_row is not None
+    in_sheet = _is_sheet(db, here.document_id)
     shown = quotes if any(source.chunk_id == cited for source in sources) else []
     return Part(
         here.title,
@@ -144,6 +147,13 @@ def _picture(
         return Picture(*page.size(), marks)
 
 
+def _is_sheet(db: psycopg.Connection, document_id: int) -> bool:
+    row = db.execute(
+        "SELECT name FROM document_files WHERE document_id = %s", (document_id,)
+    ).fetchone()
+    return row is not None and Path(row[0]).suffix.lower() in SHEET_KINDS
+
+
 def _neighbours(db: psycopg.Connection, here: Source) -> tuple[int | None, int | None]:
     row = db.execute(
         "SELECT max(id) FILTER (WHERE id < %(chunk)s), min(id) FILTER (WHERE id > %(chunk)s) "
@@ -192,7 +202,6 @@ def _quotes_row(quote: str, line: str) -> bool:
 
 
 def _row(source: Source, marked: bool) -> Row:
-    assert source.sheet_row is not None
     cells = [cell.partition(": ") for cell in source.text.split(" | ")]
     names, values = tuple(cell[0] for cell in cells), tuple(cell[2] for cell in cells)
     return Row(source.sheet_row, names, values, marked)

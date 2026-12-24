@@ -65,7 +65,7 @@ export type Part = {
   title: string;
   place: string;
   passages: { heading: string; pieces: { text: string; marked: boolean }[] }[];
-  rows: { number: number; names: string[]; values: string[]; marked: boolean }[];
+  rows: { number: number | null; names: string[]; values: string[]; marked: boolean }[];
   previous: number | null;
   next: number | null;
   picture: {

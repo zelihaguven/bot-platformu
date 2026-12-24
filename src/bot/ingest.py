@@ -6,32 +6,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile
 
 import psycopg
-from docx.opc.exceptions import PackageNotFoundError
-from pypdfium2 import PdfiumError
 
 from bot.chunking import build_chunks
-from bot.document import Chunk, DocumentMeta, Element
+from bot.document import Chunk, DocumentMeta
 from bot.embedding import Embed, Vector, embedder
-from bot.excel import parse_workbook
 from bot.model import ModelUnavailable
-from bot.plain import parse_plain
-from bot.reading import PAGE_KINDS, PageReader, read_pdf
+from bot.reading import read_file
 from bot.text import guess_language
-from bot.tika import TIKA_KINDS, read_with_tika
-from bot.vision import page_reader
-from bot.word import parse_word
-
-_PARSERS = {
-    ".docx": parse_word,
-    ".xlsx": parse_workbook,
-    ".xlsm": parse_workbook,
-    ".txt": parse_plain,
-    ".md": parse_plain,
-}
-_BROKEN = "Dosya bozuk ya da şifreli, açılamadı: {}"
+from bot.tika import Tika, tika_server
+from bot.vision import page_model
 
 
 @dataclass(frozen=True)
@@ -50,16 +35,11 @@ class _Content:
     warnings: list[str]
 
 
-def readable_kinds() -> list[str]:
-    """Bu kurulumda yüklenebilen dosya uzantıları."""
-    return sorted([*PAGE_KINDS, *_PARSERS, *(TIKA_KINDS if "TIKA_URL" in os.environ else ())])
-
-
 def add_document(
     db: psycopg.Connection,
     path: Path,
     user_id: int,
-    reader: PageReader,
+    tika: Tika,
     embed: Embed,
     *,
     bot_id: int | None = None,
@@ -70,7 +50,7 @@ def add_document(
     ve botun sahibinin olur: şirket botuna yüklenen belge şirketindir. Sahibinin o botta aynı adlı
     dosyası varsa yenisi onun yerine geçer, öbür botlarda da.
     Hiç metni okunamayan belge de saklanır; okuyucu değişince dosyanın aslından okunur."""
-    content = _prepare(path, reader, embed)
+    content = _prepare(path, tika, embed)
 
     with db.transaction(), db.cursor() as cursor:
         owner_id: int | None = user_id
@@ -140,7 +120,7 @@ def _new_document(
 def read_again(
     db: psycopg.Connection,
     document_id: int,
-    reader: PageReader,
+    tika: Tika,
     embed: Embed,
 ) -> Added:
     """Belgeyi saklanan dosyasından yeniden okur; parçaları ya bütünüyle değişir ya hiç."""
@@ -153,15 +133,15 @@ def read_again(
     with TemporaryDirectory() as folder:
         path = Path(folder, name)
         path.write_bytes(file)
-        content = _prepare(path, reader, embed)
+        content = _prepare(path, tika, embed)
 
     with db.transaction(), db.cursor() as cursor:
         _write_content(cursor, document_id, name, content)
     return Added(document_id, len(content.chunks), content.warnings)
 
 
-def _prepare(path: Path, reader: PageReader, embed: Embed) -> _Content:
-    elements, warnings = _read(path, reader)
+def _prepare(path: Path, tika: Tika, embed: Embed) -> _Content:
+    elements, warnings = read_file(path, tika)
     chunks = build_chunks(elements, DocumentMeta(doc_id=path.stem, title=path.stem))
     if not chunks and not warnings:
         raise ValueError(f"Belge boş: {path.name}")
@@ -200,25 +180,6 @@ def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content:
     )
 
 
-def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
-    kind = path.suffix.lower()
-    if kind in PAGE_KINDS:
-        try:
-            pages = read_pdf(path, reader)
-        except PdfiumError as error:
-            raise ValueError(_BROKEN.format(path.name)) from error
-        missing = ", ".join(str(page.number) for page in pages if not page.complete)
-        warnings = [f"Resim ya da tablo var, tam okunamadı: sayfa {missing}"] if missing else []
-        return [element for page in pages for element in page.elements], warnings
-    parse = read_with_tika if kind in TIKA_KINDS else _PARSERS.get(kind)
-    if parse is None:
-        raise ValueError(f"Bu dosya türü yüklenemiyor: {path.name}")
-    try:
-        return parse(path)
-    except (BadZipFile, KeyError, PackageNotFoundError) as error:
-        raise ValueError(_BROKEN.format(path.name)) from error
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Belgeleri kütüphaneye yükler")
     parser.add_argument("files", nargs="+", type=Path)
@@ -231,7 +192,7 @@ def main() -> None:
     options = parser.parse_args()
 
     embed = embedder()
-    reader = page_reader()
+    tika = tika_server(page_model())
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         for path in options.files:
             try:
@@ -239,7 +200,7 @@ def main() -> None:
                     db,
                     path,
                     options.owner,
-                    reader,
+                    tika,
                     embed,
                     bot_id=options.bot,
                     visibility=options.visibility,

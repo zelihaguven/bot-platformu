@@ -22,18 +22,12 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db/bot
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      TIKA_URL: http://tika:9998
+      TIKA_URL: ${TIKA_URL:-}
     # Giriş olmadığı için yalnız bu bilgisayardan açılır.
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
-  tika:
-    # Eski Office dosyalarını ve sunumları okur. Dışarıya açılmaz, yalnız app konuşur.
-    image: apache/tika:4.3.0-1
-    environment:
-      # Excel'deki sayılar 1.234,50 biçiminde gelsin; yoksa 1,234 yanlış okunabilir.
-      JAVA_TOOL_OPTIONS: -Duser.language=tr -Duser.country=TR
 volumes:
   db:
