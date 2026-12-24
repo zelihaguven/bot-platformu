@@ -3,9 +3,9 @@
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, File, Form, Request, Response, UploadFile
@@ -38,9 +38,9 @@ from bot.sharing import (
     share_bot,
     take_copy,
 )
+from bot.uploads import Visibility, audience, file_name
 from bot.web.sidebar import Bot, Sidebar, read_sidebar, set_pinned
 
-_NAME_BYTES = 200
 NAME_LIMIT = 80
 TEXT_LIMIT = 20_000
 
@@ -48,7 +48,6 @@ Description = Annotated[str, Form(max_length=DESCRIPTION_LIMIT)]
 Person = Annotated[int, Form()]
 Name = Annotated[str, Form(max_length=NAME_LIMIT)]
 Text = Annotated[str, Form(max_length=TEXT_LIMIT)]
-type Visibility = Literal["private", "department", "company"]
 
 
 @dataclass(frozen=True)
@@ -180,16 +179,10 @@ class BuildingPages:
         errors = []
         with self.connect() as db:
             text = read_bot(db, user, bot_id)
-            side = read_sidebar(db, user)
-            bot = _find(side.bots, bot_id)
-            if bot and bot.company:
-                visibility = "department" if bot.department else "company"
-                department = bot.department
-            else:
-                department = side.user.department if side.user else None
-            if visibility == "department" and not department:
-                message = "Departmanın yazılı değil, belge departmana açılamaz."
-                return self.form(request, db, user, bot_id, _saved(text), [message])
+            try:
+                visibility, department = audience(db, user, bot_id, visibility)
+            except ValueError as error:
+                return self.form(request, db, user, bot_id, _saved(text), [str(error)])
             for file in files:
                 try:
                     with TemporaryDirectory() as folder:
@@ -201,7 +194,7 @@ class BuildingPages:
                             self.embed,
                             bot_id=bot_id,
                             visibility=visibility,
-                            department=department if visibility == "department" else None,
+                            department=department,
                         )
                 except (ValueError, ModelUnavailable) as error:
                     errors.append(f"Yüklenmedi. {error}")
@@ -296,11 +289,7 @@ def departments(side: Sidebar) -> list[str]:
 
 
 def _store(file: UploadFile, folder: Path) -> Path:
-    """Belgenin adı dosya adından gelir; tarayıcının yolladığı klasör yolu atılır."""
-    name = PureWindowsPath(file.filename or "").name
-    if not name or "\0" in name or len(name.encode()) > _NAME_BYTES:
-        raise ValueError(f"Dosya adı boş ya da çok uzun: {name[:60]}")
-    path = folder / name
+    path = folder / file_name(file.filename)
     path.write_bytes(file.file.read())
     return path
 

@@ -48,9 +48,18 @@ Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer
 | `POST /api/bots/{id}/copy` | | `{id}` |
 | `GET /api/bots/{id}/share?to=` | | `SharePreview` |
 | `POST /api/bots/{id}/share` | `{to, documents}` | |
+| `POST /api/bots/{id}/uploads` | form: `files` (birden çok), `visibility` | 202 ve `Upload` listesi |
+| `GET /api/bots/{id}/uploads` | | `Upload` listesi: `id`, `name`, `state`, `message` |
+| `DELETE /api/uploads/{dosya}` | | bekleyen ya da okunamayan dosyayı kaldırır |
 | `PUT`, `DELETE /api/bots/{id}/documents/{belge}` | | bota ekler, bottan çıkarır |
 | `POST /api/documents/{belge}/close` | | belge yalnız sahibine kalır |
 | `DELETE /api/documents/{belge}` | | kütüphaneden siler |
+
+Yükleme hemen döner, dosyalar arkada sırayla okunur; sayfadan çıkmak ya da programı kapatmak sırayı
+bozmaz. `state`: `waiting`, `reading`, `failed` (`message` nedenidir). Okunan dosya listeden düşer ve
+`BotForm.documents` içinde belge olarak görünür, yani hazırdır. Ekran liste boşalana kadar birkaç
+saniyede bir sorar, liste kısalınca `BotForm`u yeniler. Aynı adlı dosya eski belgenin yerine geçer; yenisi
+okunurken eskisi cevap vermeye devam eder.
 
 `glossary` isteğe bağlıdır: `[["terim", "karşılık"], ...]`. `PUT` verilen listeyi eskisinin yerine
 yazar; ekran sözlüğü göstermiyorsa okuduğunu geri yollamalıdır.

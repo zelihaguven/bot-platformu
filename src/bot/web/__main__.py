@@ -13,6 +13,7 @@ from bot.ask import DEFAULT_MODEL
 from bot.embedding import CohereEmbedder, Embed, without_vectors
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.stand_in import StandInModel
+from bot.uploads import keep_reading
 from bot.vectors import fill_vectors
 from bot.vision import page_reader
 from bot.voice import OpenRouterVoice
@@ -50,11 +51,13 @@ def main() -> None:
             voice = OpenRouterVoice(client)
             embed = CohereEmbedder(client)
             threading.Thread(target=_complete, args=(url, embed), daemon=True).start()
+        reader = page_reader()
+        threading.Thread(target=keep_reading, args=(url, reader, embed), daemon=True).start()
         app = create_app(
             lambda: psycopg.connect(url),
             embed,
             model,
-            page_reader(),
+            reader,
             voice,
             photos,
             test_model=not key,
