@@ -19,9 +19,11 @@ from bot.excel import parse_workbook
 from bot.model import ModelUnavailable
 from bot.reading import PageReader, read_pdf
 from bot.text import guess_language
+from bot.tika import TIKA_KINDS, read_with_tika
 from bot.vision import page_reader
 from bot.word import parse_word
 
+_OFFICE = {".docx": parse_word, ".xlsx": parse_workbook, ".xlsm": parse_workbook}
 _BROKEN = "Dosya bozuk ya da şifreli, açılamadı: {}"
 
 
@@ -39,6 +41,11 @@ class _Content:
     vectors: Sequence[Vector | None]
     language: str
     warnings: list[str]
+
+
+def readable_kinds() -> list[str]:
+    """Bu kurulumda yüklenebilen dosya uzantıları."""
+    return sorted([".pdf", *_OFFICE, *(TIKA_KINDS if "TIKA_URL" in os.environ else ())])
 
 
 def add_document(
@@ -196,9 +203,9 @@ def _read(path: Path, reader: PageReader) -> tuple[list[Element], list[str]]:
         missing = ", ".join(str(page.number) for page in pages if not page.complete)
         warnings = [f"Resim ya da tablo var, tam okunamadı: sayfa {missing}"] if missing else []
         return [element for page in pages for element in page.elements], warnings
-    office = {".xlsx": parse_workbook, ".xlsm": parse_workbook, ".docx": parse_word}.get(kind)
+    office = read_with_tika if kind in TIKA_KINDS else _OFFICE.get(kind)
     if office is None:
-        raise ValueError(f"Yalnız PDF, Excel (.xlsx) ve Word (.docx) yüklenebilir: {path.name}")
+        raise ValueError(f"Yalnız PDF, Word, Excel ve PowerPoint yüklenebilir: {path.name}")
     try:
         return office(path)
     except (BadZipFile, KeyError, PackageNotFoundError) as error:

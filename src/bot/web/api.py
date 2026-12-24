@@ -142,6 +142,8 @@ class Options:
     text_limit: int
     description_limit: int
     reason_limit: int
+    upload_kinds: list[str]
+    """Dosya seçme penceresinin göstereceği uzantılar."""
     has_voice: bool
     has_photos: bool
     test_model: bool

@@ -5,14 +5,13 @@ değişiklikleri ve metin kutularını atlar, içerik sessizce kaybolurdu."""
 
 import re
 from collections.abc import Iterator
-from itertools import groupby
 from pathlib import Path
 from typing import Any
 
 from docx import Document
 
 from bot.document import Element, ElementKind, SourceLocation
-from bot.tables import NUMERIC_TEXT_RE, labeled_row
+from bot.tables import Grid, table_elements
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
@@ -115,7 +114,7 @@ def _cell_text(cell: Any) -> str:
 
 
 def _table(table: Any) -> list[Element]:
-    grid: list[list[str]] = []
+    grid: Grid = []
     for row in (node for node in table.iter(f"{_W}tr") if _owner(node, "tbl") is table):
         cells: list[str] = []
         for cell in (node for node in row.iter(f"{_W}tc") if _owner(node, "tr") is row):
@@ -127,29 +126,11 @@ def _table(table: Any) -> list[Element]:
                 text = text or (grid[-1][len(cells)] if len(cells) < len(grid[-1]) else "")
             cells += [text] * (int(span.get(f"{_W}val")) if span is not None else 1)
         grid.append(cells)
-    if not grid:
-        return []
-    header, rows = grid[0], grid[1:]
-    if not _is_header(header, rows):
-        header, rows = [], grid
-    texts = (labeled_row(header, row) for row in rows)
-    return [_element(ElementKind.TABLE_ROW, text) for text in texts if text]
+    return table_elements(grid, SourceLocation())
 
 
 def _owner(node: Any, tag: str) -> Any:
     return next(node.iterancestors(f"{_W}{tag}"), None)
-
-
-def _is_header(header: list[str], rows: list[list[str]]) -> bool:
-    """Hücre sayısı tutmayan ya da değer taşıyan ilk satır başlık sayılmaz: etiketler kayardı.
-    İki sütunlu "Ad | değer" formunda ilk satır da bir kayıttır."""
-    distinct = [text for text, _ in groupby(header)]
-    return (
-        bool(rows)
-        and len(distinct) > 2
-        and all(cell and not NUMERIC_TEXT_RE.match(cell) for cell in header)
-        and all(len(row) == len(header) for row in rows)
-    )
 
 
 def _is_image(node: Any) -> bool:

@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
 from bot.document import SECTION_SEPARATOR, Element, ElementKind, SourceLocation
-from bot.tables import NUMERIC_TEXT_RE, labeled_row
+from bot.tables import NUMERIC_TEXT_RE, Grid, labeled_row
 
 _HEADER_SEARCH_ROWS = 15
 _DECIMAL = ","
@@ -29,8 +29,6 @@ _CURRENCY_WORD_RE = re.compile(r"(?<![A-Za-z])(?!AM|PM)[A-Z]{2,3}(?![A-Za-z])")
 gösterimin "E"si biçim kodudur."""
 _DIGITS_RE = re.compile(r"[0#?][0#?,.]*")
 _UNSUPPORTED_CODE_RE = re.compile(r"[A-Za-z/@]")
-
-Grid = list[list[str]]
 
 
 @dataclass(frozen=True)
@@ -173,8 +171,8 @@ def _title_rows(grid: Grid, header_index: int) -> list[str]:
     return list(dict.fromkeys(cell for row in grid[:last_title] for cell in row if cell))
 
 
-def _parse_sheet(sheet: Worksheet) -> list[Element]:
-    grid = _read_grid(sheet)
+def sheet_elements(name: str, grid: Grid, *, numbered: bool = True) -> list[Element]:
+    """`numbered` yanlışsa satır numarası yazılmaz: okuyucu boş satırları atlamış olabilir."""
     if not any(any(row) for row in grid):
         return []
     header_index = _find_header(grid)
@@ -187,9 +185,9 @@ def _parse_sheet(sheet: Worksheet) -> list[Element]:
         header_index = -1
     labels = _labels(grid, header_index) if header_index >= 0 else []
     titles = _title_rows(grid, header_index) if header_index >= 0 else []
-    section = SECTION_SEPARATOR.join([sheet.title, *titles])
+    section = SECTION_SEPARATOR.join([name, *titles])
     # Her sayfa en üst düzey başlıktır: önceki sayfanın adı bu sayfanın bölüm yoluna girmez.
-    heading = Element(ElementKind.HEADING, section, SourceLocation(sheet=sheet.title), level=1)
+    heading = Element(ElementKind.HEADING, section, SourceLocation(sheet=name), level=1)
     elements = [heading]
     for offset, row in enumerate(grid[header_index + 1 :], start=header_index + 2):
         # Tek sütunlu sayfada hücre olduğu gibi yazılır (boş sütun "(boş)" işareti almaz).
@@ -197,7 +195,7 @@ def _parse_sheet(sheet: Worksheet) -> list[Element]:
             next((cell for cell in row if cell), "") if single_column else labeled_row(labels, row)
         )
         if text:
-            location = SourceLocation(sheet=sheet.title, row=offset)
+            location = SourceLocation(sheet=name, row=offset if numbered else None)
             elements.append(Element(ElementKind.TABLE_ROW, text, location))
     return elements
 
@@ -221,7 +219,11 @@ def parse_workbook(path: Path) -> tuple[list[Element], list[str]]:
     """Öğeler ve uyarılar; uyarı, okunamayan hücrenin yerini söyler."""
     workbook = load_workbook(path, data_only=True)
     try:
-        elements = [element for sheet in workbook.worksheets for element in _parse_sheet(sheet)]
+        elements = [
+            element
+            for sheet in workbook.worksheets
+            for element in sheet_elements(sheet.title, _read_grid(sheet))
+        ]
         images = [
             f"{sheet.title} sayfası: {len(found)} resim okunamadı."
             for sheet in workbook.worksheets

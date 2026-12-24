@@ -25,7 +25,7 @@ from bot.building import (
     save_bot,
 )
 from bot.embedding import Embed
-from bot.ingest import add_document
+from bot.ingest import add_document, readable_kinds
 from bot.marketplace import DESCRIPTION_LIMIT, bot_listings
 from bot.model import ModelUnavailable
 from bot.reading import PageReader
@@ -93,6 +93,7 @@ class BuildingPages:
             "fields": fields,
             "errors": errors,
             "icons": ICONS,
+            "upload_kinds": readable_kinds(),
             "name_limit": NAME_LIMIT,
             "text_limit": TEXT_LIMIT,
             "description_limit": DESCRIPTION_LIMIT,

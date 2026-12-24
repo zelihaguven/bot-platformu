@@ -13,6 +13,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/reading.py`: sayfa okuyucusu; hangi sayfanın görsel modele gideceğine de burada bakılır
 - `src/bot/embedding.py`: arama modeli; metni anlam vektörüne çevirir
 - `src/bot/excel.py`, `src/bot/word.py`: Excel ve Word okuma
+- `src/bot/tika.py`: eski Office dosyalarını ve sunumları Tika'ya okutur
 - `src/bot/answering.py`: soru akışı; kaynaklı cevap, "Belgelerde bulamadım", tek soru
 - `src/bot/model.py`: dil modeli; yalnız veri saklamayan sağlayıcılara gider
 - `src/bot/voice.py`: sesi yazıya, yazıyı sese çevirir; ses yalnız bellekte tutulur
@@ -92,7 +93,11 @@ uv run python -m bot.ingest belge.pdf --owner 1 --bot 1
 cevap vermiyorsa yalnız kelimeyle aranır. Anahtarsız yüklenen belgeleri ekran açılırken kendisi
 tamamlar; elle: `uv run python -m bot.vectors`. Soru sorulunca bulunan parçalar dil modeline gider.
 
-PDF, Excel (.xlsx) ve Word (.docx) yüklenir; okunamayan yerler (resim sayfası, sonucu kayıtlı
+PDF, Excel (.xlsx) ve Word (.docx) her kurulumda yüklenir. Eski Office dosyaları (.doc, .xls, .ppt),
+.pptx ve .odt için Tika container'ı gerekir (`src/bot/tika.py`): `docker compose` onu kendisi açar.
+Başka bir Tika 4 kullanılacaksa adresi `TIKA_URL` ile verilir ve Tika Türkçe bölge ayarıyla
+çalışmalıdır (`compose.yml`), yoksa .xls dosyasındaki sayılar 1,234.50 biçiminde gelir. Tika yoksa ekran
+açılır ve çalışır, yalnız bu türler yüklenemez. Okunamayan yerler (resim sayfası, sonucu kayıtlı
 olmayan formül) yüklemede yazılır.
 
 PDF'te düz metin sayfasını metin katmanından kod okur. `OPENROUTER_API_KEY` tanımlıysa resimli,
