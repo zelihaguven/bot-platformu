@@ -167,7 +167,10 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .ask ::placeholder, .page ::placeholder { color: var(--soft); opacity: 1; }
 .send { display: grid; grid-area: send; place-items: center; width: var(--control); border: 0; border-radius: var(--radius); background: var(--accent); color: #fff; }
 .send .line { stroke-width: 2; }
-[data-waiting] .send { opacity: .5; cursor: default; }
+.send:disabled { opacity: .5; cursor: default; }
+/* Soru kutusu ana ekrandan sohbetteki yerine kayar. */
+#ask-place { view-transition-name: ask; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
 .converse { white-space: nowrap; }
 .ask + .note { padding-top: 6px; }
 
@@ -223,6 +226,8 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: var(--read); }
 .search ::placeholder { color: var(--soft); opacity: 1; }
 
+.notice { padding: 28px 32px; }
+
 /* Konuşma */
 #turns { flex: 1; width: min(100%, 808px); margin: 0 auto; padding: 24px 24px 0; overflow-y: auto; font-size: var(--read); overflow-wrap: anywhere; }
 .question { width: fit-content; max-width: 85%; margin-left: auto; padding: 7px 12px; border-radius: var(--radius-large); background: var(--fill); font-size: var(--text); white-space: pre-wrap; }
@@ -230,7 +235,6 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .elsewhere { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .elsewhere:hover { color: var(--ink); }
 .reply { margin: 14px 0 26px; }
-.panel:not(:has(.turn)) .clear { display: none; }
 .answer { display: grid; gap: 8px; }
 .bar + .answer { padding: 28px 32px; }
 .answer .text { white-space: pre-wrap; }
@@ -308,6 +312,7 @@ dialog { width: min(420px, 100% - 32px); margin: auto; padding: 20px; border: 0;
 dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog h2, .page dialog h2 { margin: 0 0 8px; }
 dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
+dialog .choices { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
 dialog form:has(h2) { flex-wrap: wrap; margin: 0; }
 dialog form h2, dialog form input { flex: 0 0 100%; }
 .offer > .shape { width: 56px; height: 56px; }
