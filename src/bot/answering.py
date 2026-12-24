@@ -14,6 +14,7 @@ from pydantic_core import from_json
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed, question_vectors
 from bot.model import Model, ModelUnavailable, NoInternet
+from bot.tables import CELL_SEPARATOR
 from bot.text import numbers_in, product_codes
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
@@ -21,6 +22,13 @@ UNREADABLE_TEXT = "Okunabilen belge yok."
 UNCLEAR_TEXT = "Soruyu anlayamadım. Başka türlü yazıp yeniden sorar mısın?"
 ABOUT_TEXT = "Bana şu belgelerle ilgili soru sorabilirsin:"
 _SOURCE_LIMIT = 8
+"""Modele giden yer sayısı. Bütün giden tablo tek yer sayılır."""
+_CANDIDATES = 60
+"""Aramanın verebildiği en çok parça: anlamla 30, kelimeyle 30."""
+_WHOLE_TABLE = 40
+"""Bundan çok parçalı yer bütün gitmez, yalnız bulunan satırları gider: uzun Excel sayfası."""
+_SENT_LIMIT = 100
+"""Bir aramadan modele giden en çok parça; tablolar buna sığdıkça bütün gider."""
 _SHOWN_WITHOUT_ANSWER = 3
 """Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
 _PROMPTS = Path(__file__).parent / "prompts"
@@ -94,7 +102,7 @@ class Answer:
     @property
     def nearby(self) -> tuple[Source, ...]:
         """Cevap bulunamadıysa kişinin açıp bakabileceği en yakın yerler."""
-        return self.searched[:_SHOWN_WITHOUT_ANSWER] if self.kind is AnswerKind.NOT_FOUND else ()
+        return _nearest(self.searched) if self.kind is AnswerKind.NOT_FOUND else ()
 
 
 @dataclass(frozen=True)
@@ -113,7 +121,15 @@ class Unanswered(ModelUnavailable):
     def __init__(self, cause: ModelUnavailable, found: Sequence[Source]) -> None:
         super().__init__(str(cause))
         self.no_internet = isinstance(cause, NoInternet)
-        self.look_at = tuple((source, "") for source in found[:_SHOWN_WITHOUT_ANSWER])
+        self.look_at = tuple((source, "") for source in _nearest(found))
+
+
+def _nearest(sources: Sequence[Source]) -> tuple[Source, ...]:
+    """İlk farklı yerler: bir tablonun satırları aynı sayfayı üç kez göstermesin."""
+    places: dict[tuple[int, str], Source] = {}
+    for source in sources:
+        places.setdefault((source.document_id, source.place), source)
+    return tuple(places.values())[:_SHOWN_WITHOUT_ANSWER]
 
 
 class _Reply(BaseModel):
@@ -320,17 +336,67 @@ def _search(
     gerçek soruların daha azında doğru sayfa geliyordu (42 soruda 41 yerine 36)."""
     vectors, failure = question_vectors(embed, texts)
     found = [
-        db.execute(
-            "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
-            "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
-            (user_id, bot_id, vector, text, _SOURCE_LIMIT),
-        ).fetchall()
+        _with_whole_tables(
+            db,
+            [
+                Source(*row)
+                for row in db.execute(
+                    "SELECT title, page, section, sheet_row, content, document_id, chunk_id, "
+                    "numbers_unconfirmed FROM search_chunks(%s, %s, %s, %s, %s)",
+                    (user_id, bot_id, vector, text, _CANDIDATES),
+                )
+            ],
+        )
         for text, vector in zip(texts, vectors, strict=True)
     ]
-    rows = dict.fromkeys(row for rank in zip_longest(*found) for row in rank if row)
-    if failure and not rows:  # Anlamıyla aranmadan "bulamadım" denmez.
+    places = [place for rank in zip_longest(*found) for place in rank if place]
+    if failure and not places:  # Anlamıyla aranmadan "bulamadım" denmez.
         raise Unanswered(failure, [])
-    return [Source(*row) for row in rows]
+    return list(dict.fromkeys(source for place in places for source in place))
+
+
+def _with_whole_tables(db: psycopg.Connection, found: Sequence[Source]) -> list[list[Source]]:
+    """En iyi yerler, sırayla. Bir satırı bulunan tablo, aynı sayfa ve bölümdeki yazılarla birlikte
+    bütün gelir: aramada "5000 adet" ile "3200 - 10000" satırı eşleşmiyor, doğru satırı tabloya
+    bakan model seçer. Belgenin izni aramada denetlenmiştir, yalnız o belgeden okunur."""
+    tables = _tables(db, [source for source in found if CELL_SEPARATOR in source.text])
+    places: list[list[Source]] = []
+    sent: set[int] = set()
+    for source in found:
+        if len(places) == _SOURCE_LIMIT:
+            break
+        if source.chunk_id in sent:
+            continue
+        table = tables.get(_table_of(source), [])
+        fits = len(sent) + len(table) <= _SENT_LIMIT
+        place = [row for row in table if row.chunk_id not in sent] if table and fits else [source]
+        places.append(place)
+        sent.update(row.chunk_id for row in place)
+    return places
+
+
+type _Table = tuple[int, int | None, str]
+
+
+def _table_of(source: Source) -> _Table:
+    return source.document_id, source.page, source.section
+
+
+def _tables(db: psycopg.Connection, rows: Sequence[Source]) -> dict[_Table, list[Source]]:
+    """Satırların bulunduğu yerlerin bütün parçaları, belgedeki sırayla; çok uzun yer gelmez."""
+    parts = db.execute(
+        "SELECT title, page, section, sheet_row, content, document_id, id, numbers_unconfirmed "
+        "FROM (SELECT c.*, d.title, "
+        "count(*) OVER (PARTITION BY c.document_id, c.page, c.section) AS size "
+        "FROM chunks c JOIN documents d ON d.id = c.document_id "
+        "WHERE c.document_id = ANY(%s)) parts WHERE size <= %s ORDER BY id",
+        (list({row.document_id for row in rows}), _WHOLE_TABLE),
+    )
+    tables: dict[_Table, list[Source]] = {_table_of(row): [] for row in rows}
+    for part in (Source(*row) for row in parts):
+        if _table_of(part) in tables:
+            tables[_table_of(part)].append(part)
+    return tables
 
 
 def _ask[T: _Reply](
