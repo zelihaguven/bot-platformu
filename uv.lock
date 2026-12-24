@@ -114,7 +114,6 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pypdfium2" },
-    { name = "python-docx" },
     { name = "python-multipart" },
     { name = "uvicorn" },
 ]
@@ -123,7 +122,9 @@ dependencies = [
 dev = [
     { name = "httpx2" },
     { name = "mypy" },
+    { name = "openpyxl" },
     { name = "pytest" },
+    { name = "python-docx" },
     { name = "ruff" },
     { name = "types-openpyxl" },
 ]
@@ -138,7 +139,6 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pypdfium2", specifier = ">=5" },
-    { name = "python-docx", specifier = ">=1.2.0" },
     { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
@@ -147,7 +147,9 @@ requires-dist = [
 dev = [
     { name = "httpx2", specifier = ">=2.18.2" },
     { name = "mypy", specifier = ">=1.13" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pytest", specifier = ">=8.3" },
+    { name = "python-docx", specifier = ">=1.2.0" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "types-openpyxl", specifier = ">=3.1.5.20261220" },
 ]

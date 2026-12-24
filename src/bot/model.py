@@ -186,15 +186,21 @@ class OpenRouter(Model):
                 yield text
         _check_finish(finish, empty)
 
-    def read_image(self, system: str, png: bytes, schema: Mapping[str, Any]) -> str:
+    def read_image(self, system: str, png: bytes) -> str:
+        """Şemasız: sayfanın yazısını olduğu gibi döndürür."""
         content = _picture("png", png)
-        return retried(lambda: self._reply(system, content, schema, *_PAGE_LIMITS))
+        return retried(lambda: self._reply(system, content, None, *_PAGE_LIMITS))
 
     def read_photo(self, system: str, jpeg: bytes, schema: Mapping[str, Any]) -> str:
         return self._reply(system, _picture("jpeg", jpeg), schema, *_ANSWER_LIMITS)
 
     def _reply(
-        self, system: str, user: Any, schema: Mapping[str, Any], max_tokens: int, seconds: float
+        self,
+        system: str,
+        user: Any,
+        schema: Mapping[str, Any] | None,
+        max_tokens: int,
+        seconds: float,
     ) -> str:
         body = _body(system, user, schema, max_tokens)
         reply = read_json(self._client.post("/chat/completions", self._model, seconds, body))
@@ -204,19 +210,21 @@ class OpenRouter(Model):
         return str(content)
 
 
-def _body(system: str, user: Any, schema: Mapping[str, Any], max_tokens: int) -> dict[str, Any]:
-    return {
+def _body(
+    system: str, user: Any, schema: Mapping[str, Any] | None, max_tokens: int
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
         "max_tokens": max_tokens,
         "reasoning": {"effort": "low"},
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "answer", "strict": True, "schema": schema},
-        },
     }
+    if schema:
+        shape = {"name": "answer", "strict": True, "schema": schema}
+        body["response_format"] = {"type": "json_schema", "json_schema": shape}
+    return body
 
 
 def _check_finish(finish: str | None, empty: bool) -> None:

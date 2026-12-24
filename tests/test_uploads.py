@@ -7,12 +7,12 @@ from typing import Any
 import psycopg
 from fastapi.testclient import TestClient
 from people import People
+from shared_tika import TIKA
 from test_ingest import LONG, fake_embed, make_pdf
 from test_web import _client
 
 from bot.embedding import Purpose, without_vectors
 from bot.model import ModelUnavailable
-from bot.reading import TextLayerReader
 from bot.uploads import read_next, resume_uploads
 
 
@@ -53,13 +53,13 @@ def test_files_become_documents_one_by_one(
         ("not.exe", "failed"),
     ]
 
-    assert read_next(db, TextLayerReader(), fake_embed)
+    assert read_next(db, TIKA, fake_embed)
     assert "Yeni" in _titles(client, people)
     row = db.execute("SELECT visibility, department FROM documents WHERE title = 'Yeni'").fetchone()
     assert row == ("department", "Dikim")
 
-    assert read_next(db, TextLayerReader(), fake_embed)
-    assert not read_next(db, TextLayerReader(), fake_embed)
+    assert read_next(db, TIKA, fake_embed)
+    assert not read_next(db, TIKA, fake_embed)
     assert _uploads(client, people) == [("Bozuk.pdf", "failed"), ("not.exe", "failed")]
 
 
@@ -74,7 +74,7 @@ def test_reading_state_is_seen_and_the_reason_of_a_failure_is_kept(
         seen.append(_uploads(client, people))
         raise ModelUnavailable("Model servisi cevap vermiyor")
 
-    read_next(db, TextLayerReader(), embed)
+    read_next(db, TIKA, embed)
 
     assert seen == [[("Yeni.pdf", "reading")]]
     (failed,) = client.get(f"/api/bots/{people.bot}/uploads?user={people.ayse}").json()
@@ -119,6 +119,6 @@ def test_bot_deleted_while_its_file_is_read_leaves_nothing(
         db.execute("DELETE FROM bots WHERE id = %s", (people.bot,))
         return without_vectors(texts, purpose)
 
-    assert read_next(db, TextLayerReader(), embed)
+    assert read_next(db, TIKA, embed)
     assert db.execute("SELECT count(*) FROM documents WHERE title = 'Yeni'").fetchone() == (0,)
     assert db.execute("SELECT count(*) FROM uploads").fetchone() == (0,)

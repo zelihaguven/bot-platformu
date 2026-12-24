@@ -1,114 +1,137 @@
-"""Eski Office dosyalarını ve sunumları Apache Tika'ya okutur. Tika ayrı bir container'dır; adresi
-`TIKA_URL` ile verilir. Dosya yalnız oraya gider, Tika dışarıya bir şey yollamaz."""
+"""Belgeleri okuyan Apache Tika. Program onu bu bilgisayarda kendisi açar; ayrıca kurulum
+ya da container gerekmez. Dosyalar bilgisayardan çıkmaz, yalnız resim sayfaları `vision.py`
+üzerinden modele gider."""
 
+import atexit
+import json
 import os
-from dataclasses import dataclass, field
+import socket
+import subprocess
+import threading
+import time
 from pathlib import Path
-from typing import Any
+from tempfile import TemporaryDirectory
+from typing import Protocol
 
 import httpx
-from lxml import etree
 
-from bot.document import Element, ElementKind, SourceLocation
-from bot.excel import sheet_elements
-from bot.tables import Grid, table_elements
+from bot.tika_install import installed
+from bot.vision import Eyes
 
-TIKA_KINDS = {".doc", ".xls", ".ppt", ".pptx", ".odt"}
-"""RTF yok: Tika tablosunu satırlara ayırmıyor, değer hangi sütunun olduğu bilinmeden kalıyordu."""
-_SECONDS = 120.0
-_SKIPPED = {"slide-master-content", "package-entry"}
-"""Her slaytta yinelenen şablon yazısı ve gömülü dosyalar."""
-
-
-def read_with_tika(path: Path) -> tuple[list[Element], list[str]]:
-    """Öğeler ve uyarılar; uyarı okunamayan içeriği söyler."""
-    url = os.environ.get("TIKA_URL")
-    if not url:
-        raise ValueError(
-            f"Bu kurulumda {path.suffix} dosyası okunamıyor, Tika gerekiyor. "
-            f"Dosyayı PDF, .docx ya da .xlsx olarak kaydedip yükle: {path.name}"
-        )
-    try:
-        response = httpx.put(f"{url}/tika/xml", content=path.read_bytes(), timeout=_SECONDS)
-        response.raise_for_status()
-    except httpx.HTTPStatusError as error:
-        raise ValueError(f"Dosya bozuk ya da şifreli, açılamadı: {path.name}") from error
-    except httpx.HTTPError as error:
-        raise ValueError(f"Tika cevap vermiyor, biraz sonra yeniden dene: {path.name}") from error
-    return parse_xhtml(response.content, path.suffix.lower())
+PAGES_AT_ONCE = 4
+"""Tika'nın aynı anda baktığı dosya ya da sayfa. Her biri 250 MB kadar bellek ister."""
+_START_SECONDS = 60.0
+_READ_SECONDS = 300.0
+_WAITS = (1.0, 3.0, 0.0)
+"""Bozuk bir dosya Tika'nın alt sürecini kapatırsa sonraki istek onun yeniden açılmasını bekler."""
 
 
-def parse_xhtml(content: bytes, kind: str) -> tuple[list[Element], list[str]]:
-    parser = etree.XMLParser(recover=True, resolve_entities=False, huge_tree=True)
-    body = etree.fromstring(content, parser).find("{*}body")
-    reading = _Reading(sheets=kind == ".xls")
-    if body is not None:
-        reading.walk(body)
-    unread = f"{reading.unread} resim ya da gömülü dosya okunamadı."
-    return reading.elements, [unread] if reading.unread else []
+class TikaFailed(Exception):
+    """Tika çalışıyor ama bu dosyayı okuyamadı."""
 
 
-@dataclass
-class _Reading:
-    sheets: bool
-    elements: list[Element] = field(default_factory=list)
-    unread: int = 0
-    slide: int | None = None
-    sheet: str = ""
-    bands: set[str] = field(default_factory=set)
+class Tika(Protocol):
+    def read(self, content: bytes) -> bytes:
+        """Dosyanın içeriği, Tika'nın XHTML biçiminde. Resimler okunmaz."""
+        ...
 
-    def walk(self, parent: Any) -> None:
-        for node in parent.iterchildren("*"):
-            tag, style = etree.QName(node).localname, node.get("class", "")
-            self.unread += (tag == "img") + (style == "package-entry")
-            if style in _SKIPPED:
-                continue
-            if style == "slide-content":
-                self.slide = (self.slide or 0) + 1
-            if tag == "table":
-                self._table(node)
-            elif tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
-                self._heading(_text(node), int(tag[1]))
-            elif tag in ("p", "li"):
-                self._line(_text(node), in_band=style in ("header", "footer"))
-                self.unread += sum(1 for _ in node.iter("{*}img"))
-            else:
-                self.walk(node)
-
-    def _heading(self, text: str, level: int) -> None:
-        if self.sheets:
-            self.sheet = text
-            return
-        if text:
-            self._add(ElementKind.HEADING, text, level)
-        if any(char.isdigit() for char in text):
-            # Yalnız bölüm adı olsaydı içindeki değer alıntılanamazdı.
-            self._add(ElementKind.TEXT, text)
-
-    def _line(self, text: str, *, in_band: bool) -> None:
-        """Üst ve alt bilgi her bölüm için yinelenir, bir kez alınır."""
-        if not text or in_band and text in self.bands:
-            return
-        if in_band:
-            self.bands.add(text)
-        self._add(ElementKind.TEXT, text)
-
-    def _table(self, table: Any) -> None:
-        rows = [[_text(cell) for cell in row.iterfind("{*}td")] for row in table.iter("{*}tr")]
-        width = max(map(len, rows), default=0)
-        grid: Grid = [row + [""] * (width - len(row)) for row in rows]
-        if self.sheets:
-            # Tika boş satırları atladığı için satır numarası verilmez, yanlış yeri gösterirdi.
-            self.elements += sheet_elements(self.sheet, grid, numbered=False)
-        else:
-            self.elements += table_elements(grid, self._location())
-
-    def _add(self, kind: ElementKind, text: str, level: int | None = None) -> None:
-        self.elements.append(Element(kind, text, self._location(), level=level))
-
-    def _location(self) -> SourceLocation:
-        return SourceLocation(page=self.slide)
+    def look(self, png: bytes) -> bytes:
+        """Sayfa resminin içeriği aynı biçimde; Tika'nın görsel modülü modele okutur."""
+        ...
 
 
-def _text(node: Any) -> str:
-    return " ".join("".join(node.itertext()).split())
+class LocalTika:
+    """İlk dosyada açılır, program kapanınca kapanır."""
+
+    def __init__(self, eyes: Eyes) -> None:
+        self._eyes = eyes
+        self._starting = threading.Lock()
+        self._url = ""
+
+    def read(self, content: bytes) -> bytes:
+        return self._sent(content)
+
+    def look(self, png: bytes) -> bytes:
+        with self._eyes.expecting(png) as seen:
+            try:
+                content = self._sent(png)
+            except TikaFailed as error:
+                raise seen.failure or error from error
+        if not seen.asked:  # Sessiz kalırsa sayfa boşmuş gibi görünürdü.
+            raise ValueError("Belge okuyucu (Tika) sayfa resmini modele sormadı.")
+        return content
+
+    def _sent(self, content: bytes) -> bytes:
+        with self._starting:
+            self._url = self._url or self._started()
+        address = f"{self._url}/tika/xml"
+        try:
+            for wait in _WAITS:
+                response = httpx.put(address, content=content, timeout=_READ_SECONDS)
+                if response.status_code != httpx.codes.SERVICE_UNAVAILABLE:
+                    break
+                time.sleep(wait)
+            response.raise_for_status()
+        except httpx.HTTPStatusError as error:
+            raise TikaFailed(str(error)) from error
+        except httpx.HTTPError as error:
+            self._url = ""  # Sonraki dosyada yeniden açılır.
+            raise ValueError(
+                "Belge okuyucu (Tika) cevap vermiyor, biraz sonra yeniden dene."
+            ) from error
+        return response.content
+
+    def _started(self) -> str:
+        java, jar = installed()
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        folder = TemporaryDirectory(prefix="bot-tika-", ignore_cleanup_errors=True)
+        config = Path(folder.name, "tika.json")
+        config.write_text(json.dumps(_config(self._eyes.url)), encoding="utf-8")
+        command = [str(java), f"-Djava.io.tmpdir={folder.name}", "-jar", str(jar)]
+        command += ["-p", str(port), "-c", str(config)]
+        # Excel'deki sayılar 1.234,50 biçiminde gelsin, yoksa 1,234 yanlış okunabilir. Ortam
+        # değişkeniyle verilir: Tika dosyaları okuyan alt süreçlerine komuttaki ayarı geçirmiyor.
+        language = f"{os.environ.get('JAVA_TOOL_OPTIONS', '')} -Duser.language=tr -Duser.country=TR"
+        environment = {**os.environ, "JAVA_TOOL_OPTIONS": language}
+        with Path(folder.name, "tika.log").open("wb") as log:
+            process = subprocess.Popen(
+                command, cwd=jar.parent, env=environment, stdout=log, stderr=log
+            )
+
+        def stop() -> None:
+            process.terminate()
+            process.wait()
+            folder.cleanup()
+
+        atexit.register(stop)
+        url = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + _START_SECONDS
+        while time.monotonic() < deadline and process.poll() is None:
+            try:
+                httpx.get(f"{url}/version", timeout=2).raise_for_status()
+                return url
+            except httpx.HTTPError:
+                time.sleep(0.2)
+        raise ValueError("Belge okuyucu (Tika) açılamadı.")
+
+
+def _config(vision_url: str) -> dict[str, object]:
+    return {
+        "parsers": [
+            {"office-parser": {"includeMissingRows": True, "extractThumbnail": False}},
+            {"ooxml-parser": {"extractThumbnail": False}},
+            {"pdf-parser": {"ocr": {"strategy": "NO_OCR"}}},
+            {
+                "openai-vlm-parser": {
+                    "baseUrl": vision_url,
+                    "model": "sayfa",
+                    "timeoutMillis": int(_READ_SECONDS * 1000),
+                    "maxRetries": 0,
+                }
+            },
+            {"default-parser": {"exclude": ["tesseract-ocr-parser"]}},
+        ],
+        "pipes": {"numClients": PAGES_AT_ONCE},
+    }

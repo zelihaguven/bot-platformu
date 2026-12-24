@@ -139,16 +139,16 @@ function Reading({ part }: { part: Part }) {
         <table key={names}>
           <thead>
             <tr>
-              <th>{t.row}</th>
+              {rows[0]?.number && <th>{t.row}</th>}
               {rows[0]?.names.map((name, index) => (
                 <th key={index}>{name}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.number} className={row.marked ? "marked" : undefined}>
-                <td>{row.number}</td>
+            {rows.map((row, at) => (
+              <tr key={at} className={row.marked ? "marked" : undefined}>
+                {row.number && <td>{row.number}</td>}
                 {row.values.map((value, index) => (
                   <td key={index}>{value}</td>
                 ))}

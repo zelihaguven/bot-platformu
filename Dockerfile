@@ -5,6 +5,8 @@ WORKDIR /app
 ENV UV_LINK_MODE=copy
 COPY --chown=bot pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
+COPY src/bot/tika_install.py /tmp/
+RUN .venv/bin/python /tmp/tika_install.py
 COPY --chown=bot README.md ./
 COPY --chown=bot src src
 COPY --chown=bot db db

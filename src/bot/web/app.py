@@ -10,10 +10,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from bot.building import ICONS
 from bot.embedding import Embed
-from bot.ingest import readable_kinds
 from bot.marketplace import DESCRIPTION_LIMIT
 from bot.model import Model
 from bot.photo import PhotoModel
+from bot.reading import READABLE_KINDS
 from bot.voice import Voice
 from bot.web.api import (
     NAME_LIMIT,
@@ -55,7 +55,7 @@ def create_app(
         text_limit=TEXT_LIMIT,
         description_limit=DESCRIPTION_LIMIT,
         reason_limit=REASON_LIMIT,
-        upload_kinds=readable_kinds(),
+        upload_kinds=READABLE_KINDS,
         has_voice=voice is not None,
         has_photos=photos is not None,
         test_model=test_model,

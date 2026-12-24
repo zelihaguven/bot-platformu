@@ -9,6 +9,7 @@ from typing import Any
 import psycopg
 import pytest
 from openpyxl import Workbook, load_workbook
+from shared_tika import TIKA
 
 from bot.answering import Answer, AnswerKind, Sentence, Source, answer
 from bot.demo import load
@@ -190,7 +191,7 @@ def test_list_is_asked_to_a_real_bot_and_written(db: psycopg.Connection, tmp_pat
     def embed(texts: Sequence[str], purpose: str) -> list[list[float]]:
         return [[1.0] * 1024 for _ in texts]
 
-    load(db, embed)
+    load(db, TIKA, embed)
     ids = db.execute(
         "SELECT (SELECT id FROM users WHERE name = 'Deneme 1'), "
         "(SELECT id FROM bots WHERE name = 'Dikim botu')"

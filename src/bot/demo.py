@@ -8,7 +8,8 @@ import psycopg
 from bot.building import BotText, create_bot
 from bot.embedding import Embed, embedder
 from bot.ingest import add_document
-from bot.reading import TextLayerReader
+from bot.tika import LocalTika, Tika
+from bot.vision import Eyes
 
 _EXAMPLES = Path(__file__).parents[2] / "examples"
 # Adı, departmanı ve yönetici olup olmadığı.
@@ -45,7 +46,7 @@ _BOTS: tuple[tuple[str, str, str, str, str | None, tuple[str, ...]], ...] = (
 )
 
 
-def load(db: psycopg.Connection, embed: Embed) -> None:
+def load(db: psycopg.Connection, tika: Tika, embed: Embed) -> None:
     if db.execute("SELECT FROM users LIMIT 1").fetchone() is not None:
         raise ValueError("Veritabanında kullanıcı var; örnekler yalnız boş veritabanına yüklenir.")
     with db.transaction():
@@ -60,7 +61,7 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
                     db,
                     _EXAMPLES / file,
                     admin_id,
-                    TextLayerReader(),
+                    tika,
                     embed,
                     bot_id=bot_id,
                     visibility="department" if bot_department else "company",
@@ -71,7 +72,7 @@ def load(db: psycopg.Connection, embed: Embed) -> None:
 def main() -> None:
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         try:
-            load(db, embedder())
+            load(db, LocalTika(Eyes(None)), embedder())
         except ValueError as error:
             raise SystemExit(str(error)) from error
     print("Örnek kullanıcılar, botlar ve belgeler yüklendi.")

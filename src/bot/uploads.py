@@ -17,9 +17,10 @@ from psycopg.rows import class_row
 
 from bot.building import read_bot
 from bot.embedding import Embed
-from bot.ingest import add_document, readable_kinds
+from bot.ingest import add_document
 from bot.model import ModelUnavailable
-from bot.reading import PageReader
+from bot.reading import READABLE_KINDS
+from bot.tika import Tika
 
 type Visibility = Literal["private", "department", "company"]
 
@@ -80,7 +81,7 @@ def queue_upload(
     """Aynı adlı dosyanın sırada bekleyen ya da okunamamış hali varsa yenisi yerine geçer."""
     visibility, department = audience(db, user_id, bot_id, visibility)
     kind = Path(name).suffix.lower()
-    failure = None if kind in readable_kinds() else f"Bu dosya türü yüklenemiyor: {kind or name}"
+    failure = None if kind in READABLE_KINDS else f"Bu dosya türü yüklenemiyor: {kind or name}"
     with db.transaction():
         db.execute(
             "DELETE FROM uploads WHERE bot_id = %s AND name = %s "
@@ -128,7 +129,7 @@ def resume_uploads(db: psycopg.Connection) -> None:
     )
 
 
-def read_next(db: psycopg.Connection, reader: PageReader, embed: Embed) -> bool:
+def read_next(db: psycopg.Connection, tika: Tika, embed: Embed) -> bool:
     """Sıradaki dosyayı kütüphaneye geçirir; sıra boşsa yanlış döner. Bağlantı `autocommit` olmalı:
     okunduğu, okuma sürerken görünür."""
     row = db.execute(
@@ -148,7 +149,7 @@ def read_next(db: psycopg.Connection, reader: PageReader, embed: Embed) -> bool:
                 db,
                 path,
                 user_id,
-                reader,
+                tika,
                 embed,
                 bot_id=bot_id,
                 visibility=visibility,
@@ -167,14 +168,14 @@ def read_next(db: psycopg.Connection, reader: PageReader, embed: Embed) -> bool:
     return True
 
 
-def keep_reading(url: str, reader: PageReader, embed: Embed) -> None:
+def keep_reading(url: str, tika: Tika, embed: Embed) -> None:
     """Program açık kaldıkça sırayı okur. Veritabanı bağlantısı koparsa yeniden bağlanır."""
     while True:
         try:
             with psycopg.connect(url, autocommit=True) as db:
                 resume_uploads(db)
                 while True:
-                    if not read_next(db, reader, embed):
+                    if not read_next(db, tika, embed):
                         time.sleep(_PAUSE)
         except psycopg.OperationalError as error:
             _log.warning("Yükleme sırasına ulaşılamadı, yeniden denenecek: %s", error)
