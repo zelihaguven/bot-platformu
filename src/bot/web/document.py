@@ -133,10 +133,10 @@ def read_page_image(db: psycopg.Connection, user_id: int, bot_id: int, chunk_id:
 def _picture(
     db: psycopg.Connection, here: Source, cited: int, quotes: Sequence[str]
 ) -> Picture | None:
-    """Alıntı metin katmanındaysa cümlenin, yalnız resimdeyse parçanın yükleme sırasında bulunan
+    """Alıntı metin katmanındaysa cümlenin, yalnız resimdeyse dayanılan tablo satırının
     yeri işaretlenir."""
     row = db.execute(
-        "SELECT f.content FROM document_files f JOIN chunks c USING (document_id) "
+        "SELECT f.content, c.band FROM document_files f JOIN chunks c USING (document_id) "
         "WHERE document_id = %s AND c.id = %s AND lower(f.name) LIKE ANY(%s)",
         (here.document_id, cited, _PAGE_FILES),
     ).fetchone()
@@ -144,6 +144,9 @@ def _picture(
         return None
     with open_page(row[0], here.page) as page:
         marks = [area for quote in quotes for area in page.find(quote)]
+        if quotes and not marks and row[1]:
+            top, bottom = row[1]
+            marks = [Area(0, top, 1, bottom - top)]
         return Picture(*page.size(), marks)
 
 

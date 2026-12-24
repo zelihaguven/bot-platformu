@@ -87,11 +87,14 @@ def test_a_missing_answer_tells_where_it_was_lost(
 
 def test_a_wrong_answer_with_a_warning_is_counted_apart() -> None:
     sure = _answer("Bel 43 cm.")
-    read_from_picture = replace(
-        sure.sentences[0], source=replace(sure.sentences[0].source, numbers_unconfirmed=True)
+    doubtful = replace(
+        sure.sentences[0],
+        source=replace(
+            sure.sentences[0].source, text="Bel 43 cm | (okunamadı)", numbers_unconfirmed=True
+        ),
     )
-    first = replace(sure, sentences=(read_from_picture, sure.sentences[0]))
-    later = replace(sure, sentences=(sure.sentences[0], read_from_picture))
+    first = replace(sure, sentences=(doubtful, sure.sentences[0]))
+    later = replace(sure, sentences=(sure.sentences[0], doubtful))
 
     assert outcome_of(QUESTION, first) is Outcome.WARNED_WRONG
     assert outcome_of(QUESTION, later) is Outcome.WRONG

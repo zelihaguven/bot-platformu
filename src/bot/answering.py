@@ -16,6 +16,7 @@ from bot.embedding import Embed, question_vectors
 from bot.model import Model, ModelUnavailable, NoInternet
 from bot.tables import CELL_SEPARATOR
 from bot.text import numbers_in, product_codes
+from bot.vision import UNREAD_MARK
 
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
@@ -27,8 +28,9 @@ _CANDIDATES = 60
 """Aramanın verebildiği en çok parça: anlamla 30, kelimeyle 30."""
 _WHOLE_TABLE = 40
 """Bundan çok parçalı yer bütün gitmez, yalnız bulunan satırları gider: uzun Excel sayfası."""
-_SENT_LIMIT = 100
-"""Bir aramadan modele giden en çok parça; tablolar buna sığdıkça bütün gider."""
+_SENT_LIMIT = 40
+"""Bir aramadan modele giden en çok parça; tablolar buna sığdıkça bütün gider. 32 gerçek
+soruda 100 yerine 40 parça gidince doğru değer aynı sorularda gitti, metin %40 azaldı."""
 _SHOWN_WITHOUT_ANSWER = 3
 """Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
 _PROMPTS = Path(__file__).parent / "prompts"
@@ -58,7 +60,7 @@ class Source:
     document_id: int
     chunk_id: int
     numbers_unconfirmed: bool
-    """Değer yalnız sayfanın resminden okundu; sesli okunmaz, ekranda uyarıyla gösterilir."""
+    """Değer yalnız sayfanın resminden okundu."""
 
     @property
     def place(self) -> str:
@@ -78,7 +80,12 @@ class Sentence:
 
     @property
     def unconfirmed(self) -> bool:
-        """Sayısı yalnız sayfanın resminden okundu: yanlış okunmuş olabilir, ekranda uyarı taşır."""
+        """Dayandığı yerde okunamayan bir değer var: komşusu da yanlış okunmuş olabilir."""
+        return self.from_picture and UNREAD_MARK in self.source.text
+
+    @property
+    def from_picture(self) -> bool:
+        """Sayısı yalnız sayfanın resminden okundu; ekranda not olur, sesli okunmaz."""
         return self.source.numbers_unconfirmed and bool(numbers_in(f"{self.text} {self.quote}"))
 
 

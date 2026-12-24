@@ -322,14 +322,32 @@ def _read_the_scan(db: psycopg.Connection, header: list[str], rows: list[list[st
     read_again(db, row[0], TIKA, fake_embed)
 
 
-def test_value_read_from_a_scan_is_shown_but_not_read_aloud(filled: psycopg.Connection) -> None:
-    _read_the_scan(filled, ["Olcu", "M"], [["Bel (cm)", "42"]])
+@pytest.mark.parametrize(("hip", "doubtful"), [("50", False), ("(okunamadı)", True)])
+def test_a_scan_is_warned_about_only_where_something_could_not_be_read(
+    filled: psycopg.Connection, hip: str, doubtful: bool
+) -> None:
+    _read_the_scan(filled, ["Olcu", "M", "L"], [["Bel (cm)", "42", hip]])
 
     answer = _answer(filled, "M beden bel kaç cm?", "Taranmış föy botu")
 
     assert answer["kind"] == "answer" and "42" in answer["text"]
-    assert [sentence["unconfirmed"] for sentence in answer["sentences"]] == [True]
+    assert [(s["unconfirmed"], s["from_picture"]) for s in answer["sentences"]] == [
+        (doubtful, True)
+    ]
     assert answer["speech"] == ["Değer ekranda gösteriliyor."]
+
+
+def test_the_cited_row_of_a_scan_is_marked_on_the_page(filled: psycopg.Connection) -> None:
+    rows = [["100", "250", "Bel (cm)", "42"], ["250", "300", "Kalça (cm)", "50"]]
+    _read_the_scan(filled, ["@üst", "@alt", "Olcu", "M"], rows)
+
+    answer = _answer(filled, "M beden bel kaç cm?", "Taranmış föy botu")
+    (place,) = answer["places"]
+    asked = {"chunk": place["chunk_id"], "cited": place["chunk_id"], "quotes": place["quotes"]}
+    part = _post(filled, "source", asked, bot="Taranmış föy botu").json()
+
+    assert "100" not in str(part["passages"]) and "@" not in str(part["passages"])
+    assert part["picture"]["marks"] == [pytest.approx([0, 0.1, 1, 0.15])]
 
 
 def test_recording_becomes_text_without_touching_the_disk(

@@ -83,6 +83,7 @@ export const turkish = {
   noAnswer: "Cevap alınamadı. Yeniden sormayı dene.",
   understood: (question: string) => `Şunu anladım: ${question}`,
   unconfirmed: "Doğrulanamadı, kaynaktan kontrol et",
+  fromPicture: "Resimden okundu",
   generalKnowledge: "Genel bilgi, belgeye dayanmaz",
   withheld: "Bu botun asıl halinde yetkin dışında belgeler var, cevap onlarda olabilir",
   absentCodes: (codes: string) => `Sorduğun ${codes} bu kaynakta yazmıyor, kontrol et`,

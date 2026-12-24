@@ -44,7 +44,7 @@ export type Place = { title: string; place: string; chunk_id: number; quotes: st
 export type Answer = {
   kind: "answer" | "clarify" | "unclear" | "not_found" | "unreadable" | "general" | "about";
   text: string;
-  sentences: { text: string; unconfirmed: boolean }[];
+  sentences: { text: string; unconfirmed: boolean; from_picture: boolean }[];
   places: Place[];
   // Cevap bulunamadıysa bakılabilecek yakın yerler.
   nearby: Place[];

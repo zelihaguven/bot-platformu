@@ -192,7 +192,7 @@ yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`
 `frontend/src/MarketScreen.tsx`, ekranda görünen ad `frontend/src/turkish.ts` içindedir.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
-dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfa işaretsiz açılır. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
+dayanılan cümle resmin üstünde işaretlidir. Taranmış sayfada, resmi okuyan modelin yazdığı yere göre tablo satırı işaretlenir; tablo dışındaki yazı işaretsizdir. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan
 aslından o an üretilir, tarayıcıda saklanmaz. Excel ve Word okunmuş metin ya da tablo olarak açılır.
 
 Renk ve ölçüler `style.css` başındaki tek blokta durur. Yazı tipi ve ikonların lisansları

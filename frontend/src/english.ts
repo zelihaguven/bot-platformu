@@ -86,6 +86,7 @@ export const english: typeof turkish = {
   noAnswer: "No answer came. Try asking again.",
   understood: (question) => `I understood: ${question}`,
   unconfirmed: "Not confirmed, check it in the source",
+  fromPicture: "Read from a picture",
   generalKnowledge: "General knowledge, not based on a document",
   withheld: "The original of this bot has documents you may not see, the answer could be in them",
   absentCodes: (codes) => `${codes} from your question is not in this source, check it`,

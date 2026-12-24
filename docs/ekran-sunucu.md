@@ -32,7 +32,8 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 
 Hata kodları: `no_internet`, `no_service`, `failed`. Durdurmak için bağlantı kesilir.
 
-`answer` alanları: `kind` (`AnswerKind`), `text`, `sentences` (`text`, `unconfirmed`), `places` ve
+`answer` alanları: `kind` (`AnswerKind`), `text`, `sentences` (`text`, `unconfirmed`: kaynağında okunamayan
+yer var, uyarı; `from_picture`: sayısı sayfanın resminden okundu, not), `places` ve
 `nearby` (`CitedPlace`), `understood`, `question`, `absent_codes`, `documents_withheld`, `speech`,
 `documents`. `nearby` yalnız `not_found`ta, `documents` (belge adları) yalnız `about`ta doludur.
 Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer.text`; `kind`
