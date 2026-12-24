@@ -1,45 +1,36 @@
-"""Ekranın uygulaması ve soru sorma sayfası. Bot, belge izni ve cevap kuralları burada
-yinelenmez; veritabanındaki fonksiyonlar ve `answer` çağrılır. Soru ve cevap kaydedilmez."""
+"""Ekranın uygulaması. Ana ekran ve sohbet React sayfasıdır (frontend/), verisini `api.py` verir;
+bot formu ve marketplace sunucuda yazılan sayfalardır."""
 
-import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated, Literal
 
-from fastapi import APIRouter, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bot.answering import Earlier, Unanswered, answer
 from bot.building import ICONS
 from bot.embedding import Embed
 from bot.marketplace import DESCRIPTION_LIMIT
 from bot.model import Model
 from bot.photo import PhotoModel
 from bot.reading import PageReader
-from bot.routing import bots_for
-from bot.sharing import mark_opened
-from bot.spoken import speech
 from bot.voice import Voice
 from bot.web.api import QUESTION_LIMIT, Options, api_routes
 from bot.web.building import NAME_LIMIT, TEXT_LIMIT, BuildingPages
-from bot.web.document import read_page_image, read_part
+from bot.web.document import read_page_image
 from bot.web.marketplace import REASON_LIMIT, MarketplacePages
 from bot.web.photo import photo_routes
-from bot.web.places import Connect, cited_places, unanswered_message
-from bot.web.sidebar import read_sidebar
+from bot.web.places import Connect
 from bot.web.voice import voice_routes
 
 HOST = "127.0.0.1"
 _FOLDER = Path(__file__).parent
+_BUILT = _FOLDER / "built"
+"""frontend/ klasörünün derlenmiş hali; ana ekran ve sohbet buradan açılır."""
 MARKET = {"name": "Marketplace", "to": "Marketplace'e"}
 """Ekranda görünen ad ve "nereye" hali; ad değişirse yalnız burası değişir."""
-_log = logging.getLogger(__name__)
-
-Question = Annotated[str, Form(min_length=1, max_length=QUESTION_LIMIT)]
-EarlierText = Annotated[str, Form(max_length=QUESTION_LIMIT)]
 
 
 def create_app(
@@ -56,11 +47,9 @@ def create_app(
     # Başka bir sitenin kendi alan adını bu bilgisayara yönlendirip ekranı okumasını engeller.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[HOST, "localhost"])
     app.mount("/static", StaticFiles(directory=_FOLDER / "static"), name="static")
+    app.mount("/assets", StaticFiles(directory=_BUILT / "assets"), name="assets")
     templates = Jinja2Templates(directory=_FOLDER / "templates")
-    templates.env.globals["test_model"] = test_model
     templates.env.globals["market"] = MARKET
-    templates.env.globals["has_voice"] = voice is not None
-    templates.env.globals["has_photos"] = photos is not None
     options = Options(
         icons=ICONS,
         question_limit=QUESTION_LIMIT,
@@ -73,7 +62,6 @@ def create_app(
         test_model=test_model,
     )
     app.include_router(api_routes(connect, embed, model, options))
-    app.include_router(find_bot_routes(connect, embed))
     app.include_router(photo_routes(photos))
     if voice:
         app.include_router(voice_routes(voice))
@@ -83,69 +71,9 @@ def create_app(
     _guard(app, templates)
 
     @app.get("/")
-    def page(request: Request, user: int | None = None, bot: int | None = None) -> HTMLResponse:
-        with connect() as db:
-            mark_opened(db, user, bot)
-            side = read_sidebar(db, user)
-        chosen = next((item for item in side.bots if item.id == bot), None)
-        return templates.TemplateResponse(
-            request,
-            "talk.html" if chosen else "home.html",
-            {"side": side, "bot": chosen, "question_limit": QUESTION_LIMIT},
-        )
-
-    @app.post("/ask")
-    def ask(
-        request: Request,
-        user: Annotated[int, Form()],
-        bot: Annotated[int, Form()],
-        question: Question,
-        earlier_question: EarlierText = "",
-        earlier_reply: EarlierText = "",
-        clarifying: Annotated[bool, Form()] = False,
-    ) -> HTMLResponse:
-        earlier = (
-            Earlier(earlier_question, earlier_reply, clarifying)
-            if earlier_question and earlier_reply
-            else None
-        )
-        try:
-            with connect() as db:
-                reply = answer(db, user, bot, question, embed, model, earlier)
-        except Unanswered as error:
-            _log.warning("Model cevap vermedi: %s", error)
-            return templates.TemplateResponse(
-                request,
-                "error.html",
-                {"message": unanswered_message(error), "places": cited_places(error.look_at)},
-                status_code=503,
-            )
-        return templates.TemplateResponse(
-            request,
-            "answer.html",
-            {
-                "reply": reply,
-                "places": cited_places([(s.source, s.quote) for s in reply.sentences]),
-                "speech": speech(reply),
-                "question_limit": QUESTION_LIMIT,
-            },
-        )
-
-    @app.post("/source")
-    def source(
-        request: Request,
-        user: Annotated[int, Form()],
-        bot: Annotated[int, Form()],
-        chunk: Annotated[int, Form()],
-        quote: Annotated[list[str], Form()] = [],  # noqa: B006
-        cited: Annotated[int | None, Form()] = None,
-    ) -> HTMLResponse:
-        # Alıntı adreste durup sunucu günlüğüne düşmesin diye POST.
-        with connect() as db:
-            part = read_part(db, user, bot, chunk, quote, cited)
-        return templates.TemplateResponse(
-            request, "document.html", {"part": part, "user": user, "bot": bot}
-        )
+    def page() -> FileResponse:
+        # Dosya adları içeriğe göre değişir; hangisinin geçerli olduğunu bu sayfa söyler.
+        return FileResponse(_BUILT / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/page-image")
     def page_image(user: int, bot: int, chunk: int) -> Response:
@@ -177,17 +105,3 @@ def _guard(app: FastAPI, templates: Jinja2Templates) -> None:
         return templates.TemplateResponse(
             request, "error.html", {"message": f"{error}."}, status_code=403
         )
-
-
-def find_bot_routes(connect: Connect, embed: Embed) -> APIRouter:
-    routes = APIRouter()
-
-    @routes.post("/find-bot")
-    def find_bot(
-        user: Annotated[int, Form()], question: Question
-    ) -> dict[Literal["bots"], list[int]]:
-        """Ana ekrandaki sorunun gideceği bot; birden çoksa kişi seçer, boşsa bulunamadı."""
-        with connect() as db:
-            return {"bots": bots_for(db, user, question, embed)}
-
-    return routes

@@ -83,16 +83,13 @@ def test_shared_bot_shows_its_sender_and_is_new_until_opened(
     _create(client, to)
     shared = next(bot for bot in _bots(db, "Bora") if bot.shared_by)
 
-    home = client.get("/", params={"user": to}).text
-    mine, group = home.split("<h2>Seninle paylaşılanlar</h2>")
-    assert shared.shared_by == "Ayşe" and "Yeni geldi" not in mine
-    assert group.index("Ayşe") < group.index("Yeni geldi")
-    assert "Seninle paylaşılanlar" not in client.get("/", params={"user": sender}).text
+    assert (shared.shared_by, shared.unopened) == ("Ayşe", True)
+    assert not any(bot.shared_by for bot in _bots(db, "Ayşe"))
 
-    client.get("/", params={"user": sender, "bot": shared.id})
-    assert "Yeni geldi" in client.get("/", params={"user": to}).text
-    opened = client.get("/", params={"user": to, "bot": shared.id}).text
-    assert "Yeni geldi" not in opened and "Ayşe paylaştı" in opened
+    client.get("/api/home", params={"user": sender, "bot": shared.id})
+    assert any(bot.unopened for bot in _bots(db, "Bora"))
+    client.get("/api/home", params={"user": to, "bot": shared.id})
+    assert not any(bot.unopened for bot in _bots(db, "Bora"))
 
 
 def test_only_an_own_bot_has_a_share_page(db: psycopg.Connection, client: TestClient) -> None:
@@ -112,19 +109,12 @@ def test_company_bot_is_offered_as_a_copy_and_the_copy_opens_for_editing(
     bot = create_bot(db, int(_user(db, "Yönetici")), text, company=True)
     user = _user(db, "Yönetici")
 
-    talk = client.get("/", params={"user": user, "bot": bot}).text
-    assert f'action="/bots/{bot}/copy"' in talk and "/share?" not in talk
-    assert (
-        f"/bots/{bot}?user"
-        not in client.get("/", params={"user": _user(db, "Bora"), "bot": bot}).text
-    )
+    assert [bot.editable for bot in _bots(db, "Bora")] == [False]
 
     opened = client.post(f"/bots/{bot}/copy", data={"user": user})
     assert opened.status_code == 200 and opened.url.path != f"/bots/{bot}"
     assert "Kısa yaz." in opened.text and "Şirket botu kopyası" in opened.text
     assert opened.text.count(f'href="{opened.url.path}/share?user={user}"') == 2
-    kept = client.get("/", params={"user": user, "bot": opened.url.path.split("/")[-1]}).text
-    assert "/share?" in kept and "/copy" not in kept
 
 
 def test_deleting_a_company_bot_warns_that_everyone_loses_it(

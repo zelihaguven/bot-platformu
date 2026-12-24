@@ -12,7 +12,7 @@ const DICTATION_LIMIT_MS = 60_000;
 
 export class NoMicrophone extends Error {}
 
-async function openStream(options) {
+async function openStream(options: MediaTrackConstraints | true): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: options });
   } catch {
@@ -20,11 +20,11 @@ async function openStream(options) {
   }
 }
 
-const closeStream = (stream) => stream.getTracks().forEach((track) => track.stop());
+const closeStream = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
 
-function record(stream) {
+function record(stream: MediaStream): () => Promise<Blob> {
   const recorder = new MediaRecorder(stream);
-  const parts = [];
+  const parts: Blob[] = [];
   recorder.addEventListener("dataavailable", (event) => parts.push(event.data));
   const stopped = new Promise((resolve) => recorder.addEventListener("stop", resolve));
   recorder.start();
@@ -35,7 +35,7 @@ function record(stream) {
   };
 }
 
-export async function transcribe(audio) {
+export async function transcribe(audio: Blob): Promise<string> {
   // Tür açıkça verilir; kayıt form yerine olduğu gibi gider ve sunucuda diske düşmez.
   const response = await fetch("/transcribe", {
     method: "POST",
@@ -47,7 +47,7 @@ export async function transcribe(audio) {
 }
 
 // Dönen işlev kaydı bitirir. Süre dolunca ya da mikrofon çıkarılınca onLimit çağrılır.
-export async function startDictation(onLimit) {
+export async function startDictation(onLimit: () => void): Promise<() => Promise<Blob>> {
   const stream = await openStream(true);
   const stop = record(stream);
   const limit = setTimeout(onLimit, DICTATION_LIMIT_MS);
@@ -76,7 +76,7 @@ export class SpeechDetector {
   }
 
   // Söz bitince true döner.
-  step(level, ms) {
+  step(level: number, ms: number): boolean {
     this.noise = level < this.noise ? level : this.noise + (level - this.noise) * NOISE_RISE;
     const loud = level > Math.max(MIN_THRESHOLD, this.noise * NOISE_FACTOR);
     if (!this.heard) {
@@ -90,6 +90,8 @@ export class SpeechDetector {
     return this.silence >= END_SILENCE_MS || this.elapsed >= MAX_UTTERANCE_MS;
   }
 }
+
+export type Microphone = Awaited<ReturnType<typeof openMicrophone>>;
 
 export async function openMicrophone() {
   const stream = await openStream({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
@@ -105,7 +107,7 @@ export async function openMicrophone() {
   };
   return {
     // Bir söz bitince kaydını, iptal edilince null döndürür. finish ile sessizlik beklenmez.
-    async listen({ onLevel, cancelled, finish }) {
+    async listen(onLevel: (level: number) => void, cancelled: AbortSignal, finish: AbortSignal): Promise<Blob | null> {
       let detector = new SpeechDetector();
       let stop = record(stream);
       while (!cancelled.aborted) {
@@ -131,35 +133,35 @@ export async function openMicrophone() {
   };
 }
 
-async function fetchSpeech(text, signal) {
+async function fetchSpeech(text: string, signal: AbortSignal): Promise<Blob> {
   const response = await fetch("/speak", { method: "POST", body: new URLSearchParams({ text }), signal });
   if (!response.ok) throw new Error();
   return response.blob();
 }
 
-function play(blob, signal) {
+function play(blob: Blob, signal: AbortSignal): Promise<void> {
   const url = URL.createObjectURL(blob);
   const player = new Audio(url);
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     signal.addEventListener("abort", () => {
       player.pause();
       resolve();
     });
-    player.addEventListener("ended", resolve);
+    player.addEventListener("ended", () => resolve());
     player.addEventListener("error", reject);
     player.play().catch(reject);
   }).finally(() => URL.revokeObjectURL(url));
 }
 
 // Bütün cümleler aynı anda istenir, sırayla çalınır: ilki gelir gelmez okuma başlar.
-export async function speak(texts, signal, onStart) {
+export async function speak(texts: string[], signal: AbortSignal, onStart: () => void): Promise<void> {
   const sounds = texts.map((text) => fetchSpeech(text, signal));
   sounds.forEach((sound) => sound.catch(() => {}));
   for (const sound of sounds) {
     const blob = await sound.catch((error) => {
       if (!signal.aborted) throw error;
     });
-    if (signal.aborted) return;
+    if (signal.aborted || !blob) return;
     onStart();
     await play(blob, signal);
   }

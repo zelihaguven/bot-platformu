@@ -120,7 +120,7 @@ def test_page_asks_for_the_bot(db: psycopg.Connection, ayse: int) -> None:
     )
     client = TestClient(app, base_url="http://localhost")
 
-    reply = client.post("/find-bot", data={"user": ayse, "question": "iğne ne zaman değişir"})
+    reply = client.post(f"/api/find-bot?user={ayse}", json={"question": "iğne ne zaman değişir"})
 
     assert reply.json() == {"bots": [needle]}
-    assert client.post("/find-bot", data={"user": ayse, "question": ""}).status_code == 422
+    assert client.post(f"/api/find-bot?user={ayse}", json={"question": ""}).status_code == 422

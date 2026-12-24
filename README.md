@@ -19,6 +19,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
+- `frontend/`: ana ekran ve sohbet, React ile; derlenmiş hali `src/bot/web/built/` içinde durur
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
 - `src/bot/update.py`, `db/updates/`: eski veritabanını verisi silinmeden günceller, önce yedek alır
@@ -116,7 +117,21 @@ uv run python -m bot.web    # http://localhost:8000
 
 Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı ekranda seçilir. Soru ve
 cevap sunucuda kaydedilmez. Botun eski sohbeti yalnız o tarayıcıda, kişi ve bot başına son 30 soruyla
-durur; üstteki çöp kutusu siler (`static/chats.js`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
+durur; üstteki çöp kutusu siler (`frontend/src/chats.ts`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
+
+Ana ekran ve sohbet React ile yazılıdır. Derlenmiş hali repoda durduğu için ekranı açmaya Node
+gerekmez; yalnız `frontend/` değiştirilince gerekir (Node 22 ya da yenisi):
+
+```sh
+cd frontend
+npm ci
+npm run dev     # http://localhost:5173, sunucu 8000'de açıkken; kaydedince ekran yenilenir
+npm run check   # biçim, testler ve derleme; derlenen dosyalar da commit edilir
+```
+
+Ekrandaki bütün yazılar `frontend/src/texts.ts` içindedir. Sunucuyla konuşma biçimi
+`docs/ekran-sunucu.md` içinde yazar. Bot formu, paylaşma ve marketplace sayfaları şimdilik sunucuda yazılır
+(`src/bot/web/templates/`).
 
 Ana ekranda bot seçilmez: soru, belgesi en çok uyan botun sohbetinde açılır (`src/bot/routing.py`).
 Birkaç bot uyuyorsa ya da hiçbiri uymuyorsa kişi listeden seçer. Sorunun altındaki "Başka bota sor"
@@ -159,4 +174,4 @@ sesli okunmaz, "Değer ekranda gösteriliyor" denir. Söz bitince ya da bota dok
 
 Fotoğraf düğmesi etiket, föy ya da makine ekranındaki yazıyı soru kutusuna getirir; soran kişi düzeltip
 gönderir, cevap yine belgelerden gelir. Fotoğraf tarayıcıda küçültülür, konum bilgisi düşer, sunucuda
-saklanmaz. Fotoğrafta görünen kusuru yorumlamaz. Kod: `src/bot/photo.py`, `static/photo.js`.
+saklanmaz. Fotoğrafta görünen kusuru yorumlamaz. Kod: `src/bot/photo.py`, `frontend/src/photo.ts`.
