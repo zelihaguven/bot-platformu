@@ -124,14 +124,14 @@ def test_a_bad_file_does_not_stop_the_others(
     client: TestClient, owner: str, tmp_path: Path
 ) -> None:
     page = _create(client, owner)
-    broken, unknown = tmp_path / "Bozuk.pdf", tmp_path / "not.txt"
+    broken, unknown = tmp_path / "Bozuk.pdf", tmp_path / "not.zip"
     broken.write_bytes(b"pdf")
     unknown.write_bytes(b"metin")
     good = make_pdf(tmp_path / "Kitap.pdf", [[LONG] * 4])
 
     html = _upload(client, page, owner, broken, unknown, good, visibility="private")
 
-    assert "açılamadı: Bozuk.pdf" in html and "yüklenebilir: not.txt" in html
+    assert "açılamadı: Bozuk.pdf" in html and "yüklenemiyor: not.zip" in html
     assert "<p>Kitap</p>" in html
 
 

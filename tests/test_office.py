@@ -183,7 +183,7 @@ def test_uploaded_excel_row_and_word_section_are_shown_as_the_place(
     ]
 
 
-@pytest.mark.parametrize("name", ["a.xlsx", "a.docx", "a.txt"])
+@pytest.mark.parametrize("name", ["a.xlsx", "a.docx", "a.zip"])
 def test_unreadable_file_is_refused(db: psycopg.Connection, tmp_path: Path, name: str) -> None:
     (tmp_path / name).write_text("bozuk")
 

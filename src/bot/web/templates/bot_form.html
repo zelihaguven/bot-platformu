@@ -127,7 +127,7 @@
       <input type="hidden" name="user" value="{{ side.user.id }}">
       <input type="file" name="files" multiple required accept="{{ upload_kinds | join(",") }}"
         aria-label="Dosyalar">
-      <p class="note">PDF, Word{{ ", PowerPoint" if ".pptx" in upload_kinds }} ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.</p>
+      <p class="note">PDF, Word, Excel{{ ", PowerPoint" if ".pptx" in upload_kinds }}, metin ya da resim. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.</p>
       {% if bot.company %}
       <p class="note">Görebilecekler: {{ bot.department ~ " departmanı" if bot.department else "şirketteki herkes" }}</p>
       {% else %}
