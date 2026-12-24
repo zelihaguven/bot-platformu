@@ -34,13 +34,23 @@ yönetici yetkisi ister. Komutlar bash içindir; PowerShell'de `export A=b` yeri
 
 ```sh
 export POSTGRES_PASSWORD=<bir şifre seç>
-docker compose up -d
+docker compose up -d db
 uv sync
 export DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@localhost/bot
 ```
 
 Aşağıdaki komutların hepsi (`bot.ingest`, `bot.demo`, `bot.web`, `bot.ask`, `bot.update`)
 `DATABASE_URL` ister.
+
+Ekran da container'da çalışır; o zaman bilgisayarda `uv` gerekmez:
+
+```sh
+docker compose up -d --build                         # http://localhost:8000
+docker compose exec app python -m bot.demo           # yalnız ilk seferde, örnek veri
+```
+
+Vektör modeli ilk açılışta iner ve `models` biriminde kalır. GPU gerekmez. Container yalnız çalıştığı
+bilgisayardan açılır: giriş eklenmeden `ports` satırı değiştirilmemelidir.
 
 Testler ayrı ve boş bir veritabanında çalışır; tabloları kendileri kurar ve sonunda geri alır:
 
