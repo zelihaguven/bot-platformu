@@ -24,8 +24,5 @@
   {% if reply.absent_codes %}
   <p class="unread">Sorduğun {{ reply.absent_codes | join(", ") }} bu kaynakta yazmıyor, kontrol et</p>
   {% endif %}
-  {% if kind == "answer" and reply.removed %}
-  <p class="unread">{{ reply.removed | length }} cümle doğrulanamadığı için gösterilmedi</p>
-  {% endif %}
   {{ sources(places) }}
 </div>

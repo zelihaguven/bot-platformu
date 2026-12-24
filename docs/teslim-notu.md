@@ -51,9 +51,10 @@ cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
   silinirse hepsinde değişir.
 - **Model isteği yalnız veri saklamayan sağlayıcıya gider.** Seçim `model.OpenRouterClient` içindedir;
   uygun sağlayıcı yoksa istek gönderilmez.
-- **Kaynakta olmayan cümle gösterilmez.** Alıntısı kaynakta ya da sayısı alıntıda bulunmayan, birimi
-  ya da toleransı değişen, değeri başka satırın ya da bedenin olan cümle gizlenir. Kaç cümlenin
-  gizlendiği yazar; cevabın kendisi gizlendiyse bot "Doğrulayamadım" der ve kaynağı açar.
+- **Her cümle kaynağıyla gösterilir, içeriği denetlenmez.** Alıntı ve sayıyı kaynakla karşılaştıran
+  kod, gerçek modelle ölçülünce doğru cevapların çoğunu da gizlediği için şimdilik kaldırıldı (git
+  geçmişinde `verifying.py`, `cell_bond.py`). Yerine hakem, yani cevaba bakan ikinci bir model
+  gelebilir; `bot.measuring` hakemin etkisini ölçer.
 - **Sorulan ürün kodu kaynakta yazmıyorsa cevap uyarıyla gösterilir.**
 - **Modele ulaşılamazsa bulunan yerler yine gösterilir.** Arama bu bilgisayarda çalışır.
 

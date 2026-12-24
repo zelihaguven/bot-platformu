@@ -10,7 +10,6 @@ import pytest
 from bot.answering import (
     NOT_FOUND_TEXT,
     UNCLEAR_TEXT,
-    UNCONFIRMED_TEXT,
     UNREADABLE_TEXT,
     Answer,
     AnswerKind,
@@ -18,9 +17,7 @@ from bot.answering import (
     answer,
 )
 from bot.ask import as_text
-from bot.cell_bond import names_in
 from bot.model import ModelUnavailable
-from bot.verifying import problems
 
 TEXT = "Needles must be changed once every 24 hours. Sensitivity is set at 1.0 mm."
 SECRET = "Secret needle price is 99 USD."
@@ -153,40 +150,26 @@ def test_bot_with_only_hidden_documents_says_not_found_without_the_model(
     assert (reply.kind, reply.text) == (AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
 
 
-@pytest.mark.parametrize(
-    "statement",
-    [
-        (1, "once every 24 hours", "48 saatte bir."),
-        (1, "once every 12 hours", "12 saatte bir."),
-        (7, "once every 24 hours", "24 saatte bir."),
-        (1, "", "Düzenli olarak."),
-    ],
-    ids=["sayı alıntıda yok", "alıntı kaynakta yok", "kaynak yok", "alıntı boş"],
-)
-def test_unsupported_answer_gives_way_to_its_source(
-    filled: psycopg.Connection, statement: tuple[int, str, str]
-) -> None:
-    reply = _ask(filled, ScriptedModel(said(statement)))
-
-    assert (reply.kind, reply.text) == (AnswerKind.UNCONFIRMED, UNCONFIRMED_TEXT)
-    assert reply.removed == (statement[2],)
-    # Yalnız gerçekten kaynakta geçen alıntı işaretlenebilir.
-    quote = statement[1] if statement[:2] == (1, "once every 24 hours") else ""
-    assert [(source.title, marked) for source, marked in reply.look_at] == [("El kitabı", quote)]
-
-
-def test_an_answer_without_sentences_is_not_called_unconfirmed(
+def test_every_sentence_is_shown_with_the_source_the_model_gave(
     filled: psycopg.Connection,
 ) -> None:
+    first = (1, "set at 1.0 mm", "Hassasiyet 1,0 mm.")
+    unlike_its_quote = (1, "başka söz", "En fazla 1,2 mm.")
+
+    reply = _ask(filled, ScriptedModel(said(first, unlike_its_quote)))
+
+    assert reply.text == "Hassasiyet 1,0 mm. En fazla 1,2 mm."
+    assert [sentence.source.title for sentence in reply.sentences] == ["El kitabı"] * 2
+
+
+def test_an_answer_without_sentences_is_not_found(filled: psycopg.Connection) -> None:
     assert _ask(filled, ScriptedModel(said())).kind is AnswerKind.NOT_FOUND
 
 
-def test_only_the_unsupported_extra_sentence_is_dropped(filled: psycopg.Connection) -> None:
-    good = (1, "set at 1.0 mm", "Hassasiyet 1,0 mm.")
-    bad = (1, "set at 1.0 mm", "En fazla 1,2 mm.")
-
-    assert _ask(filled, ScriptedModel(said(good, bad))).text == "Hassasiyet 1,0 mm."
-    assert _ask(filled, ScriptedModel(said(bad, good))).kind is AnswerKind.UNCONFIRMED
+@pytest.mark.parametrize("number", [0, 7])
+def test_a_source_that_was_not_sent_is_an_error(filled: psycopg.Connection, number: int) -> None:
+    with pytest.raises(ModelUnavailable):
+        _ask(filled, ScriptedModel(said((number, "once every 24 hours", "24 saatte bir."))))
 
 
 def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
@@ -237,26 +220,6 @@ def test_a_reply_in_the_wrong_shape_is_an_error(filled: psycopg.Connection) -> N
         _ask(filled, ScriptedModel({"kind": "answer"}))
 
 
-@pytest.mark.parametrize(
-    ("text", "quote", "supported"),
-    [
-        ("Pay 5 mm.", "5 mm", False),
-        ("Pay 15 mm.", "15 mm", True),
-        ("Pay 15 cm.", "15 mm", False),
-        ("Tolerans 1,5 cm.", "tolerance (cm): 1.5", True),
-        ("Tolerans 5 cm.", "5", False),
-        ("Pay 3 mm.", "seam allowance", False),
-        ("Föy 3 belgesine göre pay 15 mm.", "15 mm", True),
-    ],
-)
-def test_sentence_keeps_the_value_and_unit_of_its_quote(
-    text: str, quote: str, supported: bool
-) -> None:
-    source = "The seam allowance is 15 mm, tolerance (cm): 1.5"
-
-    assert (not problems(text, quote, source, "Föy 3", "", names_in([source], ""), {})) is supported
-
-
 FOLLOW_UP = Earlier("İğne ne zaman değişir?", "En geç 24 saatte bir.")
 
 
@@ -269,13 +232,6 @@ def test_a_follow_up_is_understood_with_the_question_before_it(filled: psycopg.C
     ((_, user, _),) = model.calls
     assert all(text in user for text in (FOLLOW_UP.question, FOLLOW_UP.reply, "peki dedektör?"))
     assert (reply.text, reply.question) == ("Hassasiyet 1,0 mm.", whole)
-
-
-def test_the_previous_answer_is_not_a_source(filled: psycopg.Connection) -> None:
-    earlier = Earlier("Fiyat ne?", "İğne 99 USD.")
-    model = ScriptedModel(said((1, "İğne 99 USD", "İğne 99 USD."), full_question="Fiyat ne?"))
-
-    assert _ask(filled, model, "emin misin?", earlier=earlier).kind is AnswerKind.UNCONFIRMED
 
 
 def test_a_follow_up_searches_with_and_without_the_question_before_it(

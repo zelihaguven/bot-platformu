@@ -8,7 +8,6 @@ import psycopg
 from psycopg.rows import class_row
 
 from bot.answering import Source
-from bot.cell_bond import quotes_row
 from bot.reading import Area, open_page
 
 _ROWS_AROUND = 20
@@ -170,7 +169,7 @@ def _passages(sources: Sequence[Source], quotes: Sequence[str]) -> list[Passage]
 
 def _mark(text: str, quotes: Sequence[str]) -> list[Piece]:
     # Ara hücreleri atlayan alıntının hücreleri, yalnız geldiği satırda ayrı ayrı işaretlenir.
-    row = [quote for quote in quotes if any(quotes_row(quote, line) for line in text.splitlines())]
+    row = [quote for quote in quotes if any(_quotes_row(quote, line) for line in text.splitlines())]
     marked = [*quotes, *(cell for quote in row for cell in quote.split(" | "))]
     patterns = [r"\s+".join(map(re.escape, quote.split())) for quote in marked if quote.strip()]
     if not patterns:
@@ -178,6 +177,15 @@ def _mark(text: str, quotes: Sequence[str]) -> list[Piece]:
     # Yakalama grubuyla bölünen metinde eşleşmeler tek sıralara düşer.
     parts = re.split(f"({'|'.join(patterns)})", text, flags=re.IGNORECASE)
     return [Piece(part, index % 2 == 1) for index, part in enumerate(parts) if part]
+
+
+def _quotes_row(quote: str, line: str) -> bool:
+    """Alıntı aradaki hücreleri atlayıp satırın bütün hücrelerini sırayla sayıyor: "Ebat: Bel |
+    S: 38 | M: 40" satırından "Ebat: Bel | M: 40"."""
+    cells = iter([" ".join(cell.split()).casefold() for cell in line.split("|")])
+    parts = [" ".join(part.split()).casefold() for part in quote.split("|")]
+    # `in` yineleyiciyi ilerletir: parçalar aynı sırayla aranır.
+    return len(parts) > 1 and all(part and part in cells for part in parts)
 
 
 def _row(source: Source, marked: bool) -> Row:
