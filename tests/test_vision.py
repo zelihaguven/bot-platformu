@@ -65,6 +65,7 @@ def test_a_row_that_does_not_fit_the_header_loses_no_value(tmp_path: Path) -> No
 def test_row_edges_are_kept_apart_from_the_values(tmp_path: Path) -> None:
     MODEL.reply = """| @üst | @alt | Ölçü | S | M |
 |---|---|---|---|---|
+| 50 | 100 | Ölçü | S | M |
 | 100 | 150 | Bel | 38 | 40 |
 | | | Kalça | 48 | 50 |
 | 200 | 180 | Boy | 60 | 62 |

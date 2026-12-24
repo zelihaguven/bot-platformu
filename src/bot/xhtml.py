@@ -183,8 +183,9 @@ class _Walker:
 
 
 def _rows(
-    labels: Sequence[str], rows: Grid, bands: Sequence[Band | None], location: SourceLocation
+    labels: list[str], rows: Grid, bands: Sequence[Band | None], location: SourceLocation
 ) -> list[Element]:
+    """Model başlığın kenarını yazmak için onu ayrı satır olarak yineleyebiliyor; o satır atlanır."""
     return [
         Element(
             ElementKind.TABLE_ROW,
@@ -192,7 +193,7 @@ def _rows(
             location.model_copy(update={"band": band}),
         )
         for row, band in zip(rows, bands, strict=True)
-        if any(row)
+        if any(row) and row != labels
     ]
 
 
