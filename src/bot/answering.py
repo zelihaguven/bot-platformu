@@ -67,7 +67,7 @@ class Source:
             return f"sayfa {self.page}"
         if self.sheet_row is not None:
             return f"{self.section.split(SECTION_SEPARATOR)[0]} sayfası, satır {self.sheet_row}"
-        return self.section
+        return self.section or "başlıksız metin"
 
 
 @dataclass(frozen=True)

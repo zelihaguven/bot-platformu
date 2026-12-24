@@ -15,6 +15,7 @@ from bot.answering import (
     Answer,
     AnswerKind,
     Earlier,
+    Source,
     answer,
 )
 from bot.ask import as_text
@@ -352,3 +353,9 @@ def test_a_whole_table_never_comes_from_a_hidden_document(filled: psycopg.Connec
     _ask(filled, model, "parti büyüklüğü")
 
     assert "Lot Size:" not in model.calls[0][1]
+
+
+def test_text_without_a_heading_still_has_a_place_to_show() -> None:
+    source = Source("Not", None, "", None, "Bel 42 cm", 1, 1, numbers_unconfirmed=False)
+
+    assert source.place == "başlıksız metin"
