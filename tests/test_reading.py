@@ -37,6 +37,15 @@ def test_quote_over_two_lines_gets_a_mark_on_each(tmp_path: Path) -> None:
     assert first.top < second.top
 
 
+def test_word_split_at_the_line_end_is_whole_but_a_code_keeps_its_hyphen(tmp_path: Path) -> None:
+    lines = ["Bant kesi-", "lince durun", "Iplik KN-", "4417"]
+    pdf = make_pdf(tmp_path / "a.pdf", [lines]).read_bytes()
+    with open_page(pdf, 1) as page:
+        assert page.text().split() == ["Bant", "kesilince", "durun", "Iplik", "KN-4417"]
+        assert len(page.find("kesilince")) == 2
+        assert len(page.find("KN-4417")) == 2
+
+
 @pytest.mark.parametrize("quote", ["5 mm", "Pay 3 mm", "Yok", ""])
 def test_unsure_place_is_not_marked(tmp_path: Path, quote: str) -> None:
     """Başka sayının içinde, sayfada iki kez ya da hiç geçmeyen alıntı."""

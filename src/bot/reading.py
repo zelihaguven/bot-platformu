@@ -43,6 +43,8 @@ _HEADING_RE = re.compile(
 )
 
 
+_LINE_END_HYPHEN = "\x02"
+"""PDFium satır sonunda sözcüğü bölen tireyi böyle verir; düz metinde ise U+FFFE olarak."""
 _PAGES_AT_ONCE = 6
 """Görsel modele aynı anda giden sayfa. Servisin sınırı ölçülmedi; ilk gerçek yüklemede bakılır."""
 
@@ -69,7 +71,8 @@ class Page:
     def text(self) -> str:
         with _PDFIUM, closing(self._page.get_textpage()) as layer:
             text: str = layer.get_text_range()
-        return text.replace("\0", "")
+        text = text.replace("\0", "").replace("\ufffe", _LINE_END_HYPHEN)
+        return "".join(_without_line_end_hyphens(text))
 
     def needs_model(self) -> bool:
         """Metin katmanı yetmiyor mu: yazısı az, resmi ya da çizgili tablosu var. Tablonun yazısı
@@ -213,11 +216,21 @@ def _page(document: Any, number: int) -> Iterator[Page]:
             page.close()
 
 
+def _without_line_end_hyphens(chars: str) -> list[str]:
+    """Satır sonunda tireyle bölünen sözcük birleşir ("bıça-ğın"). Arkasından küçük harf gelmiyorsa
+    tire kalır: "KN-4417" gibi bir kod değişmemeli. Karakterlerin sırası korunur."""
+    return [
+        char if char != _LINE_END_HYPHEN else "" if following.islower() else "-"
+        for char, following in zip(chars, chars[1:] + " ", strict=True)
+    ]
+
+
 def _places(layer: Any, quote: str) -> list[tuple[int, int]]:
     """Alıntının geçtiği yerler: ilk karakterin sırası ve karakter sayısı."""
     plain, origin = "", []
-    for index in range(layer.count_chars()):
-        shown = canon_chars(chr(FPDFText_GetUnicode(layer, index))).casefold()
+    chars = "".join(chr(FPDFText_GetUnicode(layer, n)) for n in range(layer.count_chars()))
+    for index, char in enumerate(_without_line_end_hyphens(chars)):
+        shown = canon_chars(char).casefold()
         plain += shown
         origin += [index] * len(shown)
     words = canon_chars(quote).casefold().split()
