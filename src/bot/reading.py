@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 import pypdfium2
+from PIL import Image, ImageOps
 from pypdfium2.raw import (
     FPDF_PAGEOBJ_IMAGE,
     FPDF_PAGEOBJ_PATH,
@@ -24,6 +25,9 @@ from pypdfium2.raw import (
 from bot.document import Element, ElementKind, SourceLocation
 from bot.text import canon_chars
 
+PAGE_KINDS = (".pdf", ".png", ".jpg", ".jpeg", ".webp")
+"""Sayfa resmi gösterilebilen dosyalar. Resim dosyası tek sayfalık PDF gibi açılır."""
+_PICTURE_STARTS = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")
 _MAX_IMAGE_SIDE = 2576
 _MAX_IMAGE_PIXELS = 3_600_000
 """Claude'un küçültmeden baktığı en büyük resim; fazlası sunucuda küçülür, küçük yazı bozulur."""
@@ -196,13 +200,40 @@ def open_page(pdf: bytes, number: int) -> Iterator[Page]:
 
 @contextmanager
 def _opened(source: Path | bytes) -> Iterator[Any]:
+    content = source.read_bytes() if isinstance(source, Path) else source
+    picture = _picture(content) if content.startswith(_PICTURE_STARTS) else None
     with _PDFIUM:
-        document = pypdfium2.PdfDocument(source)
+        document = _one_page(picture) if picture else pypdfium2.PdfDocument(content)
     try:
         yield document
     finally:
         with _PDFIUM:
             document.close()
+
+
+def _picture(content: bytes) -> Image.Image:
+    """Telefon fotoğrafı yan kaydedilir, yönü ayrıca yazar; burada düzeltilir."""
+    try:
+        with Image.open(io.BytesIO(content)) as picture:
+            upright = ImageOps.exif_transpose(picture).convert("RGBA")
+    except (OSError, SyntaxError, Image.DecompressionBombError) as error:
+        raise pypdfium2.PdfiumError(f"Resim açılamadı: {error}") from error
+    paper = Image.new("RGBA", upright.size, "white")
+    return Image.alpha_composite(paper, upright).convert("RGB")
+
+
+def _one_page(picture: Image.Image) -> Any:
+    document = pypdfium2.PdfDocument.new()
+    width, height = picture.size
+    page = document.new_page(width, height)
+    placed = pypdfium2.PdfImage.new(document)
+    with closing(pypdfium2.PdfBitmap.from_pil(picture)) as bitmap:
+        placed.set_bitmap(bitmap)
+    placed.set_matrix(pypdfium2.PdfMatrix().scale(width, height))
+    page.insert_obj(placed)
+    page.gen_content()
+    page.close()
+    return document
 
 
 @contextmanager

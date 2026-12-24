@@ -5,6 +5,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from PIL import Image
 
 from bot.document import Element, ElementKind, SourceLocation
 from bot.ingest import Added, add_document, read_again
@@ -235,3 +236,19 @@ def test_an_unreadable_new_file_does_not_replace_a_readable_one(
 
     assert filled.execute("SELECT content FROM document_files").fetchall() == [(old_file,)]
     assert filled.execute("SELECT count(*) FROM chunks").fetchone() != (0,)
+
+
+@pytest.mark.parametrize("name", ["foto.PNG", "foto.webp", "not.txt"])
+def test_pictures_and_text_files_become_documents(
+    filled: psycopg.Connection, tmp_path: Path, name: str
+) -> None:
+    path = tmp_path / name
+    if name.endswith("txt"):
+        path.write_text("İğne 8 saatte bir değişir.", encoding="utf-8")
+    else:
+        Image.new("RGB", (300, 200), "white").save(path)
+
+    added = _add(filled, path, FakeVisionReader(), bot="Bot A")
+
+    rows = filled.execute("SELECT content FROM chunks WHERE document_id = %s", (added.document_id,))
+    assert rows.fetchall() and not added.warnings
