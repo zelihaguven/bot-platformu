@@ -41,13 +41,13 @@ from bot.sharing import (
 from bot.web.sidebar import Bot, Sidebar, read_sidebar, set_pinned
 
 _NAME_BYTES = 200
-_NAME_LIMIT = 80
-_TEXT_LIMIT = 20_000
+NAME_LIMIT = 80
+TEXT_LIMIT = 20_000
 
 Description = Annotated[str, Form(max_length=DESCRIPTION_LIMIT)]
 Person = Annotated[int, Form()]
-Name = Annotated[str, Form(max_length=_NAME_LIMIT)]
-Text = Annotated[str, Form(max_length=_TEXT_LIMIT)]
+Name = Annotated[str, Form(max_length=NAME_LIMIT)]
+Text = Annotated[str, Form(max_length=TEXT_LIMIT)]
 type Visibility = Literal["private", "department", "company"]
 
 
@@ -89,12 +89,12 @@ class BuildingPages:
         context: dict[str, Any] = {
             "side": side,
             "bot": _find(side.bots, bot_id),
-            "departments": _departments(side),
+            "departments": departments(side),
             "fields": fields,
             "errors": errors,
             "icons": ICONS,
-            "name_limit": _NAME_LIMIT,
-            "text_limit": _TEXT_LIMIT,
+            "name_limit": NAME_LIMIT,
+            "text_limit": TEXT_LIMIT,
             "description_limit": DESCRIPTION_LIMIT,
         }
         if bot_id is not None:
@@ -123,11 +123,7 @@ class BuildingPages:
     ) -> Response:
         with self.connect() as db:
             try:
-                if (
-                    company
-                    and department
-                    and department not in _departments(read_sidebar(db, user))
-                ):
+                if company and department and department not in departments(read_sidebar(db, user)):
                     raise ValueError("Böyle bir departman yok.")
                 text = BotText(name, instructions, (), icon, description)
             except ValueError as error:
@@ -294,7 +290,7 @@ def _find(bots: Sequence[Bot], bot_id: int | None) -> Bot | None:
     return next((bot for bot in bots if bot.id == bot_id), None)
 
 
-def _departments(side: Sidebar) -> list[str]:
+def departments(side: Sidebar) -> list[str]:
     return sorted({user.department for user in side.users if user.department})
 
 

@@ -2,21 +2,20 @@
 yinelenmez; veritabanındaki fonksiyonlar ve `answer` çağrılır. Soru ve cevap kaydedilmez."""
 
 import logging
-from collections.abc import Awaitable, Callable, Iterable
-from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
-import psycopg
 from fastapi import APIRouter, FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bot.answering import Earlier, Source, Unanswered, answer
+from bot.answering import Earlier, Unanswered, answer
+from bot.building import ICONS
 from bot.embedding import Embed
+from bot.marketplace import DESCRIPTION_LIMIT
 from bot.model import Model
 from bot.photo import PhotoModel
 from bot.reading import PageReader
@@ -24,31 +23,23 @@ from bot.routing import bots_for
 from bot.sharing import mark_opened
 from bot.spoken import speech
 from bot.voice import Voice
-from bot.web.building import BuildingPages
+from bot.web.api import QUESTION_LIMIT, Options, api_routes
+from bot.web.building import NAME_LIMIT, TEXT_LIMIT, BuildingPages
 from bot.web.document import read_page_image, read_part
-from bot.web.marketplace import MarketplacePages
+from bot.web.marketplace import REASON_LIMIT, MarketplacePages
 from bot.web.photo import photo_routes
+from bot.web.places import Connect, cited_places, unanswered_message
 from bot.web.sidebar import read_sidebar
 from bot.web.voice import voice_routes
 
 HOST = "127.0.0.1"
 _FOLDER = Path(__file__).parent
-_QUESTION_LIMIT = 2000
 MARKET = {"name": "Marketplace", "to": "Marketplace'e"}
 """Ekranda görünen ad ve "nereye" hali; ad değişirse yalnız burası değişir."""
 _log = logging.getLogger(__name__)
 
-Connect = Callable[[], AbstractContextManager[psycopg.Connection]]
-Question = Annotated[str, Form(min_length=1, max_length=_QUESTION_LIMIT)]
-EarlierText = Annotated[str, Form(max_length=_QUESTION_LIMIT)]
-
-
-@dataclass(frozen=True)
-class CitedPlace:
-    title: str
-    place: str
-    chunk_id: int
-    quotes: list[str]
+Question = Annotated[str, Form(min_length=1, max_length=QUESTION_LIMIT)]
+EarlierText = Annotated[str, Form(max_length=QUESTION_LIMIT)]
 
 
 def create_app(
@@ -70,6 +61,18 @@ def create_app(
     templates.env.globals["market"] = MARKET
     templates.env.globals["has_voice"] = voice is not None
     templates.env.globals["has_photos"] = photos is not None
+    options = Options(
+        icons=ICONS,
+        question_limit=QUESTION_LIMIT,
+        name_limit=NAME_LIMIT,
+        text_limit=TEXT_LIMIT,
+        description_limit=DESCRIPTION_LIMIT,
+        reason_limit=REASON_LIMIT,
+        has_voice=voice is not None,
+        has_photos=photos is not None,
+        test_model=test_model,
+    )
+    app.include_router(api_routes(connect, embed, model, options))
     app.include_router(find_bot_routes(connect, embed))
     app.include_router(photo_routes(photos))
     if voice:
@@ -77,23 +80,7 @@ def create_app(
     app.include_router(BuildingPages(connect, embed, reader, templates).routes())
     app.include_router(MarketplacePages(connect, templates).routes())
 
-    @app.middleware("http")
-    async def refuse_other_sites(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        # Giriş olmadığı için, açık duran başka bir site bu ekrana gizlice form gönderebilir ya
-        # da sayfa resmini kendi sayfasına koyabilirdi.
-        site = request.headers.get("sec-fetch-site", "same-origin")
-        guarded = request.method == "POST" or request.url.path == "/page-image"
-        if guarded and site != "same-origin":
-            return Response(status_code=403)
-        return await call_next(request)
-
-    @app.exception_handler(PermissionError)
-    def refuse(request: Request, error: PermissionError) -> HTMLResponse:
-        return templates.TemplateResponse(
-            request, "error.html", {"message": f"{error}."}, status_code=403
-        )
+    _guard(app, templates)
 
     @app.get("/")
     def page(request: Request, user: int | None = None, bot: int | None = None) -> HTMLResponse:
@@ -104,7 +91,7 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "talk.html" if chosen else "home.html",
-            {"side": side, "bot": chosen, "question_limit": _QUESTION_LIMIT},
+            {"side": side, "bot": chosen, "question_limit": QUESTION_LIMIT},
         )
 
     @app.post("/ask")
@@ -127,15 +114,10 @@ def create_app(
                 reply = answer(db, user, bot, question, embed, model, earlier)
         except Unanswered as error:
             _log.warning("Model cevap vermedi: %s", error)
-            message = (
-                "İnternet bağlantısı yok. Bağlanınca yeniden sor."
-                if error.no_internet
-                else "Model servisi cevap vermiyor. Biraz sonra yeniden dene."
-            )
             return templates.TemplateResponse(
                 request,
                 "error.html",
-                {"message": message, "places": cited_places(error.look_at)},
+                {"message": unanswered_message(error), "places": cited_places(error.look_at)},
                 status_code=503,
             )
         return templates.TemplateResponse(
@@ -145,7 +127,7 @@ def create_app(
                 "reply": reply,
                 "places": cited_places([(s.source, s.quote) for s in reply.sentences]),
                 "speech": speech(reply),
-                "question_limit": _QUESTION_LIMIT,
+                "question_limit": QUESTION_LIMIT,
             },
         )
 
@@ -175,6 +157,28 @@ def create_app(
     return app
 
 
+def _guard(app: FastAPI, templates: Jinja2Templates) -> None:
+    @app.middleware("http")
+    async def refuse_other_sites(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Giriş olmadığı için, açık duran başka bir site bu ekrana gizlice form gönderebilir ya
+        # da sayfa resmini kendi sayfasına koyabilirdi.
+        site = request.headers.get("sec-fetch-site", "same-origin")
+        guarded = request.method != "GET" or request.url.path == "/page-image"
+        if guarded and site != "same-origin":
+            return Response(status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(PermissionError)
+    def refuse(request: Request, error: PermissionError) -> Response:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": f"{error}.", "code": "not_allowed"}, status_code=403)
+        return templates.TemplateResponse(
+            request, "error.html", {"message": f"{error}."}, status_code=403
+        )
+
+
 def find_bot_routes(connect: Connect, embed: Embed) -> APIRouter:
     routes = APIRouter()
 
@@ -187,16 +191,3 @@ def find_bot_routes(connect: Connect, embed: Embed) -> APIRouter:
             return {"bots": bots_for(db, user, question, embed)}
 
     return routes
-
-
-def cited_places(cited: Iterable[tuple[Source, str]]) -> list[CitedPlace]:
-    """Cevabın dayandığı yerler; aynı yer bir kez, bütün alıntılarıyla geçer."""
-    places: dict[tuple[int, str], CitedPlace] = {}
-    for source, quote in cited:
-        place = places.setdefault(
-            (source.document_id, source.place),
-            CitedPlace(source.title, source.place, source.chunk_id, []),
-        )
-        if quote and quote not in place.quotes:
-            place.quotes.append(quote)
-    return list(places.values())
