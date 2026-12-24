@@ -155,6 +155,7 @@ CREATE TABLE chunks (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id bigint NOT NULL REFERENCES documents ON DELETE CASCADE,
     page        int,
+    band        float8[],                  -- resimden okunan satırın üst ve alt kenarı, sayfaya oranla
     section     text NOT NULL DEFAULT '',  -- başlık yolu; Excel'de sayfa adıyla başlar
     sheet_row   int,                       -- Excel satırı
     content     text NOT NULL,

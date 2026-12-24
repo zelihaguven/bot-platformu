@@ -160,13 +160,14 @@ def _write_content(cursor: psycopg.Cursor, document_id: int, name: str, content:
         (content.language, content.warnings, document_id),
     )
     cursor.executemany(
-        "INSERT INTO chunks (document_id, page, section, sheet_row, content, numbers_unconfirmed, "
-        "embedding, terms) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
+        "INSERT INTO chunks (document_id, page, band, section, sheet_row, content, "
+        "numbers_unconfirmed, embedding, terms) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, search_terms(%s::regconfig, %s))",
         [
             (
                 document_id,
                 chunk.location.page,
+                chunk.location.band and list(chunk.location.band),
                 chunk.section,
                 chunk.location.row,
                 chunk.text,

@@ -62,6 +62,36 @@ def test_a_row_that_does_not_fit_the_header_loses_no_value(tmp_path: Path) -> No
     ]
 
 
+def test_row_edges_are_kept_apart_from_the_values(tmp_path: Path) -> None:
+    MODEL.reply = """| @üst | @alt | Ölçü | S | M |
+|---|---|---|---|---|
+| 50 | 100 | Ölçü | S | M |
+| 100 | 150 | Bel | 38 | 40 |
+| | | Kalça | 48 | 50 |
+| 200 | 180 | Boy | 60 | 62 |
+"""
+    elements, _ = read_file(make_pdf(tmp_path / "a.pdf", [[]]), TIKA)
+
+    assert [(element.text, element.location.band) for element in elements] == [
+        ("Ölçü: Bel | S: 38 | M: 40", (0.1, 0.15)),
+        ("Ölçü: Kalça | S: 48 | M: 50", None),
+        ("Ölçü: Boy | S: 60 | M: 62", None),
+    ]
+
+
+def test_a_row_without_edges_loses_no_value(tmp_path: Path) -> None:
+    reply = """| @üst | @alt | Ölçü | S | M |
+|---|---|---|---|---|
+| 100 | 150 | Bel | 38 | 40 |
+| Kalça | 48 | 50 |
+"""
+    texts = [text for _, text in _read(tmp_path, reply)[0]]
+
+    assert "Bel | 38 | 40" in texts
+    assert "Kalça | 48 | 50" in texts
+    assert not any("@" in text or "100" in text for text in texts)
+
+
 def test_every_line_stays_as_the_model_wrote_it(tmp_path: Path) -> None:
     lines = ["12. dikiş", "- 3 mm", "2*3*4 a_b_c", "<5 & >3", "+1/4", "1) ~~x~~ `y`", "===", "En 5"]
 

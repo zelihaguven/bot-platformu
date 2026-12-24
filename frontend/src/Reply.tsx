@@ -80,7 +80,11 @@ export function Reply({ turn, icon, limit, readable, onClarify, ...sources }: Re
           : fromServer(answer.text)}
       </p>
       {answer.documents && <Known titles={answer.documents} />}
-      {unsure && <p className="unread">{t.unconfirmed}</p>}
+      {unsure ? (
+        <p className="unread">{t.unconfirmed}</p>
+      ) : (
+        answer.sentences.some((sentence) => sentence.from_picture) && <p className="soft">{t.fromPicture}</p>
+      )}
       {answer.kind === "general" && <p className="soft">{t.generalKnowledge}</p>}
       {onClarify && <Clarify limit={limit} onAsk={onClarify} />}
       {answer.documents_withheld && <p className="soft">{t.withheld}</p>}

@@ -1,6 +1,7 @@
 """Tika'nın XHTML çıktısını belge öğelerine çevirir."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +25,9 @@ _PDF_HEADING_RE = re.compile(
 """Etiketsiz PDF'te başlık olduğu söylenmez, numarasından anlaşılır."""
 _SECTION_NUMBER_RE = re.compile(r"^\s*(?:\d+(?:\.\d+)*|[a-zA-Z])[.)]?\s+")
 _MAX_SPAN = 100
+_EDGES = ["@üst", "@alt"]
+"""Görsel modelin tabloya eklediği sütunlar (prompts/page.md): satırın sayfadaki yeri, binde."""
+type Band = tuple[float, float]
 _LINE_END_HYPHEN_RE = re.compile(r"(?<=[^\W\d_])-[ \t]*\n\s*(?=[a-zçğıöşü])")
 
 
@@ -157,6 +161,9 @@ class _Walker:
         rows = list(table.iter("{*}tr"))
         self.pictures += sum(1 for _ in table.iter("{*}img"))
         grid = _grid(rows)
+        bands: list[Band | None] = [None] * len(grid)
+        if self._kind == ".png":
+            grid, bands = _without_edges(grid)
         location = SourceLocation(page=self._page)
         even = len(set(map(len, grid))) == 1
         if self._kind in SHEET_KINDS:
@@ -164,14 +171,51 @@ class _Walker:
             grid = [row + [""] * (width - len(row)) for row in grid]
             found = sheet_elements(self._sheet, grid, numbered=self._numbered)
         elif even and len(rows) > 1 and rows[0].find("{*}td") is None:
-            texts = (labeled_row(grid[0], row) for row in grid[1:] if any(row))
-            found = [Element(ElementKind.TABLE_ROW, text, location) for text in texts]
+            found = _rows(grid[0], grid[1:], bands[1:], location)
+        elif self._kind == ".png":  # Kenarı eksik satır kaymıştır, sütun adı yazılmaz.
+            found = _rows([], grid, bands, location)
         else:
             # Tika Word'de yana birleşik hücreyi tek hücre verir: satırlar eşit değilse hangi
             # değerin hangi sütunda olduğu bilinmez, sütun adı yazılmaz.
             found = table_elements(grid, location)
         cells = list(dict.fromkeys(cell for row in grid for cell in row if cell))
         self.pages[-1].blocks.append(Block(found, cells))
+
+
+def _rows(
+    labels: list[str], rows: Grid, bands: Sequence[Band | None], location: SourceLocation
+) -> list[Element]:
+    """Model başlığı kenarıyla birlikte ayrı satır olarak yineleyebiliyor; o satır atlanır."""
+    return [
+        Element(
+            ElementKind.TABLE_ROW,
+            labeled_row(labels, row),
+            location.model_copy(update={"band": band}),
+        )
+        for row, band in zip(rows, bands, strict=True)
+        if any(row) and row != labels
+    ]
+
+
+def _without_edges(grid: Grid) -> tuple[Grid, list[Band | None]]:
+    """Görsel modelin tablonun başına yazdığı kenar sütunları (prompts/page.md) ayrılır. Model
+    kenarı atlayınca satır kısa kalır; ilk iki hücresi belgenindir, atılmaz."""
+    if not any(row[:2] == _EDGES for row in grid[:2]):  # Düzgün olmayan tabloda ilk satır boştur.
+        return grid, [None] * len(grid)
+    width = max(map(len, grid))
+    rows: Grid = []
+    bands: list[Band | None] = []
+    for row in grid:
+        edges, values = row[:2], row[2:]
+        numbered = all(edge.isdecimal() for edge in edges)
+        added = len(row) == width and (numbered or edges in (_EDGES, ["", ""]))
+        rows.append(values if added else row)
+        bands.append(_band(int(edges[0]), int(edges[1])) if added and numbered else None)
+    return rows, bands
+
+
+def _band(top: int, bottom: int) -> Band | None:
+    return (top / 1000, bottom / 1000) if top < bottom <= 1000 else None
 
 
 def _grid(rows: list[Any]) -> Grid:

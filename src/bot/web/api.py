@@ -282,7 +282,12 @@ def _reply_lines(
                 "kind": reply.kind,
                 "text": reply.text,
                 "sentences": [
-                    {"text": s.text, "unconfirmed": s.unconfirmed} for s in reply.sentences
+                    {
+                        "text": s.text,
+                        "unconfirmed": s.unconfirmed,
+                        "from_picture": s.from_picture,
+                    }
+                    for s in reply.sentences
                 ],
                 "places": [asdict(place) for place in cited],
                 "nearby": [asdict(place) for place in cited_places((s, "") for s in reply.nearby)],

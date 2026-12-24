@@ -247,6 +247,6 @@ def speech(reply: Answer) -> list[str]:
 
 def _spoken_sentence(sentence: Sentence) -> str:
     """Resimden okunan sayı yanlış olabilir ve kulakla fark edilmez; ekranda kaynağıyla görülür."""
-    if sentence.unconfirmed:
+    if sentence.from_picture:
         return VALUE_ON_SCREEN
     return spoken_text(sentence.text)

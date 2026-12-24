@@ -39,6 +39,9 @@ class SourceLocation(FrozenModel):
 
     page: int | None = None
     boxes: tuple[Box, ...] = ()
+    band: tuple[float, float] | None = None
+    """Yalnız resimden okunan tablo satırının üst ve alt kenarı, sayfanın boyuna oranla. Modelin
+    tahminidir: satırı göstermeye yeter, bölüm seçiminde kullanılmaz."""
     sheet: str | None = None
     row: int | None = None
     section: str | None = None
