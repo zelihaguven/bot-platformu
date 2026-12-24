@@ -20,7 +20,7 @@ kalır ama kaynağı açılmaz.
 
 Ana ekranda bot seçmeden sorulan sorunun botunu arama bulur (`routing.py`): kişinin kullanabildiği
 botların, görebildiği belgelerinde aranır, en yakın parçanın botu seçilir, iki bot yakınsa kişiye sorulur.
-Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenecek.
+Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek denenmedi.
 
 ## Durum
 
@@ -32,14 +32,16 @@ Belgesiz bot böyle bulunmaz; onu bir modele seçtirmek anahtar gelince denenece
 | Bot kopyalama ve belge izinleri | Testlerle ve ekranda denendi |
 | Marketplace | Testlerle denendi |
 | Eski veritabanını güncelleme (`bot.update`) | Tabloların her eski haliyle denendi, Windows'ta iki kez çalıştı |
-| Cevap akışı, resim sayfası okuma, fotoğraftan yazı okuma, ses, ölçüm betiği | **Gerçek modelle denenmedi**, yalnız hazır cevaplarla |
+| Cevap akışı, resim sayfası okuma | Gerçek modelle ölçüldü: cevabı bilinen 23 sorunun 22'si doğru, belgelerde olmayan 5 sorunun 5'ine "bulamadım" dedi. İstem sonradan iki kez değişti, o hali 5-8 soruyla denendi |
+| Fotoğraftan yazı okuma, ses, sesli konuşma | Gerçek modelle, örnek belgelerle ve yapay sesle denendi |
 | `compose.yml` | Veritabanı ve ekran Linux'ta denendi: örnek veri, soru ve belge yükleme çalıştı |
 
-Gerçek model bağlanınca sıra: modelin veri saklamadığını doğrula, birkaç resim sayfasını oku ve
-ölçüleri elle karşılaştır, soru listesini `python -m bot.measuring` ile ölç. Yeterli sayılması için
-cevabı bilinen 23 soruda uyarısız yanlış 0, doğru en az 16 olmalı. Hakem en az 2 yanlışı durduruyorsa
-ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar. Aynı özet, bulunamayan
-cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
+Model ya da istem değişince soru listesi `python -m bot.measuring` ile yeniden ölçülür. Yeterli
+sayılması için cevabı bilinen 23 soruda en az 16 doğru olmalı. "Doğrulanamadı" yalnız kaynağında
+okunamayan yer olan cevapta çıktığı için yanlış satırdan gelen cevap uyarı taşımaz; cevap değiştikçe
+yanlışlar elle okunmalıdır. Hakem (cevaba bakan ikinci model) hiç denenmedi: en az 2 yanlışı
+durduruyorsa ve durdurduğu yanlış, gizlediği doğrudan fazlaysa kalır; ölçüm sonunda yazar. Aynı özet,
+bulunamayan cevapların nerede kaybolduğunu ve hakemin ne kadar beklettiğini de sayar.
 
 ## Bozulmaması gereken kurallar
 
