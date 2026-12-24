@@ -36,14 +36,19 @@ class Seen:
     """Tika nedenini söylemeden "okunamadı" der; asıl neden burada kalır."""
 
 
+class _Server(ThreadingHTTPServer):
+    allow_reuse_port = False
+    """Açık olsaydı aynı adresi iki program birden alır, resimler yanlış programa giderdi."""
+
+
 class Eyes:
     """Yalnız beklenen resmi modele yollar. Tika, Word ya da sunum içindeki her resmi de sorar;
     onlar boş döner, para harcanmaz."""
 
-    def __init__(self, model: ImageModel | None) -> None:
+    def __init__(self, model: ImageModel | None, host: str = "127.0.0.1", port: int = 0) -> None:
         self._model = model
         self._expected: list[tuple[bytes, Seen]] = []
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self._server = _Server((host, port), self._handler())
         self.url = f"http://127.0.0.1:{self._server.server_port}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
@@ -105,12 +110,12 @@ class Eyes:
         return Handler
 
 
-def page_eyes() -> Eyes:
+def page_model() -> ImageModel | None:
     """Anahtar yoksa resim sayfaları okunmaz, belgede okunamadı diye görünür."""
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
-        return Eyes(None)
-    return Eyes(OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL))
+        return None
+    return OpenRouter(OpenRouterClient(httpx.Client(), key), _DEFAULT_MODEL)
 
 
 def tidy(markdown: str) -> str:

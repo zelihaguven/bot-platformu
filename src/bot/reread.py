@@ -7,13 +7,13 @@ import psycopg
 from bot.embedding import embedder
 from bot.ingest import read_again
 from bot.model import ModelUnavailable
-from bot.tika import LocalTika
-from bot.vision import page_eyes
+from bot.tika import tika_server
+from bot.vision import page_model
 
 
 def main() -> None:
     embed = embedder()
-    tika = LocalTika(page_eyes())
+    tika = tika_server(page_model())
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         waiting = db.execute(
             "SELECT id, title FROM documents WHERE unread <> '{}' ORDER BY id"

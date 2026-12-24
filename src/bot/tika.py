@@ -4,9 +4,11 @@ ya da container gerekmez. Dosyalar bilgisayardan çıkmaz, yalnız resim sayfala
 
 import atexit
 import json
+import logging
 import os
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -16,7 +18,7 @@ from typing import Protocol
 import httpx
 
 from bot.tika_install import installed
-from bot.vision import Eyes
+from bot.vision import UNREAD_MARK, Eyes, ImageModel
 
 PAGES_AT_ONCE = 4
 """Tika'nın aynı anda baktığı dosya ya da sayfa. Her biri 250 MB kadar bellek ister."""
@@ -26,11 +28,21 @@ _WAITS = (1.0, 3.0, 0.0)
 """Bozuk bir dosya Tika'nın alt sürecini kapatırsa sonraki istek onun yeniden açılmasını bekler."""
 
 
+_UNREAD_PAGE = f"<html><body><p>{UNREAD_MARK}</p></body></html>".encode()
+_BRIDGE_PORT = 9996
+_log = logging.getLogger(__name__)
+
+
 class TikaFailed(Exception):
     """Tika çalışıyor ama bu dosyayı okuyamadı."""
 
 
 class Tika(Protocol):
+    @property
+    def keeps_blank_rows(self) -> bool:
+        """Eski Excel'in boş satırlarını veriyor mu; vermiyorsa satır numarası bilinemez."""
+        ...
+
     def read(self, content: bytes) -> bytes:
         """Dosyanın içeriği, Tika'nın XHTML biçiminde. Resimler okunmaz."""
         ...
@@ -40,13 +52,19 @@ class Tika(Protocol):
         ...
 
 
-class LocalTika:
-    """İlk dosyada açılır, program kapanınca kapanır."""
+class TikaServer:
+    """İlk dosyada açılır, program kapanınca kapanır. `url` verilirse açılmaz, oradaki Tika
+    kullanılır; onun ayarları bilinmez."""
 
-    def __init__(self, eyes: Eyes) -> None:
+    def __init__(self, eyes: Eyes, url: str = "") -> None:
         self._eyes = eyes
         self._starting = threading.Lock()
-        self._url = ""
+        self._url = url
+        self._ours = not url
+
+    @property
+    def keeps_blank_rows(self) -> bool:
+        return self._ours
 
     def read(self, content: bytes) -> bytes:
         return self._sent(content)
@@ -57,6 +75,9 @@ class LocalTika:
                 content = self._sent(png)
             except TikaFailed as error:
                 raise seen.failure or error from error
+        if not seen.asked and not self._ours:
+            # Köprüye bağlı olmayan Tika'nın OCR'ı kesirleri yanlış okur; sayfa okunmamış sayılır.
+            return _UNREAD_PAGE
         if not seen.asked:  # Sessiz kalırsa sayfa boşmuş gibi görünürdü.
             raise ValueError("Belge okuyucu (Tika) sayfa resmini modele sormadı.")
         return content
@@ -75,7 +96,8 @@ class LocalTika:
         except httpx.HTTPStatusError as error:
             raise TikaFailed(str(error)) from error
         except httpx.HTTPError as error:
-            self._url = ""  # Sonraki dosyada yeniden açılır.
+            if self._ours:
+                self._url = ""  # Sonraki dosyada yeniden açılır.
             raise ValueError(
                 "Belge okuyucu (Tika) cevap vermiyor, biraz sonra yeniden dene."
             ) from error
@@ -117,6 +139,19 @@ class LocalTika:
         raise ValueError("Belge okuyucu (Tika) açılamadı.")
 
 
+def tika_server(model: ImageModel | None) -> TikaServer:
+    """`TIKA_URL` tanımlıysa oradaki Tika, değilse kendi açtığımız. Dışarıdaki Tika resim sayfasını
+    modele soracağı köprüye ağdan ulaşır, o yüzden adresi sabittir."""
+    url = os.environ.get("TIKA_URL", "").rstrip("/")
+    if not url:
+        return TikaServer(Eyes(model))
+    try:
+        return TikaServer(Eyes(model, "0.0.0.0", _BRIDGE_PORT), url)
+    except OSError:  # Ekran açıkken komutla yükleniyordur, köprü ekrandadır.
+        _log.warning("%s adresi dolu, resim sayfaları okunmayacak.", _BRIDGE_PORT)
+        return TikaServer(Eyes(model), url)
+
+
 def _config(vision_url: str) -> dict[str, object]:
     return {
         "parsers": [
@@ -135,3 +170,7 @@ def _config(vision_url: str) -> dict[str, object]:
         ],
         "pipes": {"numClients": PAGES_AT_ONCE},
     }
+
+
+if __name__ == "__main__":  # Dışarıdaki Tika'nın ayar dosyası: python -m bot.tika http://app:9996
+    print(json.dumps(_config(sys.argv[1]), indent=2))

@@ -8,8 +8,7 @@ import psycopg
 from bot.building import BotText, create_bot
 from bot.embedding import Embed, embedder
 from bot.ingest import add_document
-from bot.tika import LocalTika, Tika
-from bot.vision import Eyes
+from bot.tika import Tika, tika_server
 
 _EXAMPLES = Path(__file__).parents[2] / "examples"
 # Adı, departmanı ve yönetici olup olmadığı.
@@ -72,7 +71,7 @@ def load(db: psycopg.Connection, tika: Tika, embed: Embed) -> None:
 def main() -> None:
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         try:
-            load(db, LocalTika(Eyes(None)), embedder())
+            load(db, tika_server(None), embedder())
         except ValueError as error:
             raise SystemExit(str(error)) from error
     print("Örnek kullanıcılar, botlar ve belgeler yüklendi.")

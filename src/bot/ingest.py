@@ -15,8 +15,8 @@ from bot.embedding import Embed, Vector, embedder
 from bot.model import ModelUnavailable
 from bot.reading import read_file
 from bot.text import guess_language
-from bot.tika import LocalTika, Tika
-from bot.vision import page_eyes
+from bot.tika import Tika, tika_server
+from bot.vision import page_model
 
 
 @dataclass(frozen=True)
@@ -192,7 +192,7 @@ def main() -> None:
     options = parser.parse_args()
 
     embed = embedder()
-    tika = LocalTika(page_eyes())
+    tika = tika_server(page_model())
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
         for path in options.files:
             try:

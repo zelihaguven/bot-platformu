@@ -109,7 +109,7 @@ def test_excel_title_goes_to_the_section(tmp_path: Path) -> None:
 
 
 def test_old_excel_keeps_its_columns_and_row_numbers() -> None:
-    parsed = parse_xhtml(PAGE.format(OLD_SHEET).encode(), ".xls")
+    parsed = parse_xhtml(PAGE.format(OLD_SHEET).encode(), ".xls", keeps_blank_rows=True)
     elements = parsed.pages[0].elements
 
     assert [(e.text, e.location.row) for e in elements] == [

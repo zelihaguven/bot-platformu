@@ -109,6 +109,19 @@ uv run python -m bot.tika_install
 yazılır. Sunucuda da aynı program çalışır; container kurulurken Tika hazır indirilir. Bellek azsa
 `src/bot/tika.py` içindeki `PAGES_AT_ONCE` küçültülür.
 
+Hazır bir Tika 4 kullanılacaksa adresi `TIKA_URL` ile verilir; o zaman program kendi Tika'sını açmaz.
+O Tika bizim ayar dosyamızla ve Java'nın Türkçe bölge ayarıyla
+(`JAVA_TOOL_OPTIONS="-Duser.language=tr -Duser.country=TR"`) açılmalıdır; başka sürüm ya da ayarla sonuç
+değişebilir, örneğin 1.234,50 yerine 1,234.50 gelir. Resim sayfaları veri saklanmasın şartıyla gitsin diye
+Tika modele programdaki köprüden (9996) sorar; adres, Tika'nın programı gördüğü addır:
+
+```sh
+uv run python -m bot.tika http://app:9996 > tika.json   # Tika -c tika.json ile açılır
+```
+
+Köprüye bağlanmayan Tika'da resim sayfaları okunamadı diye yazılır, .xls satır numarası gösterilmez.
+9996 dışarıya açılmamalıdır.
+
 `OPENROUTER_API_KEY` tanımlıysa resimli, taranmış ve Tika'nın okuyamadığı çizgili tablosu olan sayfaları
 Tika'nın görsel modülü dil modeline okutur: yalnız o sayfaların resmi, veri saklamayan sağlayıcıya
 gider. Anahtar yoksa bu sayfalar eksik diye yazılır ve yüklemede hiçbir şey dışarı gitmez.

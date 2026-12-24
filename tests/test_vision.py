@@ -11,7 +11,7 @@ from test_ingest import LONG, make_pdf
 
 from bot.model import ModelUnavailable, ReplyIncomplete
 from bot.reading import read_file
-from bot.tika import LocalTika, TikaFailed
+from bot.tika import TikaFailed, TikaServer
 from bot.vision import Eyes, tidy
 
 UNREAD = ["Resim ya da tablo var, tam okunamadı: sayfa 1"]
@@ -118,7 +118,7 @@ def test_a_picture_nobody_asked_about_never_reaches_the_model() -> None:
 def test_a_picture_tika_did_not_show_to_the_model_is_not_taken_as_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tika = LocalTika(Eyes(ScriptedModel()))
+    tika = TikaServer(Eyes(ScriptedModel()))
     monkeypatch.setattr(tika, "_sent", lambda content: b"<html/>")
     with pytest.raises(ValueError, match="modele sormadı"):
         tika.look(b"\x89PNG")
@@ -131,11 +131,31 @@ def test_a_broken_file_does_not_stop_tika(tmp_path: Path) -> None:
 
 
 def test_a_reader_that_died_is_opened_again() -> None:
-    tika = LocalTika(Eyes(ScriptedModel()))
+    tika = TikaServer(Eyes(ScriptedModel()))
     tika._url = "http://127.0.0.1:9"
     with pytest.raises(ValueError, match="cevap vermiyor"):
         tika.read(b"Bel 42 cm")
     assert b"Bel 42 cm" in tika.read(b"Bel 42 cm")
+
+
+def test_two_programs_cannot_share_the_bridge() -> None:
+    first = Eyes(None)
+    with pytest.raises(OSError):
+        Eyes(None, port=int(first.url.rpartition(":")[2]))
+
+
+def test_a_tika_running_elsewhere_reads_text_but_never_guesses_a_picture(tmp_path: Path) -> None:
+    TIKA.read(b"x")  # Açılsın; adresi başka yerde çalışan Tika'nın yerine geçer.
+    model = ScriptedModel()
+    elsewhere = TikaServer(Eyes(model), TIKA._url)
+
+    elements, warnings = read_file(
+        make_pdf(tmp_path / "a.pdf", [[LONG] * 4, ["Bel 42 cm"]]), elsewhere
+    )
+
+    assert elements[-1].text == "Bel 42 cm"
+    assert warnings == ["Resim ya da tablo var, tam okunamadı: sayfa 2"]
+    assert model.asked == MODEL.asked == 0
 
 
 _COLUMNS = "0 G " + " ".join(f"{x} 300 m {x} 500 l S" for x in (60, 200, 340))

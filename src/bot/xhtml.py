@@ -65,18 +65,19 @@ class Parsed:
     """Okunmayan resim ve gömülü dosya."""
 
 
-def parse_xhtml(content: bytes, kind: str) -> Parsed:
+def parse_xhtml(content: bytes, kind: str, keeps_blank_rows: bool = False) -> Parsed:
     parser = etree.XMLParser(recover=True, resolve_entities=False, huge_tree=True)
     root = etree.fromstring(content, parser)
     body = root.find("{*}body") if root is not None else None
-    walker = _Walker(kind)
+    walker = _Walker(kind, numbered=kind == _NUMBERED_KIND and keeps_blank_rows)
     if body is not None:
         walker.walk(body)
     return Parsed(walker.pages, walker.pictures)
 
 
 class _Walker:
-    def __init__(self, kind: str) -> None:
+    def __init__(self, kind: str, *, numbered: bool) -> None:
+        self._numbered = numbered
         self._kind = kind
         self.pages = [Read()]
         self.pictures = 0
@@ -161,7 +162,7 @@ class _Walker:
         if self._kind in SHEET_KINDS:
             width = max(map(len, grid), default=0)
             grid = [row + [""] * (width - len(row)) for row in grid]
-            found = sheet_elements(self._sheet, grid, numbered=self._kind == _NUMBERED_KIND)
+            found = sheet_elements(self._sheet, grid, numbered=self._numbered)
         elif even and len(rows) > 1 and rows[0].find("{*}td") is None:
             texts = (labeled_row(grid[0], row) for row in grid[1:] if any(row))
             found = [Element(ElementKind.TABLE_ROW, text, location) for text in texts]

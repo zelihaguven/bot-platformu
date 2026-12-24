@@ -1,7 +1,7 @@
 """Testler gerçek Tika ile çalışır, ilk kullanımda iner. Yalnız modelin cevabı hazırdır."""
 
 from bot.model import ModelUnavailable
-from bot.tika import LocalTika
+from bot.tika import TikaServer
 from bot.vision import UNREAD_MARK, Eyes
 
 
@@ -20,4 +20,4 @@ class ScriptedModel:
 
 MODEL = ScriptedModel()
 """Her testten önce hiçbir resmi okuyamaz hale döner (conftest.py)."""
-TIKA = LocalTika(Eyes(MODEL))
+TIKA = TikaServer(Eyes(MODEL))

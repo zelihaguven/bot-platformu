@@ -50,6 +50,8 @@ def test_pages_come_in_order_and_links_are_left_out() -> None:
 class Reordered:
     """Word'den çıkan PDF'te listenin maddeleri başlıklarından önce gelebiliyor."""
 
+    keeps_blank_rows = True
+
     def read(self, content: bytes) -> bytes:
         filler = f"<p>{LONG}</p>" * 3
         items = "<ul><li>Clean the needle</li><li>Clean the bobbin</li></ul>"
@@ -72,6 +74,7 @@ def test_text_goes_back_under_its_heading(tmp_path: Path) -> None:
 def test_a_failed_page_stops_the_waiting_ones(tmp_path: Path) -> None:
     class Failing:
         asked = 0
+        keeps_blank_rows = True
 
         def read(self, content: bytes) -> bytes:
             return PAGE.format("").encode()

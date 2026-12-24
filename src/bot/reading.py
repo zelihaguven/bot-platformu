@@ -35,7 +35,7 @@ def read_file(path: Path, tika: Tika) -> tuple[list[Element], list[str]]:
             return _read_pages(path.read_bytes(), kind, tika)
         if kind in _ZIPPED_KINDS and not is_zipfile(path):
             raise TikaFailed("Yarım kalmış ya da şifreli")  # Tika bulabildiği kadarını verirdi.
-        parsed = parse_xhtml(tika.read(path.read_bytes()), kind)
+        parsed = parse_xhtml(tika.read(path.read_bytes()), kind, tika.keeps_blank_rows)
     except (TikaFailed, PdfiumError) as error:
         raise ValueError(f"Dosya bozuk ya da şifreli, açılamadı: {path.name}") from error
     unread = f"{parsed.pictures} resim ya da gömülü dosya okunamadı."

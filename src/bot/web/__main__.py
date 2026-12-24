@@ -15,10 +15,10 @@ from bot.ask import DEFAULT_MODEL
 from bot.embedding import CohereEmbedder, Embed, without_vectors
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.stand_in import StandInModel
-from bot.tika import LocalTika
+from bot.tika import tika_server
 from bot.uploads import keep_reading
 from bot.vectors import fill_vectors
-from bot.vision import page_eyes
+from bot.vision import page_model
 from bot.voice import OpenRouterVoice
 from bot.web.app import HOST, create_app
 
@@ -54,7 +54,7 @@ def main() -> None:
             voice = OpenRouterVoice(client)
             embed = CohereEmbedder(client)
             threading.Thread(target=_complete, args=(url, embed), daemon=True).start()
-        tika = LocalTika(page_eyes())
+        tika = tika_server(page_model())
         threading.Thread(target=keep_reading, args=(url, tika, embed), daemon=True).start()
         app = create_app(
             lambda: psycopg.connect(url),
