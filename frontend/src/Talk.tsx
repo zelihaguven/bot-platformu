@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Carried } from "./App";
-import { ask, type Bot, type Cited, type Earlier, type Home, Refused, type User } from "./api";
+import { ask, type Bot, type Cited, copyBot, type Earlier, Refused } from "./api";
 import { AskBox } from "./AskBox";
 import { forgetChat, savedTurns, saveTurn } from "./chats";
 import { Line, Shape } from "./icons";
 import { Media, Tell, type Told } from "./Media";
-import { type OnPin, Pin } from "./Pin";
+import { type Carried, Link, useNav } from "./nav";
+import { Pin } from "./Pin";
+import { Confirm, Problem, useAction } from "./parts";
 import { Reply, type Turn } from "./Reply";
 import { SourcePanel } from "./SourcePanel";
 import { t } from "./texts";
@@ -13,16 +14,8 @@ import { useConversation } from "./useConversation";
 
 const NEAR_END_PX = 80;
 
-type Props = {
-  home: Home;
-  user: User;
-  bot: Bot;
-  carried?: Carried;
-  onPin: OnPin;
-  onElsewhere: (user: number, carried: Carried) => void;
-};
-
-export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
+export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
+  const { home, user, go } = useNav();
   const limit = home.options.question_limit;
   const [turns, setTurns] = useState<Turn[]>(() =>
     savedTurns(user.id, bot.id).map((turn, id) => ({ ...turn, id, restored: true })),
@@ -33,7 +26,7 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
   const waiting = useRef<AbortController>(undefined);
   const nextId = useRef(turns.length);
   const box = useRef<HTMLTextAreaElement>(null);
-  const forgetting = useRef<HTMLDialogElement>(null);
+  const copying = useAction();
 
   const last = turns.at(-1);
   const busy = !!last && !last.answer && !last.failure && !last.stopped;
@@ -118,7 +111,6 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
     forgetChat(user.id, bot.id);
     setTurns([]);
     setSource(undefined);
-    forgetting.current?.close();
     box.current?.focus();
   }
 
@@ -133,47 +125,42 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
           </span>
           <div className="tools">
             {turns.length > 0 && (
-              <button
+              <Confirm
                 className="icon"
-                title={t.forget}
-                aria-label={t.forget}
-                onClick={() => forgetting.current?.showModal()}
+                label={t.forget}
+                opener={<Line name="trash" />}
+                title={t.forgetTitle}
+                yes={t.delete}
+                onYes={forget}
               >
-                <Line name="trash" />
-              </button>
+                {t.forgetText}
+              </Confirm>
             )}
-            <Pin bot={bot} onPin={onPin} />
+            <Pin bot={bot} />
             {bot.company ? (
-              <form action={`/bots/${bot.id}/copy`} method="post">
-                <input type="hidden" name="user" value={user.id} />
-                <button className="button" title={t.copyHint}>
-                  {t.copyBot}
-                </button>
-              </form>
+              <button
+                className="button"
+                title={t.copyHint}
+                disabled={copying.busy}
+                onClick={() =>
+                  copying.run(async () => go({ at: "edit", bot: await copyBot(user.id, bot.id), copied: true }))
+                }
+              >
+                {t.copyBot}
+              </button>
             ) : (
-              <a className="button" href={`/bots/${bot.id}/share?user=${user.id}`}>
+              <Link className="button" to={{ at: "share", bot: bot.id }}>
                 {t.share}
-              </a>
+              </Link>
             )}
             {bot.editable && (
-              <a className="icon" href={`/bots/${bot.id}?user=${user.id}`} title={t.editBot} aria-label={t.editBot}>
+              <Link className="icon" to={{ at: "edit", bot: bot.id }} title={t.editBot} aria-label={t.editBot}>
                 <Line name="edit" />
-              </a>
+              </Link>
             )}
           </div>
         </header>
-        <dialog ref={forgetting} aria-labelledby="forget-title">
-          <h2 id="forget-title">{t.forgetTitle}</h2>
-          <p>{t.forgetText}</p>
-          <div className="choices">
-            <button className="button" autoFocus onClick={() => forgetting.current?.close()}>
-              {t.cancel}
-            </button>
-            <button className="button danger" onClick={forget}>
-              {t.forgetYes}
-            </button>
-          </div>
-        </dialog>
+        <Problem text={copying.error} />
         <div
           id="turns"
           ref={page}
@@ -191,7 +178,7 @@ export function Talk({ home, user, bot, carried, onPin, onElsewhere }: Props) {
                   {t.answering(bot.name)} ·{" "}
                   <button
                     className="elsewhere"
-                    onClick={() => onElsewhere(user.id, { question: turn.question, notThis: bot.id })}
+                    onClick={() => go({ at: "home" }, { question: turn.question, notThis: bot.id })}
                   >
                     {t.askAnother}
                   </button>

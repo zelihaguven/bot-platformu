@@ -1,26 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { Carried } from "./App";
-import { onPlainClick, talkAddress } from "./address";
-import { type Bot, findBots, type Home } from "./api";
+import { type Bot, findBots } from "./api";
 import { AskBox } from "./AskBox";
 import { Shape } from "./icons";
 import { Media, Tell, type Told } from "./Media";
-import { type OnPin, Pin } from "./Pin";
+import { type Carried, Link, useNav } from "./nav";
+import { Pin } from "./Pin";
 import { t } from "./texts";
 import { useConversation } from "./useConversation";
 
 // Seçim beklenirken listede yalnız bu botlar durur, basılan bota soru da gider.
 type Choice = { text: string; bots: number[]; talking?: boolean };
 
-type Props = {
-  home: Home;
-  carried?: Carried;
-  onPin: OnPin;
-  onTalk: (bot: number, carried?: Carried) => void;
-};
-
-export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
-  const { user, bots } = home.side;
+export function HomeScreen({ carried }: { carried?: Carried }) {
+  const { home, user, go } = useNav();
+  const { bots } = home.side;
   const everyBot = bots.map((bot) => bot.id);
   const [text, setText] = useState(carried?.question ?? "");
   const [told, setTold] = useState<Told>();
@@ -50,7 +43,6 @@ export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
 
   // Soru, belgesi uyan botun sohbetinde sorulur. Birkaç bot uyuyorsa kişi seçer.
   async function find(question: string, talking = false) {
-    if (!user) return;
     setBusy(true);
     setTold({ text: t.lookingForBot, hint: true });
     let fitting: number[] = [];
@@ -64,21 +56,18 @@ export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
     setTold(undefined);
     setBusy(false);
     const [only, another] = fitting;
-    if (only && !another) return onTalk(only, { question, talking });
+    if (only && !another) return go({ at: "talk", bot: only }, { question, talking });
     setChoice({ text: message, bots: fitting.length ? fitting : everyBot, talking });
   }
 
-  function open(bot: number) {
-    const question = text.trim();
-    onTalk(bot, choice && question ? { question, talking: choice.talking } : undefined);
-  }
-
+  const question = text.trim();
+  const carry = choice && question ? { question, talking: choice.talking } : undefined;
   const shown = choice ? choice.bots.flatMap((id) => bots.find((bot) => bot.id === id) ?? []) : bots;
 
   return (
     <main className="panel">
       <div className="home">
-        {bots.length > 0 && user ? (
+        {bots.length > 0 ? (
           <>
             <h1>{t.whatDoYouNeed}</h1>
             <div id="ask-place">
@@ -110,29 +99,22 @@ export function HomeScreen({ home, carried, onPin, onTalk }: Props) {
             <ul className="bots" ref={list}>
               {shown.map((bot) => (
                 <li key={bot.id}>
-                  <a href={talkAddress(user.id, bot.id)} onClick={onPlainClick(() => open(bot.id))}>
+                  <Link to={{ at: "talk", bot: bot.id }} carried={carry}>
                     <Shape name={bot.icon} />
                     <b>{bot.name}</b>
                     <span>{documentsOf(bot)}</span>
                     <span className="audience">{bot.audience}</span>
-                  </a>
-                  <Pin bot={bot} onPin={onPin} />
+                  </Link>
+                  <Pin bot={bot} />
                 </li>
               ))}
             </ul>
           </>
-        ) : user ? (
+        ) : (
           <>
             <h1>{t.noBots}</h1>
             <p>
-              <a href={`/bots/new?user=${user.id}`}>{t.buildBot}</a>
-            </p>
-          </>
-        ) : (
-          <>
-            <h1>{t.noUsers}</h1>
-            <p>
-              {t.loadExamples} <code>python -m bot.demo</code>
+              <Link to={{ at: "new" }}>{t.buildBot}</Link>
             </p>
           </>
         )}

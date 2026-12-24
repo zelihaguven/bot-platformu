@@ -17,7 +17,7 @@ from bot.demo import load
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.photo import PhotoModel
-from bot.reading import TextLayerReader, open_page
+from bot.reading import open_page
 from bot.stand_in import StandInModel
 from bot.vision import VisionReader
 from bot.voice import Voice
@@ -71,7 +71,6 @@ def _client(
         lambda: nullcontext(db),
         fake_embed,
         model or StandInModel(),
-        TextLayerReader(),
         voice,
         photos,
         test_model=test_model,
@@ -268,7 +267,7 @@ def test_page_image_of_a_document_closed_to_the_user_is_refused(
 
     refused = _page_image(filled, chunk, "Deneme 2")
 
-    assert refused.status_code == 403 and refused.headers["content-type"].startswith("text/html")
+    assert refused.status_code == 403 and "image" not in refused.headers["content-type"]
 
 
 def test_page_image_is_not_given_to_other_sites(filled: psycopg.Connection) -> None:

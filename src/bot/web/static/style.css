@@ -273,7 +273,9 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 .page h2 { margin: 40px 0 8px; font-size: 17px; }
 .page > .fields:first-child h2:first-child { margin-top: 0; }
 .fields { display: grid; gap: 6px; }
+fieldset select { margin-top: 6px; }
 .fields > label, .fields > fieldset, .fields > div { margin-top: 14px; }
+.fields .errors { margin: 14px 0 0; }
 .fields > label, legend { font-weight: 600; }
 .page h3 { margin-top: 28px; }
 .page :is(input:not([type]), textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
@@ -281,7 +283,10 @@ th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-ali
 .old summary { color: var(--soft); font-size: var(--small); cursor: pointer; }
 .old p { overflow-wrap: anywhere; white-space: pre-line; }
 .old .note { margin-bottom: 14px; }
-.old a { color: inherit; }
+.page .elsewhere { display: inline; min-height: 0; padding: 0; border: 0; background: none; font-size: inherit; font-weight: inherit; }
+.glossary { margin-top: 14px; }
+.glossary summary { font-weight: 600; cursor: pointer; }
+.glossary .row { margin-top: 6px; }
 fieldset { min-width: 0; padding: 0; border: 0; }
 fieldset label { display: block; }
 legend { margin-bottom: 6px; padding: 0; }
@@ -299,12 +304,10 @@ input[type="radio"] { accent-color: var(--accent); }
 .button.danger, .page button.danger { border-color: var(--alert); background: var(--alert); color: #fff; }
 .page button.main { border-color: var(--accent); background: var(--accent); color: #fff; }
 .page button:disabled { opacity: .7; cursor: default; }
-.row { display: flex; gap: 8px; }
+.row { display: flex; align-items: center; gap: 8px; }
 .documents li { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 8px 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex: none; flex-wrap: wrap; justify-content: end; margin: -3px -11px 0 0; }
 .end-of-bot { margin: 40px 0 0 -11px; }
-.audiences select { margin-top: 6px; }
-.audiences:not(:has([value="1"]:checked)) select { display: none; }
 .going { padding: 2px 0 8px 22px; color: var(--soft); }
 .done a { color: var(--accent); }
 .done { margin-bottom: 16px; padding: 8px 12px; border-radius: var(--radius); background: var(--tint); }
@@ -318,7 +321,7 @@ dialog form h2, dialog form input { flex: 0 0 100%; }
 .offer > .shape { width: 56px; height: 56px; }
 .offer h2 { margin: 14px 0 2px; font-size: 23px; letter-spacing: -.015em; }
 .offer .lead { margin-top: 14px; font-size: var(--read); }
-.offer > form { margin-top: 20px; }
+.offer > .main { margin-top: 20px; }
 .plain li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; overflow-wrap: anywhere; }
 .plain span { color: var(--soft); font-size: var(--small); text-align: right; }
 fieldset .plain { padding: 4px 0 8px 22px; }

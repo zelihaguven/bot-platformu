@@ -1,10 +1,35 @@
 // Ekrandaki bütün yazılar. İkinci dil, aynı alanları dolduran ikinci bir nesne olur.
 
+import type { Access, BotDocument, Listing } from "./api";
+
+type Seen = Access & { shared_with: number };
+
+function viewers({ visibility, department, shared_with: shared }: Seen): string {
+  if (visibility === "company") return "şirketteki herkes";
+  const own = visibility === "department" ? `${department} departmanı` : shared ? "sen" : "yalnız sen";
+  return shared ? `${own} ve paylaştığın ${shared} kişi` : own;
+}
+
+const moment = new Intl.DateTimeFormat("tr", { dateStyle: "short", timeStyle: "short" });
+const relative = new Intl.RelativeTimeFormat("tr", { numeric: "auto" });
+
+function midnight(date: Date): number {
+  return new Date(date).setHours(0, 0, 0, 0);
+}
+
 const tr = {
+  language: "tr",
   platform: "Bot platformu",
   notOpened: "Ekran açılamadı. Sayfayı yenile.",
   close: "Kapat",
   cancel: "Vazgeç",
+  notDone: "Olmadı. Yeniden dene.",
+  optional: "(isteğe bağlı)",
+  delete: "Sil",
+  remove: "Kaldır",
+  back: "Geri",
+  documents: "Belgeler",
+  botClosed: "Bu bot yok ya da sana açık değil.",
 
   bots: "Botlar",
   somethingNew: "Yeni var",
@@ -44,7 +69,6 @@ const tr = {
   forget: "Sohbeti sil",
   forgetTitle: "Bu sohbet silinsin mi?",
   forgetText: "Yalnız bu tarayıcıda duruyor, silinince geri gelmez.",
-  forgetYes: "Sil",
 
   yourQuestion: "Sorunu yaz",
   yourReply: "Cevabını yaz",
@@ -105,6 +129,121 @@ const tr = {
   stopReading: "Okumayı durdur",
   voiceFailed: "Ses servisine ulaşılamadı.",
   noAnswerSpoken: "Cevap alınamadı.",
+
+  askBot: "Soru sor",
+  submit: "Marketplace'e koy",
+  submitAgain: "Yeniden öner",
+  copyIsYours: "Bu kopya senin, istediğin gibi değiştirebilirsin.",
+  rejected: (reason: string) => `Marketplace: alınmadı. ${reason}`,
+  isListed: "yayında",
+  isWaiting: "onay bekliyor",
+  botName: "Ad",
+  icon: "İkon",
+  whatIsItFor: "Ne işe yarar?",
+  instructions: "Talimat",
+  instructionsExample: "Dikim hattındaki çalışanların sorularını kısa ve sade cevapla.",
+  oldInstructions: "Önceki halleri",
+  until: (date: string) => `${moment.format(new Date(date))} tarihine kadar`,
+  bringBack: "Kutuya getir",
+  glossary: "Sözlük",
+  term: "Terim",
+  equivalent: "Belgedeki karşılığı",
+  termExample: "Terim, örneğin paça",
+  equivalentExample: "Belgedeki karşılığı, örneğin leg opening",
+  whoUsesIt: "Botu kim kullansın?",
+  onlyMe: "Yalnız ben",
+  asCompanyBot: "Şirket botu, yalnız yöneticiler düzenler",
+  companyBotUsers: "Şirket botunu kullanacaklar",
+  everyone: "Şirketteki herkes",
+  build: "Botu kur",
+  save: "Kaydet",
+  saved: "Kaydedildi",
+  documentsLater: "Belgeleri sonraki adımda eklersin.",
+  deleteBot: "Botu sil",
+  deleteTitle: (name: string) => `${name} silinsin mi?`,
+  deleteCompanyBot: "Bu bir şirket botu, kullanan herkesten silinir.",
+  deleteBotText: "Belgeler kütüphanede, başkalarının aldığı kopyalar kendilerinde kalır. Geri alınamaz.",
+
+  viewers,
+  ready: "Hazır",
+  seenBy: (document: BotDocument) => `Görebilen: ${viewers(document)}`,
+  nothingRead: "Hiç yazı okunamadı. Bot bu belgeden cevap veremez.",
+  inQueue: "Sırada",
+  reading: "Okunuyor…",
+  notRead: (reason: string) => `Okunamadı. ${reason}`,
+  removeUpload: (name: string) => `${name} dosyasını kaldır`,
+  youCanLeave: "Bu sayfadan çıkabilirsin, okuma arkada sürer.",
+  closeToAll: "Herkese kapat",
+  closeToAllTitle: (title: string) => `${title} yalnız sana kalsın mı?`,
+  closeToAllText: "Şu an görebilen herkes erişimini kaybeder, onların botları da bu belgeden cevap veremez.",
+  deleteDocument: "Belgeyi sil",
+  deleteDocumentText: (bots: number) =>
+    `${bots > 1 ? `Bağlı olduğu ${bots} bottan da silinir.` : "Bot artık bu belgeden cevap veremez."} Geri alınamaz.`,
+  detach: "Bottan çıkar",
+  detachDocument: (title: string) => `${title} belgesini bottan çıkar`,
+  noneYouCanSee: "Bu botta görebildiğin belge yok. Bot genel bilgiyle cevap vermez.",
+  answersGenerally: "Belgesiz bot genel bilgiyle cevap verir.",
+  uploadFile: "Dosya yükle",
+  files: "Dosyalar",
+  uploadHint: (slides: boolean) =>
+    `PDF, Word${slides ? ", PowerPoint" : ""} ya da Excel. Bu bota yüklediğin aynı adlı dosyanın yerine geçer.`,
+  companyViewers: (department: string | null) =>
+    `Görebilecekler: ${department ? `${department} departmanı` : "şirketteki herkes"}`,
+  whoSeesFiles: "Bu dosyaları kim görebilsin?",
+  departmentOf: (name: string) => `${name} departmanı`,
+  upload: "Yükle",
+  sending: "Gönderiliyor…",
+  fromLibrary: "Kütüphaneden ekle",
+  add: "Ekle",
+
+  backToBot: "Bota dön",
+  onlyOwnerShares: "Bir botu yalnız sahibi paylaşabilir.",
+  shareWithWhom: "Kiminle paylaşılsın?",
+  choosePerson: "Kişi seç",
+  nobodyToShare: "Paylaşabileceğin başka kişi yok.",
+  sharedWith: (bot: string, person: string) => `${bot}, ${person} ile paylaşıldı.`,
+  sureToShare: (bot: string, person: string) => `${bot} botunu ${person} ile paylaşmaya emin misin?`,
+  shareText: (person: string) => `${person} kendi kopyasını alır. Bu paylaşım geri alınamaz.`,
+  documentsToo: "Belgeler de gitsin mi?",
+  yesTheseDocuments: "Evet, şu belgeleri de görebilsin:",
+  willOpen: (document: BotDocument, person: string) =>
+    `Şu an görebilen: ${viewers(document)}. Paylaşınca ${person} için de açılacak.`,
+  onlyInstructions: "Hayır, yalnız talimat gitsin",
+  stayingDocuments: (titles: string) => `Senin olmadığı için gitmeyecek: ${titles}`,
+
+  onlyOwnerSubmits: "Bir botu yalnız sahibi önerebilir.",
+  sureToSubmit: (bot: string) => `${bot} Marketplace'e konsun mu?`,
+  submitText: "Yönetici onaylayınca herkes görür ve kopyasını alabilir.",
+  whatIsThisFor: "Bu bot ne işe yarar?",
+  yesToAllowed: "Evet, görmeye izni olanlara. Diğerlerine yalnız gizli belge olduğu söylenir",
+  goesToNobody: ", kimseye gitmez",
+  sendForApproval: "Onaya gönder",
+
+  findBot: "Bot ara",
+  noBotFound: "Bot bulunamadı.",
+  backToMarket: "Marketplace, geri dön",
+  listedBy: (person: string, state: Listing["state"]) =>
+    person + { listed: " koydu", waiting: ", onay bekliyor", rejected: ", alınmadı" }[state],
+  addYourOwn: "Görebildiğin belge yok, kendi belgeni ekleyebilirsin.",
+  answersWithoutDocuments: "Belgesiz, genel bilgiyle cevap verir.",
+  documentsWithheld: (others: boolean) =>
+    `Bu botta yetkin dışında belgeler ${others ? "de " : ""}var. Kopyana gelmez, kendi belgeni ekleyebilirsin.`,
+  removeTitle: (name: string) => `${name} kaldırılsın mı?`,
+  removeText: "Artık kimse kopyasını alamaz. Alınmış kopyalar ve asıl bot kalır.",
+
+  waitingTitle: "Onay bekleyenler",
+  onlyAdminApproves: "Onay bekleyenleri yalnız yönetici görebilir.",
+  nothingWaits: "Bekleyen öneri yok.",
+  daysAgo: (date: string) =>
+    relative.format(Math.round((midnight(new Date(date)) - midnight(new Date())) / 86_400_000), "day"),
+  examine: "İncele",
+  examineBot: (name: string) => `${name} önerisini incele`,
+  allowed: ({ visibility, department }: Access) =>
+    visibility === "private" ? "yalnız izin verilen kişiler" : viewers({ visibility, department, shared_with: 0 }),
+  approve: "Onayla",
+  reject: "Geri çevir",
+  whyReject: (name: string) => `${name} neden geri çevriliyor?`,
+  reason: "Neden",
 };
 
 export const t = tr;

@@ -1,5 +1,5 @@
-"""React ekranının JSON uçları. Biçimi docs/ekran-sunucu.md anlatır; kurallar burada yinelenmez,
-eski sayfalarla aynı işlevler çağrılır."""
+"""React ekranının JSON uçları. Biçimi docs/ekran-sunucu.md anlatır; kurallar burada değil,
+çağrılan işlevlerdedir."""
 
 import json
 import logging
@@ -65,13 +65,14 @@ from bot.uploads import (
     queue_upload,
     remove_upload,
 )
-from bot.web.building import NAME_LIMIT, TEXT_LIMIT, departments
 from bot.web.document import Part, read_part
-from bot.web.marketplace import REASON_LIMIT
 from bot.web.places import CitedPlace, Connect, cited_places, unanswered_message
-from bot.web.sidebar import Sidebar, read_sidebar, set_pinned
+from bot.web.sidebar import Sidebar, departments, read_sidebar, set_pinned
 
 QUESTION_LIMIT = 2000
+NAME_LIMIT = 80
+TEXT_LIMIT = 20_000
+REASON_LIMIT = 300
 _log = logging.getLogger(__name__)
 
 type Question = Annotated[str, Field(min_length=1, max_length=QUESTION_LIMIT)]
