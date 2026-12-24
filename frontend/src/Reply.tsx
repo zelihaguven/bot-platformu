@@ -73,6 +73,7 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
             ))
           : answer.text}
       </p>
+      {answer.documents && <Known titles={answer.documents} />}
       {unsure && <p className="unread">{t.unconfirmed}</p>}
       {answer.kind === "general" && <p className="soft">{t.generalKnowledge}</p>}
       {onClarify && <Clarify limit={limit} onAsk={onClarify} />}
@@ -81,6 +82,30 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
       {answer.nearby.length > 0 && <p className="soft">{t.nearest}</p>}
       <Sources places={answer.places.length ? answer.places : answer.nearby} name={turn.id} {...sources} />
     </div>
+  );
+}
+
+const SHOWN_TITLES = 8;
+
+function Known({ titles }: { titles: string[] }) {
+  const list = (some: string[]) => (
+    <ul className="known">
+      {some.map((title) => (
+        <li key={title}>{title}</li>
+      ))}
+    </ul>
+  );
+  const rest = titles.slice(SHOWN_TITLES);
+  return (
+    <>
+      {titles.length > 0 && list(titles.slice(0, SHOWN_TITLES))}
+      {rest.length > 0 && (
+        <details>
+          <summary className="soft">{t.moreDocuments(rest.length)}</summary>
+          {list(rest)}
+        </details>
+      )}
+    </>
   );
 }
 

@@ -49,6 +49,8 @@ export type Answer = {
   understood: string;
   question: string;
   absent_codes: string[];
+  // Selam ya da "hangi belgeler var?" cevabında botun belgeleri; eski kayıtlarda yoktur.
+  documents?: string[];
   documents_withheld: boolean;
   speech: string[];
 };

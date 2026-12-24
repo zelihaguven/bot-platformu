@@ -47,7 +47,7 @@ export function Talk({ bot, carried }: { bot: Bot; carried?: Carried }) {
 
   // Sunucu konuşmayı kaydetmez: önceki soru ve cevap bu sayfadan gider.
   function earlierTurn(clarifying: boolean): Earlier | undefined {
-    const answer = turns.findLast((turn) => !turn.restored && turn.answer && turn.answer.kind !== "unclear")?.answer;
+    const answer = turns.findLast((turn) => !turn.restored && turn.answer && !["unclear", "about"].includes(turn.answer.kind))?.answer;
     if (!answer) return undefined;
     return { question: answer.question.slice(0, limit), reply: answer.text.slice(0, limit), clarifying };
   }

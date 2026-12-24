@@ -87,6 +87,7 @@ const tr = {
   absentCodes: (codes: string) => `Sorduğun ${codes} bu kaynakta yazmıyor, kontrol et`,
   nearest: "Soruna en yakın yerler",
   sources: "Kaynaklar",
+  moreDocuments: (count: number) => `${count} belge daha`,
 
   sourceDocument: "Kaynak belge",
   sourceNotOpened: "Belge açılamadı",

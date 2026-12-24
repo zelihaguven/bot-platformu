@@ -239,6 +239,8 @@ aside.panel { flex: 0 0 448px; border-left: 1px solid var(--line); border-radius
 .bar + .answer { padding: 28px 32px; }
 .answer .text { white-space: pre-wrap; }
 .answer .ask { max-width: 480px; }
+.known { padding-left: 18px; list-style: disc; }
+.answer summary { cursor: pointer; }
 .is-error .text { color: var(--alert); }
 .sources { display: flex; flex-wrap: wrap; gap: 6px; }
 .sources button { display: flex; align-items: center; gap: 6px; min-height: var(--control); padding: 3px 9px; border: 1px solid transparent; border-radius: var(--radius); background: var(--fill); font-size: var(--small); font-weight: 500; text-align: left; }
