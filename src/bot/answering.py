@@ -19,6 +19,7 @@ from bot.text import numbers_in, product_codes
 NOT_FOUND_TEXT = "Belgelerde bulamadım."
 UNREADABLE_TEXT = "Okunabilen belge yok."
 UNCLEAR_TEXT = "Soruyu anlayamadım. Başka türlü yazıp yeniden sorar mısın?"
+ABOUT_TEXT = "Bana şu belgelerle ilgili soru sorabilirsin:"
 _SOURCE_LIMIT = 8
 _SHOWN_WITHOUT_ANSWER = 3
 """Cevap verilemeyince gösterilen kaynak. 23 gerçek sorunun 20'sinde doğru sayfa ilk 3'teydi."""
@@ -35,6 +36,8 @@ class AnswerKind(StrEnum):
     """Kişinin görebildiği belgelerin hiçbirinden metin okunamamış."""
     GENERAL = "general"
     """Hiç belge bağlanmamış botun cevabı; ekranda "Genel bilgi" etiketi taşır."""
+    ABOUT = "about"
+    """Selam ya da "hangi belgeler var?"; belgelerin adları `Answer.documents`tadır."""
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,12 @@ class Answer:
     """Bulunamadı ve marketplace'ten alınan botun asıl halinde kişinin göremediği belge vardı."""
     searched: tuple[Source, ...] = ()
     """Modele giden kaynaklar; ölçüm, bulunamayan cevabın nerede kaybolduğuna bununla bakar."""
+    documents: tuple[str, ...] = ()
+
+    @property
+    def nearby(self) -> tuple[Source, ...]:
+        """Cevap bulunamadıysa kişinin açıp bakabileceği en yakın yerler."""
+        return self.searched[:_SHOWN_WITHOUT_ANSWER] if self.kind is AnswerKind.NOT_FOUND else ()
 
 
 @dataclass(frozen=True)
@@ -119,12 +128,12 @@ class _Statement(_Reply):
 
 class _FinalReply(_Reply):
     full_question: str
-    kind: Literal["answer", "unclear", "not_found"]
+    kind: Literal["answer", "unclear", "not_found", "about"]
     statements: list[_Statement]
 
 
 class _FirstReply(_Reply):
-    kind: Literal["answer", "clarify", "unclear", "not_found"]
+    kind: Literal["answer", "clarify", "unclear", "not_found", "about"]
     question: str
     statements: list[_Statement]
 
@@ -132,7 +141,7 @@ class _FirstReply(_Reply):
 class _FollowUpReply(_Reply):
     full_question: str
     """Cevaptan önce yazılır: model önce neyin sorulduğunu çözsün."""
-    kind: Literal["answer", "clarify", "unclear", "not_found"]
+    kind: Literal["answer", "clarify", "unclear", "not_found", "about"]
     question: str
     statements: list[_Statement]
 
@@ -211,6 +220,7 @@ def write_answer(
         reply,
         question=reply.question or joined,
         documents_withheld=withheld and reply.kind is AnswerKind.NOT_FOUND,
+        documents=_titles(db, user_id, bot_id) if reply.kind is AnswerKind.ABOUT else (),
         searched=tuple(sources),
     )
 
@@ -245,6 +255,8 @@ def _from_sources(
         reply = yield from _ask(model, "answer", instructions, user, _FirstReply)
     if reply.kind == "unclear":
         return Answer(AnswerKind.UNCLEAR, UNCLEAR_TEXT)
+    if reply.kind == "about":
+        return Answer(AnswerKind.ABOUT, ABOUT_TEXT)
     if not isinstance(reply, _FinalReply) and reply.kind == "clarify" and reply.question.strip():
         return Answer(AnswerKind.CLARIFY, reply.question.strip(), question=full_question)
     sourced = _with_sources(reply.statements if reply.kind == "answer" else [], sources)
@@ -274,6 +286,15 @@ def _without_sources(db: psycopg.Connection, user_id: int, bot_id: int) -> Answe
     if readable and (True,) not in readable:
         return Answer(AnswerKind.UNREADABLE, UNREADABLE_TEXT)
     return Answer(AnswerKind.NOT_FOUND, NOT_FOUND_TEXT)
+
+
+def _titles(db: psycopg.Connection, user_id: int, bot_id: int) -> tuple[str, ...]:
+    rows = db.execute(
+        "SELECT title FROM documents WHERE id IN (SELECT searchable_documents(%s, %s)) "
+        "ORDER BY title, id",
+        (user_id, bot_id),
+    ).fetchall()
+    return tuple(title for (title,) in rows)
 
 
 def _asked_text(question: str, earlier: Earlier | None) -> str:

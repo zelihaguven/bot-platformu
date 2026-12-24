@@ -57,7 +57,6 @@ def main() -> None:
             lambda: psycopg.connect(url),
             embed,
             model,
-            reader,
             voice,
             photos,
             test_model=not key,

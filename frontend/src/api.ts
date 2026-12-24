@@ -1,12 +1,16 @@
 // Sunucuyla konuşma. Alan adları docs/ekran-sunucu.md ile aynıdır.
 
+import { fromServer } from "./texts";
+
 export type User = { id: number; name: string; department: string | null; is_admin: boolean };
 
 export type Bot = {
   id: number;
   name: string;
   icon: string;
+  description: string;
   audience: string;
+  department: string | null;
   company: boolean;
   editable: boolean;
   pinned: boolean;
@@ -16,10 +20,22 @@ export type Bot = {
   documents: string[];
 };
 
-type Options = { question_limit: number; has_voice: boolean; has_photos: boolean; test_model: boolean };
+type Options = {
+  icons: Record<string, string>;
+  question_limit: number;
+  name_limit: number;
+  text_limit: number;
+  description_limit: number;
+  reason_limit: number;
+  upload_kinds: string[];
+  has_voice: boolean;
+  has_photos: boolean;
+  test_model: boolean;
+};
 
 export type Home = {
   side: { users: User[]; user: User | null; bots: Bot[]; waiting: number };
+  departments: string[];
   options: Options;
 };
 
@@ -35,6 +51,8 @@ export type Answer = {
   understood: string;
   question: string;
   absent_codes: string[];
+  // Selam ya da "hangi belgeler var?" cevabında botun belgeleri; eski kayıtlarda yoktur.
+  documents?: string[];
   documents_withheld: boolean;
   speech: string[];
 };
@@ -60,15 +78,67 @@ export type Part = {
   quotes: string[];
 };
 
-// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur. code, ikinci dilde
-// kendi cümlemizi seçmek içindir.
+export type Term = [term: string, equivalent: string];
+
+export type BotText = { name: string; instructions: string; glossary: Term[]; icon: string; description: string };
+
+export type Audience = { company: boolean; department: string | null };
+
+export type OldInstructions = { id: number; instructions: string; replaced_at: string };
+
+export type Visibility = "private" | "department" | "company";
+
+export type Access = { visibility: Visibility; department: string | null };
+
+export type BotDocument = Access & {
+  id: number;
+  title: string;
+  readable: boolean;
+  unread: string[];
+  owned: boolean;
+  managed: boolean;
+  shared_with: number;
+  bots: number;
+};
+
+export type Titled = [id: number, title: string];
+
+export type Listing = {
+  id: number;
+  name: string;
+  icon: string;
+  description: string;
+  submitter: string;
+  submitted_at: string;
+  state: "waiting" | "listed" | "rejected";
+  rejection: string | null;
+  mine: boolean;
+  documents: string[];
+  documents_withheld: boolean;
+};
+
+export type BotForm = {
+  text: BotText;
+  old_instructions: OldInstructions[];
+  documents: BotDocument[];
+  addable: Titled[];
+  listings: Listing[];
+};
+
+export type Upload = { id: number; name: string; state: "waiting" | "reading" | "failed"; message: string };
+
+export type SharePreview = { going: Titled[]; staying: Titled[]; opening: number[] };
+
+export type Waiting = { listing: Listing; text: BotText; documents: (Access & { title: string })[] };
+
+// message, sunucunun ekranda gösterilsin diye yazdığı cümledir; yoksa boştur.
 export class Refused extends Error {
   constructor(
     message = "",
     readonly code = "",
     readonly places: Place[] = [],
   ) {
-    super(message);
+    super(fromServer(message));
   }
 }
 
@@ -78,19 +148,19 @@ async function checked(response: Response): Promise<Response> {
   throw new Refused(typeof body?.detail === "string" ? body.detail : "", body?.code);
 }
 
-function send(
-  method: "POST" | "PUT",
+async function send(
+  method: "POST" | "PUT" | "DELETE",
   path: string,
   user: number,
-  body: object,
+  body?: object,
   signal?: AbortSignal,
 ): Promise<Response> {
-  return fetch(`${path}?user=${user}`, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  }).then(checked);
+  const sent = body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return checked(await fetch(`${path}?user=${user}`, { method, signal, ...sent }));
+}
+
+async function read<T>(path: string, user: number, also: Record<string, string> = {}): Promise<T> {
+  return (await checked(await fetch(`${path}?${new URLSearchParams({ user: String(user), ...also })}`))).json();
 }
 
 export async function readHome(user?: number, bot?: number): Promise<Home> {
@@ -145,4 +215,84 @@ export async function readSource(user: number, bot: number, cited: Cited): Promi
 
 export async function setPinned(user: number, bot: number, pinned: boolean): Promise<void> {
   await send("PUT", `/api/bots/${bot}/pin`, user, { pinned });
+}
+
+export const readBot = (user: number, bot: number) => read<BotForm>(`/api/bots/${bot}`, user);
+
+async function created(response: Promise<Response>): Promise<number> {
+  return (await (await response).json()).id;
+}
+
+export const createBot = (user: number, bot: BotText & Audience) => created(send("POST", "/api/bots", user, bot));
+
+export const copyBot = (user: number, bot: number) => created(send("POST", `/api/bots/${bot}/copy`, user));
+
+export async function saveBot(user: number, bot: number, text: BotText): Promise<void> {
+  await send("PUT", `/api/bots/${bot}`, user, text);
+}
+
+export async function deleteBot(user: number, bot: number): Promise<void> {
+  await send("DELETE", `/api/bots/${bot}`, user);
+}
+
+export const previewShare = (user: number, bot: number, to: number) =>
+  read<SharePreview>(`/api/bots/${bot}/share`, user, { to: String(to) });
+
+export async function shareBot(user: number, bot: number, to: number, documents: number[]): Promise<void> {
+  await send("POST", `/api/bots/${bot}/share`, user, { to, documents });
+}
+
+export const readUploads = (user: number, bot: number) => read<Upload[]>(`/api/bots/${bot}/uploads`, user);
+
+export async function uploadFiles(user: number, bot: number, files: File[], visibility: Visibility): Promise<Upload[]> {
+  const body = new FormData();
+  body.set("visibility", visibility);
+  for (const file of files) body.append("files", file);
+  const response = await fetch(`/api/bots/${bot}/uploads?user=${user}`, { method: "POST", body });
+  return (await checked(response)).json();
+}
+
+export async function removeUpload(user: number, upload: number): Promise<void> {
+  await send("DELETE", `/api/uploads/${upload}`, user);
+}
+
+export async function attachDocument(user: number, bot: number, document: number): Promise<void> {
+  await send("PUT", `/api/bots/${bot}/documents/${document}`, user);
+}
+
+export async function detachDocument(user: number, bot: number, document: number): Promise<void> {
+  await send("DELETE", `/api/bots/${bot}/documents/${document}`, user);
+}
+
+export async function closeDocument(user: number, document: number): Promise<void> {
+  await send("POST", `/api/documents/${document}/close`, user);
+}
+
+export async function deleteDocument(user: number, document: number): Promise<void> {
+  await send("DELETE", `/api/documents/${document}`, user);
+}
+
+export const readMarket = (user: number) => read<Listing[]>("/api/marketplace", user);
+
+export const readListing = (user: number, listing: number) => read<Listing>(`/api/marketplace/${listing}`, user);
+
+export const readWaiting = (user: number) => read<Waiting[]>("/api/marketplace/waiting", user);
+
+export async function submitBot(user: number, bot: number, description: string, documents: number[]): Promise<void> {
+  await send("POST", `/api/bots/${bot}/submit`, user, { description, documents });
+}
+
+export const takeListing = (user: number, listing: number) =>
+  created(send("POST", `/api/marketplace/${listing}/take`, user));
+
+export async function approveListing(user: number, listing: number): Promise<void> {
+  await send("POST", `/api/marketplace/${listing}/approve`, user);
+}
+
+export async function rejectListing(user: number, listing: number, reason: string): Promise<void> {
+  await send("POST", `/api/marketplace/${listing}/reject`, user, { reason });
+}
+
+export async function removeListing(user: number, listing: number): Promise<void> {
+  await send("DELETE", `/api/marketplace/${listing}`, user);
 }

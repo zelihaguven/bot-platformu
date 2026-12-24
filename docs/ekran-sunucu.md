@@ -18,7 +18,9 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 | `POST /api/ask` | `{bot, question, earlier?: {question, reply, clarifying}}` | satır satır, aşağıda |
 | `POST /api/source` | `{bot, chunk, quotes, cited?}` | `Part` |
 | `GET /page-image?user=&bot=&chunk=` | | PNG |
-| `POST /transcribe`, `/speak`, `/read-photo` | eski ekrandakiyle aynı | |
+| `POST /transcribe?language=` | ses kaydı; dil `tr` ya da `en` | `{text}` |
+| `POST /speak` | form: `text` | MP3 |
+| `POST /read-photo` | resim | `{text}` |
 
 `/api/ask` `application/x-ndjson` döner, her satır bir JSON'dur:
 
@@ -31,9 +33,10 @@ adları koddaki dataclass'larla aynıdır; adı verilen sınıfa bak.
 Hata kodları: `no_internet`, `no_service`, `failed`. Durdurmak için bağlantı kesilir.
 
 `answer` alanları: `kind` (`AnswerKind`), `text`, `sentences` (`text`, `unconfirmed`), `places` ve
-`nearby` (`CitedPlace`), `understood`, `question`, `absent_codes`, `documents_withheld`, `speech`.
+`nearby` (`CitedPlace`), `understood`, `question`, `absent_codes`, `documents_withheld`, `speech`,
+`documents`. `nearby` yalnız `not_found`ta, `documents` (belge adları) yalnız `about`ta doludur.
 Sonraki soruda `earlier.question` = `answer.question`, `earlier.reply` = `answer.text`; `kind`
-`unclear` ise yollanmaz.
+`unclear` ya da `about` ise yollanmaz.
 `marks` içindeki yer `[sol, üst, en, boy]`dur, sayfanın boyuna oranla.
 
 ## Bot kurma, belge ve paylaşma

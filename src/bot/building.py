@@ -20,7 +20,7 @@ ICONS = {
     "clover": "Yonca",
     "hill": "Tepe",
 }
-"""Saklanan ad ve ekran okuyucunun söylediği adı. Çizimler: web/templates/icons.html."""
+"""Saklanan ad ve ekran okuyucunun söylediği adı. Çizimler: frontend/src/icons.tsx."""
 
 
 @dataclass(frozen=True)

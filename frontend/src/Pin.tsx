@@ -1,10 +1,10 @@
-import type { Bot } from "./api";
+import { type Bot, setPinned } from "./api";
 import { Line } from "./icons";
+import { useNav } from "./nav";
 import { t } from "./texts";
 
-export type OnPin = (bot: number, pinned: boolean) => void;
-
-export function Pin({ bot, onPin }: { bot: Bot; onPin: OnPin }) {
+export function Pin({ bot }: { bot: Bot }) {
+  const { user, refresh } = useNav();
   return (
     <div className="pin">
       <button
@@ -12,7 +12,7 @@ export function Pin({ bot, onPin }: { bot: Bot; onPin: OnPin }) {
         aria-pressed={bot.pinned}
         title={bot.pinned ? t.unpin : t.pin}
         aria-label={t.pinBot(bot.name)}
-        onClick={() => onPin(bot.id, !bot.pinned)}
+        onClick={() => setPinned(user.id, bot.id, !bot.pinned).then(refresh)}
       >
         <Line name="pin" />
       </button>

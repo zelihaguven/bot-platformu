@@ -21,7 +21,7 @@ Devralan ekip için: [teslim notu](docs/teslim-notu.md).
 - `src/bot/spoken.py`: cevabı okunacak metne çevirir ("42 cm" yerine "kırk iki santimetre")
 - `src/bot/web/`: soru sorma ekranı; kural içermez, veritabanı fonksiyonlarını ve `answering.py`'yi
   çağırır
-- `frontend/`: ana ekran ve sohbet, React ile; derlenmiş hali `src/bot/web/built/` içinde durur
+- `frontend/`: ekranlar, React ile; derlenmiş hali `src/bot/web/built/` içinde durur
 - `src/bot/building.py`: bot kurma, düzenleme, bota belge bağlama; şirket botunu yönetici düzenler
 - `src/bot/stand_in.py`: anahtar yokken ekranı denemek için kurallı deneme modeli
 - `src/bot/update.py`, `db/updates/`: eski veritabanını verisi silinmeden günceller, önce yedek alır
@@ -127,7 +127,7 @@ Ekran yalnız bu bilgisayardan açılır. Giriş yoktur, deneme kullanıcısı e
 cevap sunucuda kaydedilmez. Botun eski sohbeti yalnız o tarayıcıda, kişi ve bot başına son 30 soruyla
 durur; üstteki çöp kutusu siler (`frontend/src/chats.ts`). `OPENROUTER_API_KEY` yoksa cevapları deneme modeli verir ve ekranda bu yazar.
 
-Ana ekran ve sohbet React ile yazılıdır. Derlenmiş hali repoda durduğu için ekranı açmaya Node
+Ekranlar React ile yazılıdır. Derlenmiş hali repoda durduğu için ekranı açmaya Node
 gerekmez; yalnız `frontend/` değiştirilince gerekir (Node 22 ya da yenisi):
 
 ```sh
@@ -137,9 +137,9 @@ npm run dev     # http://localhost:5173, sunucu 8000'de açıkken; kaydedince ek
 npm run check   # biçim, testler ve derleme; derlenen dosyalar da commit edilir
 ```
 
-Ekrandaki bütün yazılar `frontend/src/texts.ts` içindedir. Sunucuyla konuşma biçimi
-`docs/ekran-sunucu.md` içinde yazar. Bot formu, paylaşma ve marketplace sayfaları şimdilik sunucuda yazılır
-(`src/bot/web/templates/`).
+Ekrandaki yazılar `frontend/src/turkish.ts` ve `english.ts` içindedir; sunucunun Türkçe hazır
+cümlelerinin İngilizcesi de `english.ts` sonundadır. Dili kişi sol altta seçer, seçim tarayıcıda durur.
+Sunucuyla konuşma biçimi `docs/ekran-sunucu.md` içinde yazar.
 
 Ana ekranda bot seçilmez: soru, belgesi en çok uyan botun sohbetinde açılır (`src/bot/routing.py`).
 Birkaç bot uyuyorsa ya da hiçbiri uymuyorsa kişi listeden seçer. Sorunun altındaki "Başka bota sor"
@@ -162,8 +162,8 @@ durur; açılana kadar yanında nokta vardır.
 Marketplace'te şirket botları ile yöneticinin onayladığı kişisel botlar durur; alan kendi kopyasını
 alır. Botun sayfasındaki "Marketplace'e koy" botun o anki halini onaya gönderir; bot sonradan
 değişirse yayındaki hal, yenisi önerilip onaylanana kadar kalır. Belge izni kimseye geçmez: herkes
-yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, sayfalar
-`src/bot/web/marketplace.py`, ekranda görünen ad `src/bot/web/app.py` içindeki `MARKET`.
+yalnız zaten görebildiği belgeleri görür. Kurallar `src/bot/marketplace.py`, ekranlar
+`frontend/src/MarketScreen.tsx`, ekranda görünen ad `frontend/src/turkish.ts` içindedir.
 
 Cevabın altındaki kaynağa basınca belgenin o yeri sağda açılır. PDF'te önce sayfanın resmi görünür;
 dayanılan cümle resmin üstünde işaretlidir. Metin katmanı olmayan sayfa işaretsiz açılır. Resme basınca büyür, üstteki düğme okunmuş metne geçer. Resim dosyanın saklanan

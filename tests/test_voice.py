@@ -29,10 +29,11 @@ def test_recording_goes_only_to_providers_that_keep_nothing() -> None:
     sent: list[httpx.Request] = []
 
     assert _voice(httpx.Response(200, json={"text": " Bel kaç? "}), sent).transcribe(
-        b"ses", "webm"
+        b"ses", "webm", "en"
     ) == ("Bel kaç?")
 
     body = json.loads(sent[0].content)
+    assert body["language"] == "en"
     assert body["input_audio"] == {"data": "c2Vz", "format": "webm"}
     assert body["provider"] == {"zdr": True, "data_collection": "deny", "only": ["elevenlabs"]}
 
@@ -42,7 +43,7 @@ def test_nothing_is_sent_when_the_provider_keeps_data() -> None:
     voice = _voice(httpx.Response(200), sent, keeps=True)
 
     with pytest.raises(ModelUnavailable):
-        voice.transcribe(b"ses", "webm")
+        voice.transcribe(b"ses", "webm", "tr")
     with pytest.raises(ModelUnavailable):
         voice.speak("Merhaba")
     assert sent == []

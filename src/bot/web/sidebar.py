@@ -60,6 +60,10 @@ def read_sidebar(db: psycopg.Connection, user_id: int | None) -> Sidebar:
     return Sidebar(users, user, _bots(db, user.id), len(waiting_listings(db, user.id)))
 
 
+def departments(side: Sidebar) -> list[str]:
+    return sorted({user.department for user in side.users if user.department})
+
+
 def set_pinned(db: psycopg.Connection, user_id: int, bot_id: int, pinned: bool) -> None:
     """Sabitleme kişiye özeldir; botun sahibi olmak gerekmez, kullanabilmek yeter."""
     if pinned:

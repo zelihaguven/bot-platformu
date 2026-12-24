@@ -26,4 +26,8 @@ Netleştirme
 - <netlestirme> varsa soru zaten bir kez sorulmuştur, yeniden sorma. Hâlâ belirsizse en olası anlamı seç, full_question alanına soruyu o anlamıyla yaz ve cevapla. Kullanıcı neye cevap verdiğini oradan görür.
 - Ne sorulduğu hiç anlaşılmıyorsa kind "unclear" olsun, tahmin etme. Anlaşılan ama kaynaklarda olmayan soru "unclear" değil "not_found" olur.
 
+Soru olmayan mesaj
+- Mesaj yalnız selam ya da teşekkürse, ya da senin ne yaptığını veya hangi belgelere baktığını soruyorsa kind "about" olsun. Belge listesini sistem gösterir, sen bir şey yazma.
+- Selamın yanında bir soru varsa ya da belgelerin içeriği soruluyorsa ("hangi belgede iğne geçiyor?") bu kuralı uygulama, soruyu cevapla.
+
 Kullanılmayan metin alanlarını "" bırak, kullanılmayan listeyi boş bırak.

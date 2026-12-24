@@ -89,7 +89,7 @@ def outcome_of(question: Question, reply: Answer) -> Outcome:
         return Outcome.NO_EXPECTED
     if reply.kind is AnswerKind.CLARIFY:
         return Outcome.ASKED
-    if reply.kind is AnswerKind.UNCLEAR:
+    if reply.kind in (AnswerKind.UNCLEAR, AnswerKind.ABOUT):
         return Outcome.UNCLEAR
     if reply.kind in (AnswerKind.NOT_FOUND, AnswerKind.UNREADABLE):
         return Outcome.NOT_FOUND if question.answerable else Outcome.CORRECT

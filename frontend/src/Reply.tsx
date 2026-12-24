@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Answer, Cited, Place } from "./api";
 import { AskBox } from "./AskBox";
 import { Line, Shape } from "./icons";
-import { t } from "./texts";
+import { ReadAloud } from "./ReadAloud";
+import { t, fromServer } from "./texts";
 
 export type Turn = {
   id: number;
@@ -29,11 +30,13 @@ type ReplyProps = Omit<SourcesProps, "places" | "name"> & {
   turn: Turn;
   icon: string;
   limit: number;
+  // Ses varsa ve sesli konuşma sürmüyorsa cevabın yanında okuma düğmesi durur.
+  readable: boolean;
   // Yalnız son tur netleştirme sorusuysa verilir.
   onClarify?: (reply: string) => void;
 };
 
-export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) {
+export function Reply({ turn, icon, limit, readable, onClarify, ...sources }: ReplyProps) {
   const { answer, failure, text, stopped } = turn;
   if (failure) {
     return (
@@ -47,7 +50,7 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
   if (!answer) {
     return (
       <div className="answer">
-        {text && <p className="text">{text}</p>}
+        {text && <p className="text">{fromServer(text)}</p>}
         {stopped ? (
           <p className="soft">{t.stopped}</p>
         ) : (
@@ -71,8 +74,9 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
                 <span className={sentence.unconfirmed ? "unsure" : undefined}>{sentence.text}</span>{" "}
               </span>
             ))
-          : answer.text}
+          : fromServer(answer.text)}
       </p>
+      {answer.documents && <Known titles={answer.documents} />}
       {unsure && <p className="unread">{t.unconfirmed}</p>}
       {answer.kind === "general" && <p className="soft">{t.generalKnowledge}</p>}
       {onClarify && <Clarify limit={limit} onAsk={onClarify} />}
@@ -80,7 +84,32 @@ export function Reply({ turn, icon, limit, onClarify, ...sources }: ReplyProps) 
       {answer.absent_codes.length > 0 && <p className="unread">{t.absentCodes(answer.absent_codes.join(", "))}</p>}
       {answer.nearby.length > 0 && <p className="soft">{t.nearest}</p>}
       <Sources places={answer.places.length ? answer.places : answer.nearby} name={turn.id} {...sources} />
+      {readable && <ReadAloud texts={answer.speech.map(fromServer)} />}
     </div>
+  );
+}
+
+const SHOWN_TITLES = 8;
+
+function Known({ titles }: { titles: string[] }) {
+  const list = (some: string[]) => (
+    <ul className="known">
+      {some.map((title) => (
+        <li key={title}>{title}</li>
+      ))}
+    </ul>
+  );
+  const rest = titles.slice(SHOWN_TITLES);
+  return (
+    <>
+      {titles.length > 0 && list(titles.slice(0, SHOWN_TITLES))}
+      {rest.length > 0 && (
+        <details>
+          <summary className="soft">{t.moreDocuments(rest.length)}</summary>
+          {list(rest)}
+        </details>
+      )}
+    </>
   );
 }
 
@@ -105,7 +134,7 @@ function Sources({ places, name, open, onOpen }: SourcesProps) {
               onClick={() => onOpen(key, { chunk: place.chunk_id, quotes: place.quotes })}
             >
               <Line name="file" />
-              {place.title} <span className="place">{place.place}</span>
+              {place.title} <span className="place">{fromServer(place.place)}</span>
             </button>
           </li>
         );

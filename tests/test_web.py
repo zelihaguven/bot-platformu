@@ -17,7 +17,7 @@ from bot.demo import load
 from bot.ingest import read_again
 from bot.model import Model, ModelUnavailable, OpenRouter, OpenRouterClient
 from bot.photo import PhotoModel
-from bot.reading import TextLayerReader, open_page
+from bot.reading import open_page
 from bot.stand_in import StandInModel
 from bot.vision import VisionReader
 from bot.voice import Voice
@@ -71,7 +71,6 @@ def _client(
         lambda: nullcontext(db),
         fake_embed,
         model or StandInModel(),
-        TextLayerReader(),
         voice,
         photos,
         test_model=test_model,
@@ -268,7 +267,7 @@ def test_page_image_of_a_document_closed_to_the_user_is_refused(
 
     refused = _page_image(filled, chunk, "Deneme 2")
 
-    assert refused.status_code == 403 and refused.headers["content-type"].startswith("text/html")
+    assert refused.status_code == 403 and "image" not in refused.headers["content-type"]
 
 
 def test_page_image_is_not_given_to_other_sites(filled: psycopg.Connection) -> None:
@@ -292,10 +291,10 @@ def test_excel_and_word_sources_have_no_page_image(filled: psycopg.Connection, t
 
 class FakeVoice:
     def __init__(self) -> None:
-        self.heard: list[tuple[bytes, str]] = []
+        self.heard: list[tuple[bytes, str, str]] = []
 
-    def transcribe(self, audio: bytes, audio_format: str) -> str:
-        self.heard.append((audio, audio_format))
+    def transcribe(self, audio: bytes, audio_format: str, language: str) -> str:
+        self.heard.append((audio, audio_format, language))
         return "Metal dedektörünün hassasiyeti kaç mm?"
 
     def speak(self, text: str) -> bytes:
@@ -345,11 +344,13 @@ def test_recording_becomes_text_without_touching_the_disk(
     recording = b"x" * 2_000_000
 
     reply = _client(db, voice=voice).post(
-        "/transcribe", content=recording, headers={"content-type": "audio/webm;codecs=opus"}
+        "/transcribe?language=en",
+        content=recording,
+        headers={"content-type": "audio/webm;codecs=opus"},
     )
 
     assert reply.json() == {"text": "Metal dedektörünün hassasiyeti kaç mm?"}
-    assert voice.heard == [(recording, "webm")]
+    assert voice.heard == [(recording, "webm", "en")]
 
 
 @pytest.mark.parametrize(
