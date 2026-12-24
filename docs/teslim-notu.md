@@ -83,7 +83,7 @@ Yazılmadı. Tablolar buna göre ayrıldı, arama ve izin kodu değişmez.
    ([belge](https://msal-python.readthedocs.io/)). Girişten sonra kişi kaydı oluşur ya da güncellenir,
    tarayıcıya oturum çerezi verilir.
 3. **Kişi oturumdan okunur.** Bugün bütün adresler kişiyi `user` alanından alıyor. `web/app.py` ve
-   `web/building.py` içindeki bu alanların hepsi kalkar, yerine oturumdaki kişi gelir. Biri unutulursa
+   `web/api.py` içindeki bu alanların hepsi kalkar, yerine oturumdaki kişi gelir. Biri unutulursa
    başkasının yerine geçilebilir; testi yazılmalıdır.
 4. **Yönetici.** Entra'da bir uygulama rolü açılır. Rol, giriş bilgisindeki `roles` alanında gelir
    ([Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps))

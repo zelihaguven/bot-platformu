@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const SERVER = "http://localhost:8000";
-const PATHS = ["/api", "/static", "/bots", "/marketplace", "/page-image", "/transcribe", "/speak", "/read-photo"];
+const PATHS = ["/api", "/static", "/bots", "/marketplace", "/page-image", "/listing-file", "/transcribe", "/speak", "/read-photo"];
 
 // Derlenmiş hali repoda durur: ekranı açmak için Node gerekmez.
 export default defineConfig({

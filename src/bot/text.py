@@ -47,11 +47,6 @@ def fold_identifier(value: str) -> str:
     return turkish_lower(value, merge_dotless_i=True)
 
 
-def contains_token(text: str, token: str) -> bool:
-    """Değer yalnız tam değer olarak geçiyorsa eşleşir ("4", "74,5" içinde sayılmaz)."""
-    return re.search(rf"(?<![\w.,-]){re.escape(token)}(?![\w,-]|\.\d)", text) is not None
-
-
 def identifiers_in(text: str) -> set[str]:
     """Kod, tablo, kolon ve komut adları gibi birebir olması gereken teknik adlar."""
     canon = canon_chars(text)

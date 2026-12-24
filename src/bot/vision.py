@@ -37,8 +37,11 @@ class Seen:
 
 
 class _Server(ThreadingHTTPServer):
+    # Aynı adresi iki program birden alırsa resimler yanlış programa gider. Windows'ta buna
+    # `allow_reuse_address` de izin verir; öbür sistemlerde yalnız kapanan programın adresini
+    # hemen yeniden kullandırır.
     allow_reuse_port = False
-    """Açık olsaydı aynı adresi iki program birden alır, resimler yanlış programa giderdi."""
+    allow_reuse_address = os.name != "nt"
 
 
 class Eyes:
