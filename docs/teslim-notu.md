@@ -118,7 +118,7 @@ kişilerin önerip yöneticinin onayladığı botlar. İkisinden de kopya alın�
 - Aynı anda okunan sayfa sayısı (6) tahmindir, servisin sınırına göre ayarlanmalıdır.
 - Vektör indeksi yoktur. 100 bin parçada 20 belgeli bot 0,03 saniyede, bütün belgelere bağlı bot
   yaklaşık 2 saniyede arar.
-- Büyük belge yüklemesi, sayfa açık beklerken yapılır; arka plan kuyruğu yoktur. GPU'suz, 2 işlemcili
+- Yüklenen dosyalar arkada, sırayla birer birer okunur (`uploads.py`); eski yükleme formu sayfada bekletir. GPU'suz, 2 işlemcili
   container'da 44 sayfalık bir kılavuz 89 saniye sürdü.
 - Ekranın container'ında `pg_dump` yoktur: `bot.update` orada yedek alamaz, bilgisayardan çalıştırılır.
 - Aynı konuda farklı belgeler farklı şey söyleyebilir; cevap bu yüzden belgenin adını gösterir.

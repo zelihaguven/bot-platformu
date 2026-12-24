@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -57,6 +57,14 @@ from bot.sharing import (
     take_copy,
 )
 from bot.spoken import speech
+from bot.uploads import (
+    Upload,
+    Visibility,
+    bot_uploads,
+    file_name,
+    queue_upload,
+    remove_upload,
+)
 from bot.web.building import NAME_LIMIT, TEXT_LIMIT, departments
 from bot.web.document import Part, read_part
 from bot.web.marketplace import REASON_LIMIT
@@ -343,6 +351,28 @@ def _sharing_routes(routes: APIRouter, connect: Connect) -> None:
 
 
 def _document_routes(routes: APIRouter, connect: Connect) -> None:
+    @routes.post("/bots/{bot}/uploads", status_code=202)
+    def upload(
+        bot: int,
+        user: int,
+        files: Annotated[list[UploadFile], File()],
+        visibility: Annotated[Visibility, Form()] = "private",
+    ) -> list[Upload]:
+        with connect() as db, _told():
+            for name, file in [(file_name(file.filename), file) for file in files]:
+                queue_upload(db, user, bot, name, file.file.read(), visibility)
+            return bot_uploads(db, user, bot)
+
+    @routes.get("/bots/{bot}/uploads")
+    def uploads(bot: int, user: int) -> list[Upload]:
+        with connect() as db:
+            return bot_uploads(db, user, bot)
+
+    @routes.delete("/uploads/{upload}", status_code=204)
+    def forget(upload: int, user: int) -> None:
+        with connect() as db:
+            remove_upload(db, user, upload)
+
     @routes.put("/bots/{bot}/documents/{document}", status_code=204)
     def attach(bot: int, document: int, user: int) -> None:
         with connect() as db:
