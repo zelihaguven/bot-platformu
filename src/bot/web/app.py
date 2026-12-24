@@ -138,13 +138,12 @@ def create_app(
                 {"message": message, "places": cited_places(error.look_at)},
                 status_code=503,
             )
-        shown = reply.look_at or [(s.source, s.quote) for s in reply.sentences]
         return templates.TemplateResponse(
             request,
             "answer.html",
             {
                 "reply": reply,
-                "places": cited_places(shown),
+                "places": cited_places([(s.source, s.quote) for s in reply.sentences]),
                 "speech": speech(reply),
                 "question_limit": _QUESTION_LIMIT,
             },

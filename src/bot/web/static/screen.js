@@ -81,7 +81,6 @@ async function ask(form) {
   }
   const answered = reply.querySelector(".answer:not(.is-error)");
   if (answered && turn.isConnected) saveTurn(user, bot, question, reply.innerHTML);
-  if (wide.matches) reply.querySelector(".is-unconfirmed .source button")?.click();
   turn.scrollIntoView({ block: "end" });
   if (!conversation?.running) (reply.querySelector("textarea") ?? mainForm.elements.question).focus();
   return reply;

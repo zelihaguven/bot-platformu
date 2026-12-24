@@ -233,7 +233,7 @@ def spoken_text(text: str) -> str:
 
 
 def speech(reply: Answer) -> list[str]:
-    """Cevabın sırayla okunacak cümleleri. Kaynağında bulunmayan cümle cevapta zaten yoktur."""
+    """Cevabın sırayla okunacak cümleleri."""
     if reply.kind is AnswerKind.ANSWER:
         understood = [f"Şunu anladım: {spoken_text(reply.understood)}"] if reply.understood else []
         absent = [_ABSENT_CODE] if reply.absent_codes else []

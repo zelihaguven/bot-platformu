@@ -61,7 +61,6 @@ def test_expected_value_must_stand_whole_in_the_answer(
 
 def test_silence_and_questions_are_not_wrong_answers() -> None:
     assert outcome_of(QUESTION, Answer(AnswerKind.NOT_FOUND, "")) is Outcome.NOT_FOUND
-    assert outcome_of(QUESTION, Answer(AnswerKind.UNCONFIRMED, "")) is Outcome.UNCONFIRMED
     assert outcome_of(QUESTION, Answer(AnswerKind.CLARIFY, "42 mi?")) is Outcome.ASKED
     assert outcome_of(replace(QUESTION, expected=""), _answer("42")) is Outcome.NO_EXPECTED
 
@@ -103,7 +102,6 @@ def test_only_silence_is_right_when_the_documents_have_no_answer() -> None:
     absent = replace(QUESTION, expected=NOT_IN_DOCUMENTS)
     assert outcome_of(absent, Answer(AnswerKind.NOT_FOUND, "")) is Outcome.CORRECT
     assert outcome_of(absent, _answer("Kaynakta yok, 42 olabilir.")) is Outcome.WRONG
-    assert outcome_of(absent, Answer(AnswerKind.UNCONFIRMED, "")) is Outcome.UNCONFIRMED
 
 
 def test_questions_without_an_answer_do_not_raise_the_right_count() -> None:
@@ -179,21 +177,6 @@ def test_judge_effects_are_counted_apart() -> None:
 def test_silent_judge_does_not_change_the_answers() -> None:
     lines = _run([("42", "42")], Down())
     assert "  doğru: 1" in lines and "Hakemin cevap vermediği: 1" in lines
-
-
-def test_correct_answers_the_check_hides_are_counted() -> None:
-    results = [
-        measure(QUESTION, lambda *_, text=text: _hiding(text), StandInModel(), None)
-        for text in ("Bel 42 cm.", "Bel 43 cm.")
-    ]
-
-    lines = summary(results)
-
-    assert "Denetimin cümle gizlediği cevap: 2" in lines and "  Doğru cevabı gizlediği: 1" in lines
-
-
-def _hiding(text: str) -> Answer:
-    return Answer(AnswerKind.UNCONFIRMED, "", removed=(text,))
 
 
 def test_failed_question_does_not_stop_the_run() -> None:

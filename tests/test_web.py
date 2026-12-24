@@ -493,17 +493,6 @@ def test_a_code_missing_from_the_source_is_told_on_screen(filled: psycopg.Connec
     assert "ekrandan kontrol et" in html  # sesli okunan cümleler arasında
 
 
-def test_an_unconfirmed_answer_shows_its_source_not_its_text(filled: psycopg.Connection) -> None:
-    wrong = {"quote": "uydurma", "text": "İğne 99 saatte değişir."}
-
-    alone = _ask(filled, NEEDLE, model=Says(wrong)).text
-    second = _ask(filled, NEEDLE, model=Says(METAL_SENTENCE, wrong)).text
-
-    assert "is-unconfirmed" in alone and "doğrulayamadım" in alone and "99" not in alone
-    assert 'name="chunk"' in alone and "uydurma" not in alone
-    assert "is-answer" in second and "1 cümle doğrulanamadığı için gösterilmedi" in second
-
-
 def test_missing_internet_is_told_apart_from_a_failing_service(
     filled: psycopg.Connection,
 ) -> None:
