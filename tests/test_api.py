@@ -26,9 +26,7 @@ def _home(client: TestClient, user: int) -> Any:
 def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Connection) -> None:
     client = _client(filled, Says(METAL_SENTENCE))
     user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
-    (line,) = _lines(
-        client.post(f"/api/ask?user={user}", json={"bot": bot, "question": METAL}).text
-    )
+    (line,) = _ask(client, user, bot)
     answer = line["answer"]
     assert line["type"] == "done"
     assert (answer["kind"], answer["text"]) == ("answer", "Hassasiyet 1,0 mm.")
@@ -43,9 +41,7 @@ def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Con
 def test_silent_model_still_shows_where_to_look(filled: psycopg.Connection) -> None:
     client = _client(filled, BrokenModel())
     user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
-    (line,) = _lines(
-        client.post(f"/api/ask?user={user}", json={"bot": bot, "question": METAL}).text
-    )
+    (line,) = _ask(client, user, bot)
     assert (line["type"], line["code"]) == ("error", "no_service")
     assert line["places"] and "gizli" not in line["detail"]
 
