@@ -3,7 +3,7 @@ __pycache__/
 .env
 .*_cache/
 node_modules/
-# Depo herkese açık, belgeler buraya girmez.
+# Depo herkese açık, belgeler buraya girmez. examples/ uydurmadır.
 *.pdf
 *.doc
 *.docx
@@ -20,3 +20,4 @@ node_modules/
 *.msg
 *.eml
 *.dump
+!examples/*
