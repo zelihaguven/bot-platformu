@@ -12,5 +12,24 @@ services:
       - db:/var/lib/postgresql
       - ./db/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
       - ./db/shared_glossary.sql:/docker-entrypoint-initdb.d/2-shared_glossary.sql:ro
+    healthcheck:
+      # İlk kurulumda tablolar yüklenirken yalnız soket dinlenir; -h bitmesini bekletir.
+      test: pg_isready -h 127.0.0.1 -U postgres -d bot
+      interval: 3s
+      retries: 20
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db/bot
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    # Giriş olmadığı için yalnız bu bilgisayardan açılır.
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - models:/home/bot/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
 volumes:
   db:
+  models:

@@ -18,6 +18,7 @@ from bot.web.app import HOST, create_app
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Soru sorma ekranını bu bilgisayarda açar")
+    parser.add_argument("--host", default=HOST, help="kapta 0.0.0.0; giriş olmadan ağa açılmaz")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     options = parser.parse_args()
@@ -40,7 +41,7 @@ def main() -> None:
             photos,
             test_model=not key,
         )
-        uvicorn.run(app, host=HOST, port=options.port)
+        uvicorn.run(app, host=options.host, port=options.port)
 
 
 if __name__ == "__main__":
