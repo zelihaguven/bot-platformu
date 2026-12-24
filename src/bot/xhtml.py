@@ -185,7 +185,7 @@ class _Walker:
 def _rows(
     labels: list[str], rows: Grid, bands: Sequence[Band | None], location: SourceLocation
 ) -> list[Element]:
-    """Model başlığın kenarını yazmak için onu ayrı satır olarak yineleyebiliyor; o satır atlanır."""
+    """Model başlığı kenarıyla birlikte ayrı satır olarak yineleyebiliyor; o satır atlanır."""
     return [
         Element(
             ElementKind.TABLE_ROW,
