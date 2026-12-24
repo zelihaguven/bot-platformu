@@ -284,7 +284,8 @@ def _reply_lines(
                     {"text": s.text, "unconfirmed": s.unconfirmed} for s in reply.sentences
                 ],
                 "places": [asdict(place) for place in cited],
-                "nearby": [],
+                "nearby": [asdict(place) for place in cited_places((s, "") for s in reply.nearby)],
+                "documents": reply.documents,
                 "understood": reply.understood,
                 "question": reply.question,
                 "absent_codes": reply.absent_codes,

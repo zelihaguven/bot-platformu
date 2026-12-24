@@ -8,6 +8,7 @@ import psycopg
 import pytest
 
 from bot.answering import (
+    ABOUT_TEXT,
     NOT_FOUND_TEXT,
     UNCLEAR_TEXT,
     UNREADABLE_TEXT,
@@ -142,6 +143,21 @@ def test_model_never_sees_a_document_the_user_cannot(filled: psycopg.Connection)
     assert "99" not in user and "Fiyatlar" not in user
 
 
+def test_nearest_places_are_offered_when_there_is_no_answer(filled: psycopg.Connection) -> None:
+    nearby = _ask(filled, ScriptedModel(said(kind="not_found")), "needle price").nearby
+
+    assert [(source.title, source.place) for source in nearby] == [("El kitabı", "sayfa 21")]
+    found = _ask(filled, ScriptedModel(said((1, "24 hours", "24 saatte bir."))))
+    assert found.nearby == ()
+
+
+def test_document_list_names_only_what_the_user_can_see(filled: psycopg.Connection) -> None:
+    reply = _ask(filled, ScriptedModel(said(kind="about")), "Hangi belgeler var?")
+
+    assert (reply.kind, reply.text) == (AnswerKind.ABOUT, ABOUT_TEXT)
+    assert reply.documents == ("El kitabı",)
+
+
 def test_bot_with_only_hidden_documents_says_not_found_without_the_model(
     filled: psycopg.Connection,
 ) -> None:
@@ -186,7 +202,7 @@ def test_bot_asks_at_most_one_question(filled: psycopg.Connection) -> None:
     second = _ask(filled, model, "bilmiyorum", earlier=asked)
 
     ((_, user, schema),) = model.calls
-    assert schema["properties"]["kind"]["enum"] == ["answer", "unclear", "not_found"]
+    assert schema["properties"]["kind"]["enum"] == ["answer", "unclear", "not_found", "about"]
     assert all(text in user for text in ("needle sensitivity", "Hangi makine?", "bilmiyorum"))
     assert as_text(second).startswith(
         "Şunu anladım: Dedektörün iğne hassasiyeti kaç?\nHassasiyet 1,0 mm."
