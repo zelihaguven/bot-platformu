@@ -221,7 +221,7 @@ def _without_line_end_hyphens(chars: str) -> list[str]:
     tire kalır: "KN-4417" gibi bir kod değişmemeli. Karakterlerin sırası korunur."""
     return [
         char if char != _LINE_END_HYPHEN else "" if following.islower() else "-"
-        for char, following in zip(chars, chars[1:] + " ", strict=True)
+        for char, following in zip(chars, chars[1:] + " ", strict=False)
     ]
 
 
