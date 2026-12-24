@@ -17,13 +17,13 @@ from bot.answering import (
     answer,
 )
 from bot.ask import as_text
-from bot.model import ModelUnavailable
+from bot.model import Model, ModelUnavailable
 
 TEXT = "Needles must be changed once every 24 hours. Sensitivity is set at 1.0 mm."
 SECRET = "Secret needle price is 99 USD."
 
 
-class ScriptedModel:
+class ScriptedModel(Model):
     """Sırayla verilen cevapları döndürür ve kendisine gönderileni saklar."""
 
     def __init__(self, *replies: Mapping[str, Any]) -> None:

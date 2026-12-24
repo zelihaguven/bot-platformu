@@ -1,6 +1,6 @@
 """Soru akışı: izinli arama, kısa cevap, cümle cümle kaynak."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import zip_longest
@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 import psycopg
 from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic_core import from_json
 
 from bot.document import SECTION_SEPARATOR
 from bot.embedding import Embed, question_vectors
@@ -145,6 +146,10 @@ class _GeneralFollowUpReply(_Reply):
     text: str
 
 
+type Written[T] = Generator[str, None, T]
+"""Yazıldıkça cevabın metnine eklenen parçaları verir, bitince asıl sonucu döndürür."""
+
+
 def answer(
     db: psycopg.Connection,
     user_id: int,
@@ -154,6 +159,25 @@ def answer(
     model: Model,
     earlier: Earlier | None = None,
 ) -> Answer:
+    writing = write_answer(db, user_id, bot_id, question, embed, model, earlier)
+    while True:
+        try:
+            next(writing)
+        except StopIteration as finished:
+            reply: Answer = finished.value
+            return reply
+
+
+def write_answer(
+    db: psycopg.Connection,
+    user_id: int,
+    bot_id: int,
+    question: str,
+    embed: Embed,
+    model: Model,
+    earlier: Earlier | None = None,
+) -> Written[Answer]:
+    """Akan parçalar ön izlemedir; geçerli olan dönen cevaptır."""
     bot = db.execute(
         "SELECT instructions, uses_documents, documents_withheld FROM bots "
         "WHERE id = %s AND id IN (SELECT usable_bots(%s))",
@@ -178,9 +202,9 @@ def answer(
             user = _source_text(sources) + asked
             # Netleştirmenin cevabı ilk soruyla birlikte okunur ("bel kaç?", "M").
             words = joined if earlier and earlier.clarifying else question
-            reply = _from_sources(model, instructions, user, sources, words, earlier)
+            reply = yield from _from_sources(model, instructions, user, sources, words, earlier)
         else:
-            reply = _general(model, instructions, asked, earlier)
+            reply = yield from _general(model, instructions, asked, earlier)
     except ModelUnavailable as error:
         raise Unanswered(error, sources) from error
     return replace(
@@ -191,11 +215,13 @@ def answer(
     )
 
 
-def _general(model: Model, instructions: str, user: str, earlier: Earlier | None) -> Answer:
+def _general(
+    model: Model, instructions: str, user: str, earlier: Earlier | None
+) -> Written[Answer]:
     if earlier is None:
-        first = _ask(model, "general", instructions, user, _GeneralReply)
+        first = yield from _ask(model, "general", instructions, user, _GeneralReply)
         return Answer(AnswerKind.GENERAL, first.text)
-    reply = _ask(model, "general", instructions, user, _GeneralFollowUpReply)
+    reply = yield from _ask(model, "general", instructions, user, _GeneralFollowUpReply)
     return Answer(AnswerKind.GENERAL, reply.text, question=reply.full_question.strip())
 
 
@@ -206,17 +232,17 @@ def _from_sources(
     sources: Sequence[Source],
     user_words: str,
     earlier: Earlier | None,
-) -> Answer:
+) -> Written[Answer]:
     full_question = ""
     reply: _FirstReply | _FollowUpReply | _FinalReply
     if earlier and earlier.clarifying:
-        reply = _ask(model, "answer", instructions, user, _FinalReply)
+        reply = yield from _ask(model, "answer", instructions, user, _FinalReply)
         full_question = reply.full_question.strip()
     elif earlier:
-        reply = _ask(model, "answer", instructions, user, _FollowUpReply)
+        reply = yield from _ask(model, "answer", instructions, user, _FollowUpReply)
         full_question = reply.full_question.strip()
     else:
-        reply = _ask(model, "answer", instructions, user, _FirstReply)
+        reply = yield from _ask(model, "answer", instructions, user, _FirstReply)
     if reply.kind == "unclear":
         return Answer(AnswerKind.UNCLEAR, UNCLEAR_TEXT)
     if not isinstance(reply, _FinalReply) and reply.kind == "clarify" and reply.question.strip():
@@ -286,15 +312,38 @@ def _search(
     return [Source(*row) for row in rows]
 
 
-def _ask[T: _Reply](model: Model, prompt: str, instructions: str, user: str, reply: type[T]) -> T:
+def _ask[T: _Reply](
+    model: Model, prompt: str, instructions: str, user: str, reply: type[T]
+) -> Written[T]:
     system = (_PROMPTS / f"{prompt}.md").read_text(encoding="utf-8")
     if instructions.strip():
         system += "\n" + _tagged("bot_talimati", instructions)
     schema: dict[str, Any] = reply.model_json_schema()
+    raw = shown = ""
+    for part in model.stream(system, user, schema):
+        raw += part
+        text = _text_so_far(raw)
+        if len(text) > len(shown):
+            yield text[len(shown) :]
+            shown = text
     try:
-        return reply.model_validate_json(model.complete(system, user, schema))
+        return reply.model_validate_json(raw)
     except ValidationError as error:
         raise ModelUnavailable("Model beklenen biçimde cevap vermedi") from error
+
+
+def _text_so_far(raw: str) -> str:
+    """Yarım JSON'daki cevap cümleleri. Cümle, kaynağı ve alıntısı yazıldıktan sonra gelir."""
+    try:
+        reply = from_json(raw, allow_partial="trailing-strings")
+    except ValueError:
+        return ""
+    if not isinstance(reply, dict):
+        return ""
+    if "statements" not in reply:
+        return str(reply.get("text", ""))
+    texts = [statement.get("text", "") for statement in reply["statements"]]
+    return " ".join(text for text in texts if text) if reply.get("kind") == "answer" else ""
 
 
 def _tagged(tag: str, text: str) -> str:

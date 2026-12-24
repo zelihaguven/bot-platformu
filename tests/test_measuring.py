@@ -133,7 +133,7 @@ def test_source_needs_both_the_document_and_the_page() -> None:
     assert right_source(QUESTION, _answer("42", title="Kılavuz")) is False
 
 
-class Judge:
+class Judge(Model):
     """Yalnız verilen metni içeren cevabı gizler."""
 
     def __init__(self, hides: str) -> None:
@@ -145,7 +145,7 @@ class Judge:
         return json.dumps({"reason": "satır başka", "veto": self.hides in user.split("<cevap>")[1]})
 
 
-class Down:
+class Down(Model):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         raise ModelUnavailable("servis kapalı")
 

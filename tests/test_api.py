@@ -1,6 +1,7 @@
 """React ekranının JSON uçları gerçek veritabanında, örnek belgelerle."""
 
 import json
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 import psycopg
@@ -26,7 +27,7 @@ def _home(client: TestClient, user: int) -> Any:
 def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Connection) -> None:
     client = _client(filled, Says(METAL_SENTENCE))
     user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
-    (line,) = _ask(client, user, bot)
+    *_, line = _ask(client, user, bot)
     answer = line["answer"]
     assert line["type"] == "done"
     assert (answer["kind"], answer["text"]) == ("answer", "Hassasiyet 1,0 mm.")
@@ -36,6 +37,22 @@ def test_answer_carries_its_places_and_opens_in_the_document(filled: psycopg.Con
     part = client.post(f"/api/source?user={user}", json=body).json()
     marked = [p["text"] for passage in part["passages"] for p in passage["pieces"] if p["marked"]]
     assert marked == ["1,0 mm"]
+
+
+class Typing(Says):
+    """Cevabı harf harf yazar."""
+
+    def stream(self, system: str, user: str, schema: Mapping[str, Any]) -> Iterator[str]:
+        yield from self.complete(system, user, schema)
+
+
+def test_answer_is_shown_while_it_is_written(filled: psycopg.Connection) -> None:
+    second = {"quote": "1,0 mm", "text": 'Bu "sınır" değişmez.'}
+    client = _client(filled, Typing(METAL_SENTENCE, second))
+    user, bot = _id(filled, "users", "Deneme 1"), _id(filled, "bots", "Dikim botu")
+    *pieces, done = _ask(client, user, bot)
+    assert len(pieces) > 10 and {piece["type"] for piece in pieces} == {"text"}
+    assert "".join(piece["text"] for piece in pieces) == done["answer"]["text"]
 
 
 def test_silent_model_still_shows_where_to_look(filled: psycopg.Connection) -> None:

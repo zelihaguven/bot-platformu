@@ -3,7 +3,7 @@
 
 import json
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Annotated, Any
@@ -12,8 +12,9 @@ import psycopg
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
-from bot.answering import Earlier, Unanswered, answer
+from bot.answering import Answer, Earlier, Unanswered, Written, write_answer
 from bot.building import (
     BotDocument,
     BotText,
@@ -223,7 +224,7 @@ def api_routes(connect: Connect, embed: Embed, model: Model, options: Options) -
         with connect() as db:
             _check_usable(db, user, body.bot)
         lines = _reply_lines(connect, embed, model, user, body, earlier)
-        return StreamingResponse(lines, media_type="application/x-ndjson")
+        return _Lines(lines)
 
     @routes.post("/source")
     def source(user: int, body: SourceIn) -> Part:
@@ -237,6 +238,20 @@ def api_routes(connect: Connect, embed: Embed, model: Model, options: Options) -
     return routes
 
 
+class _Lines(StreamingResponse):
+    """Soran durdurunca model ve veritabanı bağlantısı da hemen kapanır."""
+
+    def __init__(self, lines: Generator[str]) -> None:
+        super().__init__(lines, media_type="application/x-ndjson")
+        self._lines = lines
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._lines.close()
+
+
 def _reply_lines(
     connect: Connect,
     embed: Embed,
@@ -244,11 +259,12 @@ def _reply_lines(
     user: int,
     body: AskIn,
     earlier: Earlier | None,
-) -> Iterator[str]:
+) -> Generator[str]:
     """Akış başladıktan sonra durum kodu değişemez; hata da bir satır olarak gider."""
     try:
         with connect() as db:
-            reply = answer(db, user, body.bot, body.question, embed, model, earlier)
+            writing = write_answer(db, user, body.bot, body.question, embed, model, earlier)
+            reply = yield from _text_lines(writing)
     except Unanswered as error:
         _log.warning("Model cevap vermedi: %s", error)
         code = "no_internet" if error.no_internet else "no_service"
@@ -278,6 +294,16 @@ def _reply_lines(
             },
         }
     )
+
+
+def _text_lines(writing: Written[Answer]) -> Generator[str, None, Answer]:
+    while True:
+        try:
+            text = next(writing)
+        except StopIteration as finished:
+            reply: Answer = finished.value
+            return reply
+        yield _line({"type": "text", "text": text})
 
 
 def _error(detail: str, code: str, places: Sequence[CitedPlace] = ()) -> str:

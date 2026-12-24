@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from bot.model import Model
 from bot.text import fold_identifier
 
 GENERAL_TEXT = "Bu bir deneme cevabı. Gerçek model bağlanınca burada genel bilgiyle cevap yazacak."
@@ -26,7 +27,7 @@ class _Candidate:
     sentence: str
 
 
-class StandInModel:
+class StandInModel(Model):
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> str:
         fields = schema["properties"]
         if "statements" not in fields:
