@@ -289,7 +289,7 @@ fieldset select { margin-top: 6px; }
 .fields .errors { margin: 14px 0 0; }
 .fields > label, legend { font-weight: 600; }
 .page h3 { margin-top: 28px; }
-.page :is(input:not([type]), textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
+.page :is(input:not([type]), input[type="search"], textarea, select) { width: 100%; padding: 7px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
 .page textarea { resize: vertical; }
 .old summary { color: var(--soft); font-size: var(--small); cursor: pointer; }
 .old p { overflow-wrap: anywhere; white-space: pre-line; }
@@ -301,7 +301,11 @@ fieldset select { margin-top: 6px; }
 fieldset { min-width: 0; padding: 0; border: 0; }
 fieldset label { display: block; }
 legend { margin-bottom: 6px; padding: 0; }
-input[type="radio"] { accent-color: var(--accent); }
+input:is([type="radio"], [type="checkbox"]) { accent-color: var(--accent); }
+.fields > .check, .checks .check { display: flex; align-items: start; gap: 8px; padding: 4px 0; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+.check input { flex: none; margin-top: 4px; }
+.checks { max-height: 340px; overflow-y: auto; }
+.checks li { min-width: 0; }
 .shapes { display: flex; flex-wrap: wrap; gap: 4px; }
 .shapes label { display: grid; position: relative; place-items: center; width: 44px; height: 44px; border: 1px solid transparent; border-radius: var(--radius-large); cursor: pointer; }
 .shapes input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

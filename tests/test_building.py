@@ -50,17 +50,22 @@ def test_document_can_be_taken_out_and_added_back_from_the_library(
     assert [people.own, "Ayşe"] in form["addable"]
     assert people.own not in [document["id"] for document in form["documents"]]
 
-    client.put(address)
+    client.post(
+        f"/api/bots/{people.bot}/documents?user={people.ayse}", json={"documents": [people.own]}
+    )
     form = _form(client, people.ayse, people.bot)
     assert people.own in [document["id"] for document in form["documents"]]
 
 
 def test_a_hidden_document_is_neither_listed_nor_added(client: TestClient, people: People) -> None:
     bot = _create(client, people.bora)
-    client.put(f"/api/bots/{bot}/documents/{people.own}?user={people.bora}")
+    client.post(
+        f"/api/bots/{bot}/documents?user={people.bora}",
+        json={"documents": [people.own, people.of_company]},
+    )
 
     form = _form(client, people.bora, bot)
-    assert form["documents"] == []
+    assert [document["id"] for document in form["documents"]] == [people.of_company]
     assert "Ayşe" not in [title for _, title in form["addable"]]
 
 

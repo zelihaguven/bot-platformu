@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
-  attachDocument,
+  attachDocuments,
   type Bot,
   type BotDocument,
   closeDocument,
@@ -14,10 +14,12 @@ import {
   type Visibility,
 } from "./api";
 import { useNav } from "./nav";
-import { Confirm, Problem, useAction } from "./parts";
+import { Confirm, matches, Problem, useAction } from "./parts";
 import { t, fromServer } from "./texts";
 
 const POLL_MS = 2000;
+// Bu kadar belge bir bakışta görülür; daha uzun listede arama kutusu çıkar.
+const SEARCH_FROM = 8;
 
 type Props = { bot: Bot; documents: BotDocument[]; addable: Titled[]; reload: () => Promise<void> };
 
@@ -118,8 +120,14 @@ export function Documents({ bot, documents, addable, reload }: Props) {
       )}
       {uploads.some(isMoving) && <p className="note">{t.youCanLeave}</p>}
       <UploadForm bot={bot} onUploaded={follow} />
+      {/* Eklenen belge listeden düşünce seçim ve arama baştan başlar. */}
       {addable.length > 0 && (
-        <Library addable={addable} busy={busy} onAdd={(id) => act(() => attachDocument(user.id, bot.id, id))} />
+        <Library
+          key={addable.map(([id]) => id).join()}
+          addable={addable}
+          busy={busy}
+          onAdd={(ids) => act(() => attachDocuments(user.id, bot.id, ids))}
+        />
       )}
     </section>
   );
@@ -221,25 +229,64 @@ function UploadForm({ bot, onUploaded }: { bot: Bot; onUploaded: (uploads: Uploa
   );
 }
 
-function Library({ addable, busy, onAdd }: { addable: Titled[]; busy: boolean; onAdd: (id: number) => void }) {
-  const [chosen, setChosen] = useState<number>();
-  // Eklenen belge listeden düşer; seçim o zaman ilk belgeye döner.
-  const shown = addable.some(([id]) => id === chosen) ? chosen : addable[0]?.[0];
+function Library({ addable, busy, onAdd }: { addable: Titled[]; busy: boolean; onAdd: (ids: number[]) => void }) {
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const shown = addable.filter(([, title]) => matches(search, title));
+  const all = shown.length > 0 && shown.every(([id]) => picked.has(id));
+
+  function mark(ids: number[], on: boolean) {
+    const next = new Set(picked);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    setPicked(next);
+  }
+
   return (
     <div className="fields">
-      <h3>
-        <label htmlFor="library">{t.fromLibrary}</label>
-      </h3>
-      <div className="row">
-        <select id="library" value={shown} onChange={(event) => setChosen(Number(event.target.value))}>
-          {addable.map(([id, title]) => (
-            <option key={id} value={id}>
+      <h3>{t.fromLibrary}</h3>
+      {addable.length > SEARCH_FROM && (
+        <input
+          type="search"
+          placeholder={t.findDocument}
+          aria-label={t.findDocument}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      {shown.length > 0 && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={all}
+            onChange={() =>
+              mark(
+                shown.map(([id]) => id),
+                !all,
+              )
+            }
+          />
+          {t.selectAll}
+        </label>
+      )}
+      <ul className="checks" aria-label={t.fromLibrary}>
+        {shown.map(([id, title]) => (
+          <li key={id}>
+            <label className="check">
+              <input type="checkbox" checked={picked.has(id)} onChange={() => mark([id], !picked.has(id))} />
               {title}
-            </option>
-          ))}
-        </select>
-        <button disabled={busy} onClick={() => shown !== undefined && onAdd(shown)}>
-          {t.add}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="note" role="status">
+        {shown.length === 0 && t.noDocumentFound}
+      </p>
+      <div>
+        <button disabled={busy || picked.size === 0} onClick={() => onAdd([...picked])}>
+          {t.addDocuments(picked.size)}
         </button>
       </div>
     </div>

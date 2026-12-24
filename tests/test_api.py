@@ -72,7 +72,7 @@ def test_other_peoples_bot_is_refused_everywhere(db: psycopg.Connection, people:
         client.delete(f"/api/bots/{bot}?{who}"),
         client.post(f"/api/bots/{bot}/copy?{who}"),
         client.post(f"/api/bots/{bot}/share?{who}", json={"to": people.can}),
-        client.put(f"/api/bots/{bot}/documents/{people.of_company}?{who}"),
+        client.post(f"/api/bots/{bot}/documents?{who}", json={"documents": [people.of_company]}),
         client.delete(f"/api/bots/{bot}/documents/{people.own}?{who}"),
         client.post(f"/api/documents/{people.own}/close?{who}"),
         client.delete(f"/api/documents/{people.own}?{who}"),

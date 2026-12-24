@@ -8,6 +8,14 @@ export function Notice({ children }: { children: ReactNode }) {
   return <main className="panel notice">{children}</main>;
 }
 
+const lower = (text: string) => text.toLocaleLowerCase(t.language);
+
+// Aranan her kelime metnin bir yerinde geçiyor.
+export const matches = (search: string, text: string) =>
+  lower(search)
+    .split(/\s+/)
+    .every((word) => lower(text).includes(word));
+
 const messageOf = (error: unknown) => (error instanceof Refused && error.message) || t.notDone;
 
 // Ekran açılınca okunan veri. reload aynı şeyi yeniden okur; refusal okunamadıysa nedenidir.

@@ -256,8 +256,8 @@ export async function removeUpload(user: number, upload: number): Promise<void> 
   await send("DELETE", `/api/uploads/${upload}`, user);
 }
 
-export async function attachDocument(user: number, bot: number, document: number): Promise<void> {
-  await send("PUT", `/api/bots/${bot}/documents/${document}`, user);
+export async function attachDocuments(user: number, bot: number, documents: number[]): Promise<void> {
+  await send("POST", `/api/bots/${bot}/documents`, user, { documents });
 }
 
 export async function detachDocument(user: number, bot: number, document: number): Promise<void> {

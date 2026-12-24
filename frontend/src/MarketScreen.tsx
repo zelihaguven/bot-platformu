@@ -3,7 +3,7 @@ import type { Place } from "./address";
 import { type Bot, copyBot, type Listing, readListing, readMarket, removeListing, takeListing } from "./api";
 import { Line, Shape } from "./icons";
 import { Link, useNav } from "./nav";
-import { Confirm, Notice, Problem, useAction, useLoaded } from "./parts";
+import { Confirm, matches, Notice, Problem, useAction, useLoaded } from "./parts";
 import { t, fromServer } from "./texts";
 
 // Kopyası alınabilen bot: şirket botu ya da yayındaki ilan.
@@ -20,8 +20,6 @@ const ofListing = (listing: Listing): Offer => ({
   source: listing.submitter,
 });
 
-const lower = (text: string) => text.toLocaleLowerCase(t.language);
-
 export function MarketScreen() {
   const { home, user } = useNav();
   const { waiting, bots } = home.side;
@@ -29,13 +27,9 @@ export function MarketScreen() {
   const [search, setSearch] = useState("");
   if (refusal) return <Notice>{refusal}</Notice>;
 
-  const words = lower(search).split(/\s+/);
   const offers = [...bots.filter((bot) => bot.company).map(ofCompany), ...(listings ?? []).map(ofListing)]
     .sort((one, other) => one.name.localeCompare(other.name, t.language))
-    .filter((offer) => {
-      const text = lower([offer.name, offer.description, offer.source].join(" "));
-      return words.every((word) => text.includes(word));
-    });
+    .filter((offer) => matches(search, [offer.name, offer.description, offer.source].join(" ")));
 
   return (
     <main className="panel">
